@@ -816,87 +816,10 @@ void TerrainRenderer::render_preview_path(
     const int map_h = region_->height();
     const int vw    = map_w + 1;
 
-    // Direction bits for a one-tile step (dx, dy), matching the connectivity
-    // byte encoding (see TileConnectivity): cardinals 0x02=N, 0x08=E, 0x20=S,
-    // 0x80=W; a diagonal step contributes its diagonal bit PLUS both flanking
-    // cardinals (the canal-key encoding, e.g. NE = 0x04|0x02|0x08 = 0x0e).
-    // The opposite direction is dir_bits(-dx, -dy).
-    auto dir_bits = [](int dx, int dy) -> std::uint8_t {
-        std::uint8_t b = 0;
-        if (dy < 0) b |= 0x02;
-        if (dx > 0) b |= 0x08;
-        if (dy > 0) b |= 0x20;
-        if (dx < 0) b |= 0x80;
-        if (dx != 0 && dy != 0) {
-            if (dx > 0) b |= (dy < 0) ? 0x04 : 0x10;  // NE : SE
-            else        b |= (dy < 0) ? 0x01 : 0x40;  // NW : SW
-        }
-        return b;
-    };
-
-    // Segments: committed waypoint[i-1]→waypoint[i], then live last→cursor.
-    struct Seg { int x0, y0, x1, y1; };
-    std::vector<Seg> segments;
-    segments.reserve(waypoints.size());
-    for (int i = 1; i < static_cast<int>(waypoints.size()); ++i)
-        segments.push_back({waypoints[i-1].first, waypoints[i-1].second,
-                            waypoints[i].first,   waypoints[i].second});
-    segments.push_back({waypoints.back().first, waypoints.back().second,
-                        cursor_tx, cursor_ty});
-
-    // Build per-tile connectivity by rasterizing each segment. Trails, roads,
-    // and rails are cardinal-only networks (the EXE's code-builder never reads
-    // their diagonal bits, confirmed against authored mapp.path data), so
-    // their segments step ONE axis per tile -- a diagonal drag becomes a
-    // staircase of corner tiles. Canals are 8-directional and may step
-    // diagonally, producing true diagonal channel cells.
-    // key = ty * map_w + tx
-    std::unordered_map<int, world::TileConnectivity> tile_conns;
-
-    auto apply_bits_to = [&](int tx, int ty, std::uint8_t bits) {
-        if (tx < 0 || tx >= map_w || ty < 0 || ty >= map_h) return;
-        world::TileConnectivity& c = tile_conns[ty * map_w + tx];
-        if      (path_type == "trai") { c.trail |= bits; }
-        else if (path_type == "road") { c.road  |= bits; }
-        else if (path_type == "cana") { c.canal |= bits; }
-        else if (path_type == "rail") { c.rail  |= bits; }
-    };
-
-    const bool diagonal_steps = (path_type == "cana");
-
-    for (const Seg& seg : segments) {
-        int x = seg.x0, y = seg.y0, px = -1, py = -1;
-        while (true) {
-            if (px != -1) {
-                const int dx = x - px;
-                const int dy = y - py;
-                apply_bits_to(px, py, dir_bits(dx, dy));
-                apply_bits_to(x, y, dir_bits(-dx, -dy));
-                if (dx != 0 && dy != 0) {
-                    // A diagonal step also writes the two tiles flanking the
-                    // shared corner, each with a 3-bit fan on the PERPENDICULAR
-                    // diagonal pointing at the other flank -- so flanks render
-                    // diagonal end-cap cells that widen the channel, not corner
-                    // bends. Decoded byte-exact from the original's pathway
-                    // applier (EXE 0x4997eb-0x499877 and 0x49996f: flank fans
-                    // {d+1,d+2,d+3} and {d+5,d+6,d+7} around step direction d).
-                    apply_bits_to(px + dx, py, dir_bits(-dx, dy));
-                    apply_bits_to(px, py + dy, dir_bits(dx, -dy));
-                }
-            }
-            px = x; py = y;
-            if (x == seg.x1 && y == seg.y1) break;
-            if (diagonal_steps && x != seg.x1 && y != seg.y1) {
-                // Canal: step both axes while both differ (45-degree run).
-                x += (seg.x1 > x) ? 1 : -1;
-                y += (seg.y1 > y) ? 1 : -1;
-            } else if (std::abs(seg.x1 - x) >= std::abs(seg.y1 - y) && x != seg.x1) {
-                x += (seg.x1 > x) ? 1 : -1;
-            } else {
-                y += (seg.y1 > y) ? 1 : -1;
-            }
-        }
-    }
+    // Committed waypoints plus the live segment to the cursor.
+    std::vector<std::pair<int,int>> points = waypoints;
+    points.emplace_back(cursor_tx, cursor_ty);
+    const auto tile_conns = world::rasterize_path(points, path_type, map_w, map_h);
 
     // For each affected tile, compute its 4 screen-space corners and draw the decal.
     static constexpr int kCornerCol[4] = {0, 1, 1, 0};

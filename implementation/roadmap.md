@@ -120,6 +120,12 @@ building, see it deduct cost from a visible treasury number.
 > `Region::connectivity_`), and the auto-bridge construction rules
 > (bridge-plan.md WP3/WP6).
 
+> **Update 2026-12-24**: construction controls now follow the original
+> (see `spec/input.md`) and confirming a path writes it to
+> `Region::connectivity_`. Still missing: price, legality rules, bridges,
+> and a check of the segment shape between points. The controls and flow
+> in `spec/input.md` supersede the drag wording below.
+
 - Implement the connectivity grid + "can network N step here" rule
   ([world-and-maps.md](../spec/world-and-maps.md)).
 - Implement pathway drag-out UX ([input.md](../spec/input.md)) with the

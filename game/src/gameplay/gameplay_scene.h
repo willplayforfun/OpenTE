@@ -57,6 +57,7 @@ private:
     void render_decorations();
     void render_bridges();
     void render_buildings();
+    void apply_construction(const ConstructionResult& result);
     void toggle_build_menu();
     void render_dev_gui();
     void render_font_test();

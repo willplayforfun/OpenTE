@@ -79,9 +79,13 @@ needed at this scale.
 3. Run the **placement legality check** (below) against the current world
    state. Render the highlight overlay ([rendering.md](rendering.md)):
    blue/valid or red/invalid per tile in the footprint.
-4. On left-click, if legal: issue a `PlaceBuildingCommand` (deduct cost,
-   spawn the entity — see [entities.md](entities.md)). On right-click or
-   Escape: cancel, return to `InputMode::Default`.
+4. Left-click pins the building and enters **confirm mode**: the building
+   sprite replaces the green footprint.
+5. In confirm mode, left-click confirms (issue a `PlaceBuildingCommand`:
+   deduct cost, spawn the entity — see [entities.md](entities.md)) and
+   **exits build mode**. Right-click goes back to placing the same building.
+
+Steps 4-5 are confirmed from play of the original.
 
 ### Placement legality check (ported algorithm)
 
@@ -121,8 +125,11 @@ short-circuit behavior):
 2. **Entity overlap** (`OverlapsBlockingEntity` / `OverlapsExistingFootprint`):
    the tile must not fall inside another entity's footprint, unless that
    entity explicitly allows co-location. The clone gives each entity kind an
-   `allows_overlap` flag, defaulting to `false`; Dwellings never allow
-   overlap (confirmed in the original).
+   `allows_overlap` flag, defaulting to `false`. **Dwellings are the
+   exception**: a building may be placed over a dwelling, which destroys the
+   dwelling at no extra cost (confirmed from play of the original; the game's
+   `uist.mess.over` reads "Can't build on top of existing structures (except
+   dwellings).").
 3. **Rail connectivity** (`NoRailConnectivity`, rail buildings only): at
    least one footprint tile must have a rail connectivity bit set
    ([world-and-maps.md](world-and-maps.md)'s `rail` mask).
@@ -194,50 +201,36 @@ for data that hasn't been recovered yet. Once the mapping is found, seed
 (which already match the clone's diamond-shape representation closely) rather
 than hand-tuning radii. See Open questions.
 
-## Pathway drag-out
+## Pathway construction
 
-### Flow
+### Flow (confirmed from play of the original)
 
-1. Player selects a pathway type (Trail/Road/Rail/Canal) from the build
-   menu -> `InputMode::DraggingPathway`, with the selected network type.
-2. On left-mouse-down, record the start tile. While dragging, compute the
-   tile-to-tile path the drag implies (typically: an L-shaped or straight
-   line from start to current hover tile — the original had a similar
-   per-drag path-building entry point, confirmed by RE analysis).
-3. For each tile pair along the implied path, check the "can network N step
-   from A to B" rule ([world-and-maps.md](world-and-maps.md)). Render
-   per-tile highlights: valid segments blue, invalid segments red.
-4. On mouse-up: if the **entire** dragged path is valid, issue a
-   `BuildPathwayCommand` for each segment (deduct cost — see
-   [simulation.md](simulation.md), default cost-per-tile from `config.json`;
-   the original used a flat cost of 1000 for all network types). If any
-   segment is invalid, the whole drag is rejected (no partial builds) —
-   matches the original's "pay only follows a fully-valid build" structure.
-5. On commit, update the connectivity grid for every affected tile (both
+1. Player selects a pathway type (Trail/Road/Rail/Canal) from the build menu.
+2. Pathways are placed **point by point** (clicks, not a drag). A point cannot
+   be placed where the placement is invalid, and the path is only drawn when
+   the stretch is valid.
+3. Right-click removes the last point. Right-click with no points placed
+   cancels build mode.
+4. Clicking the last point again enters **confirm mode**: the Confirm button
+   appears with the price in parentheses.
+5. In confirm mode, a left-click anywhere, or the Confirm button, builds the
+   pathway. Right-click does nothing.
+6. On commit, update the connectivity grid for every affected tile (both
    endpoints of each segment, per [world-and-maps.md](world-and-maps.md)'s
-   "Building/extending a pathway segment" algorithm) and mark affected tiles
-   dirty for re-rendering (sprite variant depends on connections).
+   "Building/extending a pathway segment" algorithm).
+7. After building a pathway, build mode **stays active** for the same type.
+   This is a deliberate UX choice for OpenTE (the project owner's), not a
+   claim about the original. Buildings still exit build mode.
 
-### Drag-path computation
+Canals follow the same flow as the other pathways.
 
-RE analysis confirmed that the original converts both drag endpoints to tile
-coordinates and builds/extends a **segment list** from the raw endpoints via
-a helper chain — i.e. the original is **not** running a general per-drag A*
-search, so a full pathfinding-based "snap to nearest valid route" drag is
-confirmed unnecessary. This much is a port-validated fact, not an
-approximation.
+### Not yet established
 
-**Gap**: the *exact segment shape* — whether the original ever produces more
-than one segment, and if so the precise tie-breaking rule for orientation
-(horizontal-first vs. vertical-first, how it picks between the two possible L
-orientations, edge-case behavior at map boundaries) — depends on internal
-helper functions that weren't decoded further. The clone's **two-segment
-L-path (horizontal-then-vertical or vertical-then-horizontal, whichever has
-fewer invalid tiles)** is therefore a **stand-in for an unconfirmed tie-break
-rule**, not a deliberate UX choice known to match the original — the original
-could just as well always be "horizontal-first" or use some other
-deterministic rule. The L-path's tie-break should be treated as unverified;
-see Open questions.
+- **Price**: how the price is computed is unknown. (The 1000 in the EXE's
+  `DefaultCostCalculator` is a pathfinding step cost, not money.)
+- **Validity**: which tiles and steps each network accepts.
+- **Segment shape** between two points, including the tie-break between
+  possible routes.
 
 ## Sound feedback
 
@@ -274,8 +267,7 @@ block a full port of `check_placement`; each is tracked in
   the 4 shape tables' row data is extracted, but which buildings use which
   `shape_id` (or none) wasn't traced — the clone has no original data for
   *which* buildings get a non-footprint exclusion radius.
-- **OPEN — drag-path segment tie-break rule** (spec-deviations item 3): the
-  original builds a segment list (not A*) from raw drag endpoints, confirming
-  no general pathfinding is needed, but the precise orientation/tie-break
-  rule in the segment-building helpers wasn't decoded — the clone's
-  two-segment L-path heuristic is unverified against it.
+- **OPEN — segment shape between pathway points** (spec-deviations item 3):
+  the original builds a segment list (not A*), but the orientation/tie-break
+  rule in the segment-building helpers wasn't decoded.
+- **OPEN — pathway price and validity rules**: see "Pathway construction".

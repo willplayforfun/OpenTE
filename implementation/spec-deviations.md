@@ -275,6 +275,15 @@ completeness but lower priority than Tiers 1-3.
 
 ---
 
+## Deliberate deviations
+
+Choices made by the project owner; do not "fix" these.
+
+- **Build mode stays active after building a pathway** (2026-12-24), for
+  better UX. See [input.md](../spec/input.md) "Pathway construction".
+
+---
+
 ## Resolved
 
 _(none yet — items will be moved here with their resolution rationale)_

@@ -395,23 +395,19 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
         case SDL_MOUSEBUTTONDOWN: {
             if (!construction_mode_.is_active()) break;
             int tx = 0, ty = 0;
-            if (!pick_tile_from_mouse(event.button.x, event.button.y, tx, ty)) break;
-            construction_mode_.on_mouse_move(tx, ty);
+            if (pick_tile_from_mouse(event.button.x, event.button.y, tx, ty))
+                construction_mode_.on_mouse_move(tx, ty);
+            else if (construction_mode_.phase() != ConstructionPhase::TrailConfirm)
+                break;
 
             if (event.button.button == SDL_BUTTON_LEFT) {
-                const bool confirmed = construction_mode_.on_left_click();
+                const auto result = construction_mode_.on_left_click();
                 sim_paused_ = construction_mode_.is_active();
-                if (confirmed) {
-                    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                                "Placement confirmed: '%s' at tile (%d, %d)",
-                                construction_mode_.selected_id().c_str(), tx, ty);
-                    // TODO Stage 2+: spawn placed building entity here.
-                }
+                if (result) apply_construction(*result);
                 if (build_menu_ptr_) {
                     auto* m = static_cast<ui::BuildMenu*>(build_menu_ptr_);
                     m->set_construction_mode_active(construction_mode_.is_active());
-                    m->set_confirm_visible(
-                        construction_mode_.phase() == ConstructionPhase::BuildingPinned);
+                    m->set_confirm_visible(construction_mode_.awaiting_confirm());
                 }
             } else if (event.button.button == SDL_BUTTON_RIGHT) {
                 construction_mode_.on_right_click();
@@ -419,8 +415,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                 if (build_menu_ptr_) {
                     auto* m = static_cast<ui::BuildMenu*>(build_menu_ptr_);
                     m->set_construction_mode_active(construction_mode_.is_active());
-                    m->set_confirm_visible(
-                        construction_mode_.phase() == ConstructionPhase::BuildingPinned);
+                    m->set_confirm_visible(construction_mode_.awaiting_confirm());
                 }
             }
             return true;
@@ -615,19 +610,18 @@ void GameplayScene::toggle_build_menu() {
     menu->set_path_sprites(path_skin_sprites_);
 
     menu->set_construction_mode_active(construction_mode_.is_active());
-    menu->set_confirm_visible(
-        construction_mode_.phase() == ConstructionPhase::BuildingPinned);
+    menu->set_confirm_visible(construction_mode_.awaiting_confirm());
 
     menu->on_item_selected = [this](const std::string& id) {
         on_build_menu_item_selected(id);
     };
     menu->on_confirm_clicked = [this]() {
-        // Confirm = same as a second left-click (already pinned).
-        construction_mode_.on_left_click();
+        if (const auto result = construction_mode_.confirm())
+            apply_construction(*result);
         sim_paused_ = construction_mode_.is_active();
         if (build_menu_ptr_) {
             auto* m = static_cast<ui::BuildMenu*>(build_menu_ptr_);
-            m->set_construction_mode_active(false);
+            m->set_construction_mode_active(construction_mode_.is_active());
             m->set_confirm_visible(false);
         }
     };
@@ -645,6 +639,20 @@ void GameplayScene::toggle_build_menu() {
 
     build_menu_ptr_ = menu.get();
     ui_manager_.open(std::move(menu), win_w, win_h);
+}
+
+void GameplayScene::apply_construction(const ConstructionResult& result) {
+    if (!result.is_path) {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Placement confirmed: '%s' at tile (%d, %d)",
+                    result.id.c_str(), result.tx, result.ty);
+        // TODO Stage 2: spawn the placed building.
+        return;
+    }
+    std::vector<std::pair<int,int>> points;
+    for (const TrailMarker& m : result.waypoints)
+        points.emplace_back(m.tx, m.ty);
+    world_->region(active_region_index_).add_path(points, result.id);
 }
 
 void GameplayScene::rebuild_build_menu_data() {
@@ -726,10 +734,12 @@ void GameplayScene::render_construction_overlays() {
             ots.is_valid           = true;  // TODO Stage 3+: run actual placement check
             overlays.push_back(ots);
         }
-    } else if (ph == ConstructionPhase::TrailPlacing) {
-        const int ctx = construction_mode_.cursor_tx();
-        const int cty = construction_mode_.cursor_ty();
+    } else if (ph == ConstructionPhase::TrailPlacing ||
+               ph == ConstructionPhase::TrailConfirm) {
         const auto& markers = construction_mode_.trail_markers();
+        const bool locked = (ph == ConstructionPhase::TrailConfirm);
+        const int ctx = locked ? markers.back().tx : construction_mode_.cursor_tx();
+        const int cty = locked ? markers.back().ty : construction_mode_.cursor_ty();
         const world::Region& reg = world_->region(active_region_index_);
         const int map_w = reg.width();
         const int map_h = reg.height();

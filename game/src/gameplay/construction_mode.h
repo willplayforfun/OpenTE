@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -10,11 +11,21 @@ enum class ConstructionPhase {
     BuildingAiming,   // footprint follows cursor; no confirm yet
     BuildingPinned,   // footprint locked; confirm button active
     TrailPlacing,     // click-by-click waypoint placement
+    TrailConfirm,     // waypoints locked; confirm button active
 };
 
 struct TrailMarker {
     int tx = 0;
     int ty = 0;
+};
+
+/// What the player confirmed. Returned once per confirmation.
+struct ConstructionResult {
+    std::string              id;       // building id or path type
+    bool                     is_path = false;
+    int                      tx = 0;   // building anchor tile
+    int                      ty = 0;
+    std::vector<TrailMarker> waypoints;  // path only
 };
 
 /// Tracks the active construction-mode state and cursor position.
@@ -24,6 +35,11 @@ public:
     ConstructionPhase phase()       const noexcept { return phase_; }
     const std::string& selected_id() const noexcept { return selected_id_; }
     bool is_active()                const noexcept { return phase_ != ConstructionPhase::None; }
+
+    bool awaiting_confirm() const noexcept {
+        return phase_ == ConstructionPhase::BuildingPinned ||
+               phase_ == ConstructionPhase::TrailConfirm;
+    }
 
     int cursor_tx() const noexcept { return cursor_tx_; }
     int cursor_ty() const noexcept { return cursor_ty_; }
@@ -42,15 +58,22 @@ public:
     void on_mouse_move(int new_tx, int new_ty) noexcept;
 
     // Left click:
-    //   BuildingAiming → BuildingPinned (locks preview)
-    //   BuildingPinned → None           (confirms; returns true so caller can spawn)
-    //   TrailPlacing   → adds waypoint marker; returns false
-    bool on_left_click();
+    //   BuildingAiming -> BuildingPinned
+    //   BuildingPinned -> confirms
+    //   TrailPlacing   -> adds a waypoint; on the last waypoint again -> TrailConfirm
+    //   TrailConfirm   -> confirms, wherever the click is
+    std::optional<ConstructionResult> on_left_click();
+
+    // Confirm button (and the confirming clicks above). A building exits
+    // construction mode; a path returns to TrailPlacing with no waypoints.
+    // Empty unless awaiting_confirm().
+    std::optional<ConstructionResult> confirm();
 
     // Right click:
-    //   BuildingAiming → None (exit mode)
-    //   BuildingPinned → BuildingAiming (unpin)
-    //   TrailPlacing   → pop last marker; if empty → None
+    //   BuildingAiming -> None
+    //   BuildingPinned -> BuildingAiming
+    //   TrailPlacing   -> removes the last waypoint; with none left -> None
+    //   TrailConfirm   -> nothing
     void on_right_click();
 
     // Hard exit (ESC or "Exit" button).

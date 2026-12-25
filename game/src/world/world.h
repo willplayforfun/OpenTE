@@ -21,6 +21,7 @@ public:
 
     int region_count() const { return static_cast<int>(regions_.size()); }
     const Region& region(int index) const { return regions_[index]; }
+    Region& region(int index) { return regions_[index]; }
     const std::vector<Region>& regions() const { return regions_; }
 
 private:

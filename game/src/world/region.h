@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "world/map_data.h"
@@ -65,6 +67,11 @@ enum class TerrainType : std::uint8_t {
     Impassable   = 3,
 };
 
+/// Connectivity bits a pathway through `points` adds, keyed by `ty * map_w + tx`.
+std::unordered_map<int, TileConnectivity> rasterize_path(
+    const std::vector<std::pair<int,int>>& points, const std::string& path_type,
+    int map_w, int map_h);
+
 class Region {
 public:
     /// Loads and decodes `path` (a `maps/<id>.json` file).
@@ -102,6 +109,11 @@ public:
     const TileConnectivity& connectivity_at(int tx, int ty) const {
         return connectivity_[static_cast<std::size_t>(ty) * width_ + tx];
     }
+
+    /// Adds a pathway through `points` (tile coordinates) to the grid.
+    /// No legality, price or bridge rules yet.
+    void add_path(const std::vector<std::pair<int,int>>& points,
+                  const std::string& path_type);
 
     const std::vector<MapRegion>& regions() const { return regions_; }
     const std::vector<Decoration>& decorations() const { return decorations_; }
