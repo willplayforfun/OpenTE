@@ -131,8 +131,8 @@ public:
     /// as built by a `PathwayPlan`.
     void set_connectivity(const std::unordered_map<int, TileConnectivity>& tiles);
 
-    /// Removes the decorations standing on the given tiles (keyed `ty * width + tx`).
-    void clear_decorations(const std::unordered_map<int, TileConnectivity>& tiles);
+    /// Removes the decorations standing on a tile.
+    void clear_decorations(int tx, int ty);
 
     const std::vector<PlacedBuilding>& buildings() const { return buildings_; }
     void add_building(PlacedBuilding building) { buildings_.push_back(std::move(building)); }

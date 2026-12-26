@@ -46,7 +46,7 @@ public:
     bool is_active() const { return mode_.is_active(); }
 
     /// Opens the build menu on a UI canvas of this size, if it is not open yet.
-    void toggle_build_menu(int canvas_w, int canvas_h);
+    void open_build_menu(int canvas_w, int canvas_h);
     /// Closes the build menu and abandons any construction.
     void close_build_menu();
     bool build_menu_open() const { return build_menu_ != nullptr; }

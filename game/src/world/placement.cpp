@@ -118,6 +118,97 @@ bool radii_overlap(const PlacedBuilding& a, const PlacedBuilding& b) {
     return false;
 }
 
+/// Whether every tile of the footprint is free and of the right kind.
+const char* check_footprint(const Region& region, const BuildingTable& table,
+                            const data::Building& type, const PlacedBuilding& placed) {
+    for (int x = placed.x; x < placed.x + placed.width; ++x) {
+        for (int y = placed.y; y < placed.y + placed.height; ++y) {
+            if (const char* why = check_tile(region, type, x, y)) return why;
+            // Only dwellings may be built over; a signpost is solid.
+            if (signpost_on(region, x, y)) return "over";
+            for (const PlacedBuilding& other : region.buildings()) {
+                const auto it = table.find(other.id);
+                if (covers(other, x, y) && (it == table.end() || it->second.category != "dwel"))
+                    return "over";
+            }
+        }
+    }
+    return nullptr;
+}
+
+/// Whether a building that stands in water has the right mix of land and sea. A
+/// canal port may stand along a canal instead of at the coast.
+const char* check_shore(const Region& region, const data::Building& type,
+                        const PlacedBuilding& placed) {
+    const bool canal_port = depot_kind(type) == "cana";
+    int sea_edge = 0;  // water tiles with open sea beside them
+    int open_sea = 0;  // other open-sea tiles
+    // The columns and rows of a canal port that hold land.
+    bool land_x[2] = {false, false};
+    bool land_y[2] = {false, false};
+    for (int dx = 0; dx < placed.width; ++dx) {
+        for (int dy = 0; dy < placed.height; ++dy) {
+            const int x = placed.x + dx, y = placed.y + dy;
+            if (region.is_water(x, y) && sea_beside(region, x, y)) {
+                ++sea_edge;
+            } else if (region.terrain_page(x, y) == kOpenSeaPage) {
+                ++open_sea;
+            } else if (canal_port && dx < 2 && dy < 2) {
+                land_x[dx] = true;
+                land_y[dy] = true;
+            }
+        }
+    }
+    if (open_sea > 1) return "watr";
+
+    CanalSides canal{};
+    if (canal_port) {
+        canal = canal_sides(region, placed.x, placed.y);
+        // Beside a canal, the port needs land in the half away from it.
+        if ((canal.west && (canal.east || !land_x[1])) || (canal.east && !land_x[0]) ||
+            (canal.north && (canal.south || !land_y[1])) || (canal.south && !land_y[0]))
+            return "fuss";
+    }
+    const bool all_land = land_x[0] && land_x[1] && land_y[0] && land_y[1];
+    if (sea_edge >= 2 && !all_land) return nullptr;
+    if (!canal_port) return "land";
+    return canal.west || canal.east || canal.north || canal.south ? nullptr : "rdep";
+}
+
+bool is_market(const PlacedBuilding& b) { return b.radius != 0; }
+
+/// Markets keep their radii apart. Every other building stands in a market's
+/// radius, which takes one of each kind of depot and demand building.
+const char* check_markets(const Region& region, const BuildingTable& table,
+                          const data::Building& type, const PlacedBuilding& placed) {
+    const std::vector<PlacedBuilding>& buildings = region.buildings();
+    if (type.type == "mark") {
+        for (const PlacedBuilding& other : buildings)
+            if (is_market(other) && radii_overlap(placed, other)) return "mkts";
+        return nullptr;
+    }
+    const auto market = std::find_if(buildings.begin(), buildings.end(),
+                                     [&](const PlacedBuilding& other) {
+                                         return is_market(other) && in_market(other, placed);
+                                     });
+    if (market == buildings.end()) return "outs";
+    if (type.type == "bdep" || type.type == "bdem") {
+        for (const PlacedBuilding& other : buildings) {
+            const auto it = table.find(other.id);
+            if (it != table.end() && &it->second == &type && in_market(*market, other))
+                return "mult";
+        }
+    }
+    return nullptr;
+}
+
+bool rail_under(const Region& region, const PlacedBuilding& b) {
+    for (int y = b.y; y < b.y + b.height; ++y)
+        for (int x = b.x; x < b.x + b.width; ++x)
+            if (region.connectivity_at(x, y).rail) return true;
+    return false;
+}
+
 }  // namespace
 
 bool in_market(const PlacedBuilding& market, const PlacedBuilding& b) {
@@ -138,86 +229,11 @@ const char* check_placement(const Region& region, const BuildingTable& table,
     if (type.build_cost > money) return "mone";
 
     const PlacedBuilding placed = make_placed("", type, x, y);
-    const std::string kind = depot_kind(type);
-
-    int sea_edge = 0;    // water-flag tiles with open sea beside them
-    int open_sea = 0;    // other open-sea tiles
-    bool rail_under = false;
-    bool land_x[2] = {false, false};  // canal ports: columns/rows holding land
-    bool land_y[2] = {false, false};
-
-    for (int dx = 0; dx < placed.width; ++dx) {
-        for (int dy = 0; dy < placed.height; ++dy) {
-            const int tx = x + dx, ty = y + dy;
-            if (const char* why = check_tile(region, type, tx, ty)) return why;
-
-            // Only dwellings may be built over; a signpost is solid.
-            if (signpost_on(region, tx, ty)) return "over";
-            for (const PlacedBuilding& other : region.buildings()) {
-                const auto it = table.find(other.id);
-                if (covers(other, tx, ty) &&
-                    (it == table.end() || it->second.category != "dwel"))
-                    return "over";
-            }
-
-            if (type.aqua) {
-                if (region.is_water(tx, ty) && sea_beside(region, tx, ty)) {
-                    ++sea_edge;
-                } else if (page_at(region, tx, ty) == kOpenSeaPage) {
-                    ++open_sea;
-                } else if (kind == "cana" && dx < 2 && dy < 2) {
-                    land_x[dx] = true;
-                    land_y[dy] = true;
-                }
-            } else if (kind == "rail" && region.connectivity_at(tx, ty).rail) {
-                rail_under = true;
-            }
-        }
-    }
-
-    if (type.aqua) {
-        CanalSides side{};
-        bool beside_ok = true;
-        if (kind == "cana") {
-            side = canal_sides(region, x, y);
-            // A port beside a canal needs land in the half away from it.
-            if (side.west && !(!side.east && land_x[1])) beside_ok = false;
-            if (side.east && !land_x[0]) beside_ok = false;
-            if (side.north && !(!side.south && land_y[1])) beside_ok = false;
-            if (side.south && !land_y[0]) beside_ok = false;
-        }
-        if (open_sea > 1) return "watr";
-        if (!beside_ok) return "fuss";
-        const bool all_land = land_x[0] && land_x[1] && land_y[0] && land_y[1];
-        if (sea_edge < 2 || all_land) {
-            if (kind != "cana") return "land";
-            if (!side.west && !side.east && !side.north && !side.south) return "rdep";
-        }
-    }
-
-    const auto is_market = [&](const PlacedBuilding& b) { return b.radius != 0; };
-    if (type.type == "mark") {
-        for (const PlacedBuilding& other : region.buildings())
-            if (is_market(other) && radii_overlap(placed, other)) return "mkts";
-    } else {
-        const PlacedBuilding* market = nullptr;
-        for (const PlacedBuilding& other : region.buildings()) {
-            if (is_market(other) && in_market(other, placed)) {
-                market = &other;
-                break;
-            }
-        }
-        // One of each depot and demand building per market.
-        if (market && (type.type == "bdep" || type.type == "bdem")) {
-            for (const PlacedBuilding& other : region.buildings()) {
-                const auto it = table.find(other.id);
-                if (it != table.end() && &it->second == &type && in_market(*market, other))
-                    return "mult";
-            }
-        }
-        if (!market) return "outs";
-        if (kind == "rail" && !type.aqua && !rail_under) return "miss";
-    }
+    if (const char* why = check_footprint(region, table, type, placed)) return why;
+    if (type.aqua)
+        if (const char* why = check_shore(region, type, placed)) return why;
+    if (const char* why = check_markets(region, table, type, placed)) return why;
+    if (depot_kind(type) == "rail" && !type.aqua && !rail_under(region, placed)) return "miss";
     // Markets and depots must keep a tile clear of signposts.
     if ((type.type == "mark" || type.type == "bdep") && signpost_beside(region, placed))
         return "cbns";

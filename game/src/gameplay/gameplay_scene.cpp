@@ -77,7 +77,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
         // The rest toggle the side panels, of which only the build menu exists
         // yet. The HUD has already updated its active mode.
         if (tag == "cons" && hud_ptr_->active_mode() == "cons")
-            construction_.toggle_build_menu(ui_w_, ui_h_);
+            construction_.open_build_menu(ui_w_, ui_h_);
         else
             close_build_menu();
     };
@@ -406,7 +406,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                             close_build_menu();
                         } else {
                             hud_ptr_->set_active_mode("cons");
-                            construction_.toggle_build_menu(ui_w_, ui_h_);
+                            construction_.open_build_menu(ui_w_, ui_h_);
                         }
                     }
                     return true;

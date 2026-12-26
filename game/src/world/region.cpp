@@ -196,9 +196,9 @@ void Region::set_connectivity(const std::unordered_map<int, TileConnectivity>& t
         connectivity_[static_cast<std::size_t>(key)] = conn;
 }
 
-void Region::clear_decorations(const std::unordered_map<int, TileConnectivity>& tiles) {
+void Region::clear_decorations(int tx, int ty) {
     std::erase_if(decorations_, [&](const Decoration& d) {
-        return tiles.count(static_cast<int>(d.y) * width_ + static_cast<int>(d.x)) != 0;
+        return static_cast<int>(d.x) == tx && static_cast<int>(d.y) == ty;
     });
 }
 

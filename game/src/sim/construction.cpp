@@ -1,6 +1,5 @@
 #include "sim/construction.h"
 
-#include <unordered_map>
 #include <utility>
 
 #include "world/placement.h"
@@ -41,14 +40,12 @@ bool build(GameSession& session, const data::DataRegistry& registry, int region_
     for (std::size_t i = region.buildings().size(); i-- > 0;)
         if (overlap(region.buildings()[i], placed)) region.remove_building(i);
 
-    std::unordered_map<int, world::TileConnectivity> footprint;
     for (int ty = y; ty < y + placed.height; ++ty) {
         for (int tx = x; tx < x + placed.width; ++tx) {
-            footprint.emplace(ty * region.width() + tx, world::TileConnectivity{});
             change_ground(region, type, tx, ty);
+            region.clear_decorations(tx, ty);
         }
     }
-    region.clear_decorations(footprint);
     region.add_building(std::move(placed));
     payer->money -= type.build_cost;
     return true;
@@ -61,7 +58,9 @@ bool lay_path(GameSession& session, int region_index, const world::PathwayPlan& 
     region.set_connectivity(plan.tiles());
     // Only a canal digs up the trees and the like in its way.
     // TODO: every path should remove the dwellings it crosses.
-    if (plan.path_type() == "cana") region.clear_decorations(plan.tiles());
+    if (plan.path_type() == "cana")
+        for (const auto& [tile, connections] : plan.tiles())
+            region.clear_decorations(tile % region.width(), tile / region.width());
     payer->money -= plan.price();
     return true;
 }

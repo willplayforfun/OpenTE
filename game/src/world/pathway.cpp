@@ -139,7 +139,7 @@ bool PathwayPlan::can_hold_waypoint(const Tiles& t, int x, int y) const {
         for (int d = 0; d < 8; ++d) links += (c.canal >> d) & 1;
         if (links > 3 || too_high_for_canal(*region_, x, y)) return false;
         if (!region_->is_water(x, y)) return true;
-        const int land = open_sea_sides(x, y);
+        const int land = land_sides(x, y);
         for (int d = 0; d < 8; ++d)
             if (sea_mouth(d, land)) return true;
         return false;
@@ -376,7 +376,7 @@ bool PathwayPlan::crossing_ok(const Tiles& t, Pos cur, Pos next, int dir, int ba
     return true;
 }
 
-int PathwayPlan::open_sea_sides(int x, int y) const {
+int PathwayPlan::land_sides(int x, int y) const {
     int land = 0xff;
     for (int d = 0; d < 8; ++d) {
         const int nx = x + kDx[d], ny = y + kDy[d];
@@ -397,7 +397,7 @@ void PathwayPlan::canal_neighbours(const Tiles& t, const std::vector<Step>& chai
             continue;
         // A canal only ends in water; it never runs along it.
         if (region_->is_water(next.x, next.y) &&
-            (region_->is_water(cur.x, cur.y) || !sea_mouth(dir, open_sea_sides(next.x, next.y))))
+            (region_->is_water(cur.x, cur.y) || !sea_mouth(dir, land_sides(next.x, next.y))))
             continue;
         if (canal_step_ok(t, cur, next, dir, chain.size() == 1))
             out.push_back({next, dir});
@@ -420,7 +420,7 @@ bool PathwayPlan::canal_step_ok(const Tiles& t, Pos cur, Pos next, int dir,
 
     if (from_start) {
         if (region_->is_water(cur.x, cur.y) &&
-            !sea_mouth(opposite(dir), open_sea_sides(cur.x, cur.y)))
+            !sea_mouth(opposite(dir), land_sides(cur.x, cur.y)))
             return false;
         if (kBackBits[dir] & here.canal) return false;
     }

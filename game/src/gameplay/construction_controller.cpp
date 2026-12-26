@@ -154,7 +154,7 @@ ui::BuildMenuStrings ConstructionController::build_menu_strings() const {
     return s;
 }
 
-void ConstructionController::toggle_build_menu(int canvas_w, int canvas_h) {
+void ConstructionController::open_build_menu(int canvas_w, int canvas_h) {
     if (build_menu_) return;
 
     auto menu = std::make_unique<ui::BuildMenu>(menu_skin_);

@@ -1,23 +1,27 @@
-"""Resolves a building's placed sprite in `bldg.{}`.
+"""Exports the building, flag and signpost sprites of `bldg.{}`.
 
-The set is `cher` when the building's `data.{}` record has the `cher` flag, else its culture set; the
-directory is the record's `look`, else the building id. Under it,
-`rot0/terr/pla0` (or `regi`) holds the image. A directory may also hold a
-*directory* named `pla0` (sprite metadata), so the image leaf is picked by
+A building's set is `cher` when its `data.{}` record has the `cher` flag, else
+its culture set; the directory is the record's `look`, else the building id.
+Under it, `rot0/terr/pla0` (or `regi`) holds the image. A directory may also
+hold a *directory* named `pla0` (sprite metadata), so the image leaf is picked by
 kind. Buildings with several frames (farms, mines) keep them as numbered
 leaves inside that directory; frame 0 is used.
 """
 from __future__ import annotations
 
 import struct
+from pathlib import Path
+from typing import Any
 
 from ..containers.container import ChildEntry, DirNode, find_child, find_dir
+from ..manifest import SpriteEntry
+from .export import export_sprite
 
 _ROTATIONS = ("rot0", "rot1", "rot2", "rot3")
 _LAYERS = ("terr", "regi")
 
 
-def _find_pla0(building_dir: DirNode) -> list | None:
+def _find_pla0(building_dir: DirNode) -> ChildEntry | None:
     for rot in _ROTATIONS:
         for layer in _LAYERS:
             layer_dir = find_dir(building_dir, rot, layer)
@@ -26,21 +30,21 @@ def _find_pla0(building_dir: DirNode) -> list | None:
             entries = [c for c in layer_dir.children if c.tag == "pla0"]
             for c in entries:
                 if c.kind == "leaf" and c.size > 16:
-                    return [rot, layer, "pla0"], c
+                    return c
             for c in entries:
                 if c.dir is None:
                     continue
                 for frame in c.dir.children:
                     if frame.tag == "\x00\x00\x00\x00" and frame.kind == "leaf":
-                        return [rot, layer, "pla0", "0"], frame
+                        return frame
     return None
 
 
-SIGNPOST_IDS = ("sptr", "spro", "spra", "spca", "spde")
-SIGNPOST_ROTATIONS = (1, 3, 5, 7)
+_SIGNPOST_IDS = ("sptr", "spro", "spra", "spca", "spde")
+_SIGNPOST_ROTATIONS = (1, 3, 5, 7)
 
 
-def find_signpost_sprite(bldg_root: DirNode, signpost_id: str, rotation: int) -> ChildEntry | None:
+def _find_signpost_sprite(bldg_root: DirNode, signpost_id: str, rotation: int) -> ChildEntry | None:
     """Returns `cher/<id>/rot<rotation>/terr/pla0`. Signposts
     are shared by all cultures and use only the odd rotations."""
     node = find_dir(bldg_root, "cher", signpost_id, f"rot{rotation}", "terr")
@@ -48,11 +52,11 @@ def find_signpost_sprite(bldg_root: DirNode, signpost_id: str, rotation: int) ->
     return entry if entry is not None and entry.kind == "leaf" else None
 
 
-FLAG_COLOURS = 5  # `pla0` is unowned (white), `pla1`..`pla4` the families
-FLAG_FRAMES = 12  # frame 0 hangs still, the rest are the wave
+_FLAG_COLOURS = 5  # `pla0` is unowned (white), `pla1`..`pla4` the families
+_FLAG_FRAMES = 12  # frame 0 hangs still, the rest are the wave
 
 
-def find_flag_frame(bldg_root: DirNode, colour: int, frame: int) -> ChildEntry | None:
+def _find_flag_frame(bldg_root: DirNode, colour: int, frame: int) -> ChildEntry | None:
     """Returns `flag/rot0/terr/pla<colour>/<frame>`, or None."""
     node = find_dir(bldg_root, "flag", "rot0", "terr", f"pla{colour}")
     if node is None:
@@ -101,11 +105,43 @@ def find_flag_offsets(bldg_root: DirNode, culture: str, building_id: str, buildi
     return [offset(node, "spec") or [0, 0]]
 
 
-def find_building_sprite(bldg_root: DirNode, culture: str, building_id: str,
+def _find_building_sprite(bldg_root: DirNode, culture: str, building_id: str,
                           look: str | None, shared_look: bool) -> ChildEntry | None:
     """Returns the leaf of the building's placed sprite, or None."""
     building_dir = find_dir(bldg_root, "cher" if shared_look else culture, look or building_id)
     if building_dir is None:
         return None
-    found = _find_pla0(building_dir)
-    return found[1] if found else None
+    return _find_pla0(building_dir)
+
+
+def extract_building_sprites(bldg_data: bytes, bldg_root: DirNode,
+                             buildings: dict[str, dict[str, Any]],
+                             output_dir: Path) -> list[SpriteEntry]:
+    """Exports every building in every culture set (`buildings` is the exported
+    table), the ownership flags and the signposts. The ids are
+    `bldg.<culture>.<building>`, `bldg.flag.pla<colour>.<frame>` and
+    `bldg.cher.<signpost>.rot<rotation>`."""
+    entries: list[SpriteEntry] = []
+
+    def export(leaf: ChildEntry | None, sprite_id: str) -> bool:
+        entry = export_sprite(bldg_data, leaf, sprite_id,
+                              Path("sprites") / f"{sprite_id}.png", output_dir)
+        if entry is not None:
+            entries.append(entry)
+        return entry is not None
+
+    for key, building in sorted(buildings.items()):
+        culture, building_id = key.split(".", 1)
+        export(_find_building_sprite(bldg_root, culture, building_id, building.get("look"),
+                                     building.get("shared_look", False)), f"bldg.{key}")
+    for colour in range(_FLAG_COLOURS):
+        for frame in range(_FLAG_FRAMES):
+            if not export(_find_flag_frame(bldg_root, colour, frame),
+                          f"bldg.flag.pla{colour}.{frame}"):
+                print(f"  warning: no flag sprite pla{colour} frame {frame}")
+    for signpost_id in _SIGNPOST_IDS:
+        for rotation in _SIGNPOST_ROTATIONS:
+            if not export(_find_signpost_sprite(bldg_root, signpost_id, rotation),
+                          f"bldg.cher.{signpost_id}.rot{rotation}"):
+                print(f"  warning: no signpost sprite {signpost_id} rot{rotation}")
+    return entries

@@ -24,12 +24,10 @@ from typing import Any, Callable
 
 from .containers.container import DirNode, load, parse_tree
 from .game_directory import GameDirectory, find_game_directory
-from .manifest import Manifest, MapEntry, SpriteEntry, TableEntry, write_manifest
+from .manifest import Manifest, MapEntry, TableEntry, write_manifest
 from .maps.region import extract_map, get_map_culture
-from .sprites.buildings import (FLAG_COLOURS, FLAG_FRAMES, SIGNPOST_IDS, SIGNPOST_ROTATIONS,
-                                find_building_sprite, find_flag_frame, find_signpost_sprite)
+from .sprites.buildings import extract_building_sprites
 from .sprites.decorations import extract_decoration_sprites
-from .sprites.export import export_sprite
 from .sprites.font import extract_fonts
 from .sprites.terrain import (extract_bridge_sprites, extract_marker_sprites,
                               extract_terrain_textures_all_cultures)
@@ -60,9 +58,6 @@ _TABLE_EXTRACTORS: list[tuple[str, Callable[[bytes, DirNode], Any]]] = [
     ("events", extract_events),
     ("map_colors", extract_map_colors),
 ]
-
-# Building id placed at every region's headquarters marker.
-_HQ_BUILDING_ID = "head"
 
 
 def _prompt_for_game_directory() -> GameDirectory:
@@ -109,19 +104,6 @@ def _extract_tables(data: bytes, root: DirNode, output_dir: Path,
     return entries, results
 
 
-def _extract_building_sprite(bldg_data: bytes, bldg_root: DirNode, buildings: dict[str, dict[str, Any]],
-                               culture: str, building_id: str, output_dir: Path) -> SpriteEntry | None:
-    building = buildings.get(f"{culture}.{building_id}")
-    if building is None:
-        return None
-
-    leaf = find_building_sprite(bldg_root, culture, building_id,
-                                building.get("look"), building.get("shared_look", False))
-    sprite_id = f"bldg.{culture}.{building_id}"
-    return export_sprite(bldg_data, leaf, sprite_id, Path("sprites") / f"{sprite_id}.png",
-                         output_dir)
-
-
 def _discover_maps(
     episodes: dict[str, dict[str, Any]],
     maps_dir: Path,
@@ -158,12 +140,9 @@ def _extract_maps(
     game_dir: GameDirectory,
     data_data: bytes,
     data_root: DirNode,
-    bldg_data: bytes,
-    bldg_root: DirNode,
-    buildings: dict[str, dict[str, Any]],
     episodes: dict[str, dict[str, Any]],
     output_dir: Path,
-) -> tuple[list[MapEntry], list[SpriteEntry]]:
+) -> list[MapEntry]:
     maps_dir = output_dir / "maps"
     maps_dir.mkdir(parents=True, exist_ok=True)
 
@@ -188,7 +167,6 @@ def _extract_maps(
             pass
 
     map_entries = []
-    sprite_entries: dict[str, SpriteEntry] = {}
 
     for map_id, episode, file_stem, ep_region in discovered:
         map_data, map_footer = load(game_dir.maps_dir / f"{file_stem}.{{}}")
@@ -204,47 +182,7 @@ def _extract_maps(
         write_json(output_dir / relative_path, result)
         map_entries.append(MapEntry(id=map_id, file=str(relative_path).replace("\\", "/")))
 
-        for region in result["regions"]:
-            culture = region["culture_set"]
-            sprite_id = f"bldg.{culture}.{_HQ_BUILDING_ID}"
-            if sprite_id in sprite_entries:
-                continue
-            sprite_entry = _extract_building_sprite(bldg_data, bldg_root, buildings, culture,
-                                                       _HQ_BUILDING_ID, output_dir)
-            if sprite_entry is not None:
-                sprite_entries[sprite_id] = sprite_entry
-
-    # Every building that can be placed, in every culture set.
-    for key in sorted(buildings):
-        sprite_id = f"bldg.{key}"
-        if sprite_id in sprite_entries:
-            continue
-        culture, building_id = key.split(".", 1)
-        sprite_entry = _extract_building_sprite(bldg_data, bldg_root, buildings, culture,
-                                                building_id, output_dir)
-        if sprite_entry is not None:
-            sprite_entries[sprite_id] = sprite_entry
-
-    for colour in range(FLAG_COLOURS):
-        for frame in range(FLAG_FRAMES):
-            sprite_id = f"bldg.flag.pla{colour}.{frame}"
-            entry = export_sprite(bldg_data, find_flag_frame(bldg_root, colour, frame), sprite_id,
-                                  Path("sprites") / f"{sprite_id}.png", output_dir)
-            if entry is None:
-                print(f"  warning: no flag sprite pla{colour} frame {frame}")
-                continue
-            sprite_entries[sprite_id] = entry
-    for signpost_id in SIGNPOST_IDS:
-        for rotation in SIGNPOST_ROTATIONS:
-            sprite_id = f"bldg.cher.{signpost_id}.rot{rotation}"
-            entry = export_sprite(bldg_data, find_signpost_sprite(bldg_root, signpost_id, rotation),
-                                  sprite_id, Path("sprites") / f"{sprite_id}.png", output_dir)
-            if entry is None:
-                print(f"  warning: no signpost sprite {signpost_id} rot{rotation}")
-                continue
-            sprite_entries[sprite_id] = entry
-
-    return map_entries, list(sprite_entries.values())
+    return map_entries
 
 
 def run(game_dir: GameDirectory, output_dir: Path) -> None:
@@ -267,11 +205,14 @@ def run(game_dir: GameDirectory, output_dir: Path) -> None:
 
     print("Discovering and extracting maps...")
 
-    map_entries, sprite_entries = _extract_maps(game_dir, data_data, data_root, bldg_data, bldg_root,
-                                                  tables["buildings"], tables["episodes"], output_dir)
+    map_entries = _extract_maps(game_dir, data_data, data_root, tables["episodes"], output_dir)
     print(f"  {len(map_entries)} maps extracted")
     for entry in map_entries:
         print(f"    {entry.id} -> {entry.file}")
+
+    print("Extracting building sprites...")
+    sprite_entries = extract_building_sprites(bldg_data, bldg_root, tables["buildings"], output_dir)
+    print(f"  {len(sprite_entries)} building sprites written")
 
     print("Extracting terrain textures (all cultures)...")
     m_ui_data, m_ui_footer = load(game_dir.data_dir / "m_ui,u.{}")

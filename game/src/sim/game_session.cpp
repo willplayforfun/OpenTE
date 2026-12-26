@@ -58,7 +58,7 @@ void GameSession::add_headquarters(const data::DataRegistry& registry) {
             // A map names each headquarters' family by `play` record, 0 for
             // none. Only those of families in the game are there.
             const int owner = map_region.starting_player;
-            if (colour_of(owner) == 0) continue;
+            if (!find_player(owner)) continue;
             world::PlacedBuilding placed = world::make_placed(
                 id, it->second, static_cast<int>(hq.x), static_cast<int>(hq.y));
             placed.owner = owner;

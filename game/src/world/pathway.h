@@ -68,7 +68,8 @@ private:
     void canal_neighbours(const Tiles& t, const std::vector<Step>& chain,
                           std::vector<Step>& out) const;
     bool canal_step_ok(const Tiles& t, Pos cur, Pos next, int dir, bool from_start) const;
-    int open_sea_sides(int x, int y) const;  // bits of the non-sea neighbours
+    /// The neighbours that are not open sea, as connectivity bits.
+    int land_sides(int x, int y) const;
     int step_cost(const std::vector<Step>& chain, const Step& next) const;
     void expand(const std::vector<Step>& route, std::vector<Pos>& path,
                 std::vector<Bridge>& bridges) const;
