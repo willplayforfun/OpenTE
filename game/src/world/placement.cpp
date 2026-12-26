@@ -8,24 +8,13 @@ namespace opente::world {
 
 namespace {
 
-constexpr int kWaterFlag = 0x40;
-constexpr int kOpenSea = 2;  // terrain nibble
-
-bool in_map(const Region& r, int x, int y) {
-    return x >= 0 && y >= 0 && x < r.width() && y < r.height();
-}
-
-int nibble(const Region& r, int x, int y) {
-    return in_map(r, x, y) ? r.terr_at(x, y) & 0x0f : 0;
-}
-
-bool water_flag(const Region& r, int x, int y) {
-    return in_map(r, x, y) && (r.terr_at(x, y) & kWaterFlag) != 0;
+int page_at(const Region& r, int x, int y) {
+    return r.contains(x, y) ? r.terrain_page(x, y) : 0;
 }
 
 bool sea_beside(const Region& r, int x, int y) {
-    return nibble(r, x, y - 1) == kOpenSea || nibble(r, x + 1, y) == kOpenSea ||
-           nibble(r, x, y + 1) == kOpenSea || nibble(r, x - 1, y) == kOpenSea;
+    return page_at(r, x, y - 1) == kOpenSeaPage || page_at(r, x + 1, y) == kOpenSeaPage ||
+           page_at(r, x, y + 1) == kOpenSeaPage || page_at(r, x - 1, y) == kOpenSeaPage;
 }
 
 /// The depot kind that decides what a building may stand on; empty otherwise.
@@ -47,17 +36,17 @@ bool signpost_beside(const Region& r, const PlacedBuilding& b) {
     return false;
 }
 
-/// 0x4640c0: one tile of the footprint.
+/// Why `b` cannot stand on this tile of its footprint, or nullptr.
 const char* check_tile(const Region& r, const data::Building& b, int x, int y) {
-    if (!in_map(r, x, y)) return "ille";
+    if (!r.contains(x, y)) return "ille";
 
-    const int ground = nibble(r, x, y);
+    const int ground = page_at(r, x, y);
     const bool allowed = ground == 4 || ground == 5 || ground == 6 || ground == 9 ||
-                         ground == 10 || (b.aqua && ground == kOpenSea);
+                         ground == 10 || (b.aqua && ground == kOpenSeaPage);
     if (!allowed) return b.aqua ? "shal" : "flat";
 
     const std::string kind = depot_kind(b);
-    const bool coast = water_flag(r, x, y) && (!kind.empty() || sea_beside(r, x, y));
+    const bool coast = r.is_water(x, y) && (!kind.empty() || sea_beside(r, x, y));
     const TileConnectivity& c = r.connectivity_at(x, y);
 
     if (kind.empty()) {
@@ -81,12 +70,12 @@ const char* check_tile(const Region& r, const data::Building& b, int x, int y) {
     return coast ? "coas" : nullptr;
 }
 
-/// 0x4df8b0: canal running straight past the west, east, north and south side.
+/// Canal running straight past the west, east, north and south side.
 struct CanalSides { bool west, east, north, south; };
 
 CanalSides canal_sides(const Region& r, int x, int y) {
     const auto straight = [&](int tx, int ty, int ends) {
-        if (!in_map(r, tx, ty)) return false;
+        if (!r.contains(tx, ty)) return false;
         const int c = r.connectivity_at(tx, ty).canal;
         return (c & ends) == ends && (c & 0x55) == 0;
     };
@@ -101,17 +90,16 @@ bool covers(const PlacedBuilding& b, int x, int y) {
     return x >= b.x && y >= b.y && x < b.x + b.width && y < b.y + b.height;
 }
 
-/// Whether any tile of `b` lies in `market`'s radius (0x472360).
-bool in_market(const PlacedBuilding& market, const PlacedBuilding& b) {
-    const int cx = market.x + market.width / 2;
-    const int cy = market.y + market.height / 2;
-    for (int y = b.y; y < b.y + b.height; ++y)
-        for (int x = b.x; x < b.x + b.width; ++x)
-            if (in_radius(market.radius, cx, cy, x, y)) return true;
-    return false;
+/// Whether tile `(tx, ty)` lies in the market-radius shape (4/6/8/10) centred
+/// on `(cx, cy)`.
+bool in_radius(int shape, int cx, int cy, int tx, int ty) {
+    const RowExtent* rows = radius_rows(shape);
+    const int row = ty - cy + shape;
+    if (!rows || row < 0 || row >= 2 * shape) return false;
+    return tx >= cx + rows[row].min_dx && tx <= cx + rows[row].max_dx;
 }
 
-/// 0x466f50: whether two market radii share a tile.
+/// Whether two market radii share a tile.
 bool radii_overlap(const PlacedBuilding& a, const PlacedBuilding& b) {
     const RowExtent* rows_a = radius_rows(a.radius);
     const RowExtent* rows_b = radius_rows(b.radius);
@@ -132,11 +120,13 @@ bool radii_overlap(const PlacedBuilding& a, const PlacedBuilding& b) {
 
 }  // namespace
 
-bool in_radius(int shape, int cx, int cy, int tx, int ty) {
-    const RowExtent* rows = radius_rows(shape);
-    const int row = ty - cy + shape;
-    if (!rows || row < 0 || row >= 2 * shape) return false;
-    return tx >= cx + rows[row].min_dx && tx <= cx + rows[row].max_dx;
+bool in_market(const PlacedBuilding& market, const PlacedBuilding& b) {
+    const int cx = market.x + market.width / 2;
+    const int cy = market.y + market.height / 2;
+    for (int y = b.y; y < b.y + b.height; ++y)
+        for (int x = b.x; x < b.x + b.width; ++x)
+            if (in_radius(market.radius, cx, cy, x, y)) return true;
+    return false;
 }
 
 PlacedBuilding make_placed(const std::string& id, const data::Building& type, int x, int y) {
@@ -161,7 +151,7 @@ const char* check_placement(const Region& region, const BuildingTable& table,
             const int tx = x + dx, ty = y + dy;
             if (const char* why = check_tile(region, type, tx, ty)) return why;
 
-            // Only dwellings may be built over (0x4a4250); a signpost is solid.
+            // Only dwellings may be built over; a signpost is solid.
             if (signpost_on(region, tx, ty)) return "over";
             for (const PlacedBuilding& other : region.buildings()) {
                 const auto it = table.find(other.id);
@@ -171,9 +161,9 @@ const char* check_placement(const Region& region, const BuildingTable& table,
             }
 
             if (type.aqua) {
-                if (water_flag(region, tx, ty) && sea_beside(region, tx, ty)) {
+                if (region.is_water(tx, ty) && sea_beside(region, tx, ty)) {
                     ++sea_edge;
-                } else if (nibble(region, tx, ty) == kOpenSea) {
+                } else if (page_at(region, tx, ty) == kOpenSeaPage) {
                     ++open_sea;
                 } else if (kind == "cana" && dx < 2 && dy < 2) {
                     land_x[dx] = true;
@@ -228,11 +218,44 @@ const char* check_placement(const Region& region, const BuildingTable& table,
         if (!market) return "outs";
         if (kind == "rail" && !type.aqua && !rail_under) return "miss";
     }
-    // Markets and depots must keep a tile clear of signposts (0x4acf53), the
-    // last test.
+    // Markets and depots must keep a tile clear of signposts.
     if ((type.type == "mark" || type.type == "bdep") && signpost_beside(region, placed))
         return "cbns";
     return nullptr;
+}
+
+std::vector<bool> path_blockers(const Region& region, const BuildingTable& table,
+                                const std::string& path_type) {
+    std::vector<bool> blocked(static_cast<std::size_t>(region.width()) * region.height());
+    const auto block = [&](int x, int y) {
+        if (region.contains(x, y)) blocked[static_cast<std::size_t>(y) * region.width() + x] = true;
+    };
+
+    // Dwellings give way, and depots let their own kind of path through; a road
+    // depot also takes trails.
+    for (const PlacedBuilding& b : region.buildings()) {
+        const auto it = table.find(b.id);
+        if (it != table.end()) {
+            const data::Building& type = it->second;
+            if (type.category == "dwel") continue;
+            if (type.type == "bdep" &&
+                (type.category == path_type ||
+                 (type.category == "road" && path_type == "trai")))
+                continue;
+        }
+        for (int y = b.y; y < b.y + b.height; ++y)
+            for (int x = b.x; x < b.x + b.width; ++x) block(x, y);
+    }
+    // Signposts follow the same rule, by their kind. An Ocean Lighthouse
+    // (`spde`) lets nothing through.
+    for (const SpecialPoint& sign : region.special_points()) {
+        const bool open = (sign.kind == "sptr" && path_type == "trai") ||
+                          (sign.kind == "spro" && (path_type == "road" || path_type == "trai")) ||
+                          (sign.kind == "spra" && path_type == "rail") ||
+                          (sign.kind == "spca" && path_type == "cana");
+        if (!open) block(static_cast<int>(sign.x), static_cast<int>(sign.y));
+    }
+    return blocked;
 }
 
 }  // namespace opente::world

@@ -14,23 +14,16 @@
 
 namespace opente::ui {
 
-/// Build/construction menu — replicates TConstructionPanel / TStructurePanel.
+/// The build menu, down the left side of the terrain view:
+///   - five category rows: pathways, markets, depots, production and demand
+///     buildings;
+///   - the category's scrollable list of buildings or path types;
+///   - a picture, then the name, cost and description of the selected one;
+///   - Confirm with the price, shown by set_confirm_visible(true), and Exit.
 ///
-/// RE-confirmed structure (TStructurePanel slot[1] init @ 0x004263c0):
-///   5 category tabs shown as VERTICAL stacked rows (path first):
-///     PATHWAYS, MARKETS, DEPOTS, PRODUCTION BUILDINGS, DEMAND BUILDINGS
-///   Each tab has its own scrollable building list.
-///   The 'path' tab shows trai/road/rail/cana transport type choices.
-///   Below the list: building sprite preview, then info box (name/cost/desc).
-///   Confirm (at +0x540) enabled when set_confirm_visible(true); shows cost.
-///   Cancel always enabled; text = "Exit construction mode".
-///
-/// Fonts (per cons-panel-re.md): title/categories/name/labels = seri, list
-/// rows + description body = sans — BOTH are small-caps faces. There is NO
-/// runtime case/scale transform: whether text reads as full caps or small caps
-/// is decided purely by the casing of the source string (cons.labl.<tag>).
-/// All-caps strings (titl, the category labels, CONFIRM) render full caps;
-/// mixed-case strings (Exit construction mode, building names) render small caps.
+/// Text is drawn as it is written. The `seri` and `sans` faces have small
+/// capitals for lowercase letters, so all-caps strings read as full capitals and
+/// mixed-case ones as small capitals.
 
 // --- Data types for caller-supplied tab content ------------------------------
 
@@ -48,7 +41,7 @@ struct BuildMenuData {
 };
 
 /// UI label strings for the panel, resolved from the extracted `strings` table
-/// (`cons.labl.*`). The defaults mirror the original data verbatim, so the menu
+/// (`cons.labl.*`). The defaults are the same texts, so the menu
 /// still renders correctly if the string table is unavailable. Some strings are
 /// TEMPLATES carrying positional placeholders like `[1 cost]` / `[1 building]`,
 /// which BuildMenu substitutes at render time with the live value.
@@ -78,7 +71,7 @@ public:
     void set_data(const BuildMenuData& data);
 
     // Set the panel's label strings (from the extracted `strings` table). If
-    // never called, the BuildMenuStrings defaults (the original literals) apply.
+    // never called, the BuildMenuStrings defaults apply.
     void set_strings(BuildMenuStrings strings);
 
     // Supply preview sprites for the four path types (keyed by path id:
@@ -109,17 +102,13 @@ public:
 
 private:
     // ---------------------------------------------------------------------------
-    // Category definitions (RE-confirmed: path first, mark/depo/prod/dema after)
+    // Category definitions
     // ---------------------------------------------------------------------------
     static constexpr int kNumTabs = 5;
     struct TabDef {
         const char* type_filter;
         const char* label;
     };
-    // Labels are the verbatim data strings (cons.labl.<tag> in text_strings.tsv).
-    // They are stored ALL-CAPS, so the seri/9 small-caps face renders them as
-    // full capitals — that's where the panel's full-caps headers come from. (The
-    // building names in the list, by contrast, are mixed case → small caps.)
     static constexpr TabDef kTabs[kNumTabs] = {
         {"path", "PATHWAYS"},
         {"mark", "MARKETS"},
@@ -129,11 +118,7 @@ private:
     };
 
     // ---------------------------------------------------------------------------
-    // EXACT widget geometry — from the original layout fn 0x424940 (see
-    // documentation/cons-panel-re.md, Phase 7). All rects are in background-
-    // sprite pixel space; the panel sub-view is itself (0,0,306,696), so a
-    // widget's screen position is simply menu_rect_.{x,y} + (x,y) (the
-    // background blits with its top-left at the menu origin).
+    // Geometry, relative to the menu's top-left corner (the background sprite's).
     // ---------------------------------------------------------------------------
     static constexpr int kTitleX = -4, kTitleY = 15, kTitleW = 277, kTitleH = 25;
 
@@ -147,8 +132,7 @@ private:
     static constexpr int kPrevX = 0,   kPrevY = 316, kPrevW = 272, kPrevH = 116;
     static constexpr int kDLblX = 22,  kDLblY = 461, kDLblW = 225, kDLblH = 20;
     static constexpr int kDescX = 22,  kDescY = 486, kDescW = 272, kDescH = 109;
-    // Body text wraps at the 'text' child widget's width (+0x9c0 = 225), not
-    // the 272 outer frame — this is why the original text column is narrower.
+    // The text wraps at this width, narrower than its box.
     static constexpr int kDescContentW = 225;
 
     // Bottom buttons: small icon (x=22) + wide label strip (x=61, w=204).
@@ -162,23 +146,14 @@ private:
     // it moves down.
     static constexpr Band kStretchBand = {196, 304};
 
-    // Building-list rows: width 194, height 17 — from the row sub-view rect in
-    // the list-refresh fn 0x427380 (push 0xc2=194 w, 0x11=17 h) and confirmed by
-    // the stdc.sele sprite (194×17). cons.sele (240×20) is the CATEGORY bar, not
-    // this. The row is flush at the list's left edge (sprite anchor_x 39 ≈ list
-    // x 38), so it no longer overhangs the panel's recessed list groove.
+    // Building-list rows, the size of their highlight sprite (stdc.sele), flush
+    // with the list's left edge.
     static constexpr int kRowWidth   = 194;
     static constexpr int kRowHeight  = 17;
     static constexpr int kScrollStep = kRowHeight * 2;
 
-    // Scrollbar source map — derived from the original AScroller paint
-    // (0x572fd0) + the arrow-metric helper (0x572d80); blit signature
-    // 0x57f720(target,dstX,dstY,w,h,srcX,srcY) confirmed via the clip 0x5b7510.
-    // See documentation/cons-scrollbar-re.md.
-    //
-    // The engine derives a single "arrow metric" A from the sprite height:
-    //     A = (sprite_h - 16) / 4                       (0x572d80)
-    // For the stock 16x120 vscr that is (120-16)/4 = 26. The bar column width
+    // The scrollbar sprite sheet. Its arrows are A = (sprite_h - 16) / 4 tall:
+    // 26 for the 16x120 sheet. The bar column width
     // is W = sprite_w = 16. Every region below is W wide, srcX = 0, and the
     // eight regions partition the 120px sheet exactly (26+26+4+4+4+4+26+26):
     //     up arrow     srcY 0        h A   (pressed: srcY A)
@@ -228,7 +203,7 @@ private:
     Rect conf_rect_;
     Rect canc_rect_;
     int  dialog_ox_ = 0, dialog_oy_ = 0;
-    int  extra_h_   = 0;  // canvas height beyond the original 768
+    int  extra_h_   = 0;  // canvas height beyond kBaseH
 
     std::unique_ptr<Panel> bg_panel_;
 
@@ -244,7 +219,7 @@ private:
     int  row_screen_y(int i) const noexcept;
     void switch_tab(int tab);
 
-    // Arrow button height = engine metric A = (vscr_h - 16) / 4 (0x572d80).
+    // Arrow button height, (sheet height - 16) / 4.
     // 26 for the stock 120px sheet; kArrowFallbackH when no skin is loaded.
     int  arrow_extent() const noexcept;
 

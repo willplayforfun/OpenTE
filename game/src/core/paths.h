@@ -5,7 +5,7 @@
 
 namespace opente::core {
 
-/// Locates the `game_data/` directory produced by the OpenTE extractor.
+/// Locates the `game_data/` directory produced by the extractor.
 ///
 /// The extractor writes its output to a `game_data/` directory next to the
 /// extractor (and, by convention, next to the game executable when both are

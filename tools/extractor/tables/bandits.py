@@ -1,8 +1,6 @@
 """Exports the `band` table (bandit/raider types) from `Data/data.{}`.
 
-See `OpenTE/spec/data-model.md` ("`tables/bandits.json`") and
-`documentation/extracted/data_catalog_decoded.md` ("`band`") for the schema
-this was ported from.
+See `spec/data-model.md` ("`tables/bandits.json`").
 """
 from __future__ import annotations
 

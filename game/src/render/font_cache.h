@@ -13,9 +13,9 @@ namespace opente::render {
 
 /// Shared, lazily-populated cache of bitmap font atlases.
 ///
-/// The original game selects a specific font per UI widget via a font-spec
-/// string ("font/<family>/<pt>", e.g. "font/seri/9" for construction-panel
-/// category rows). Those map 1:1 to the atlases the OpenTE extractor writes:
+/// Each UI widget uses its own face and size, named by a font spec
+/// "font/<family>/<pt>" (e.g. "font/seri/9" for the build menu's categories).
+/// Every spec has one atlas:
 ///   game_data/fonts/<family>_<pt>pt.json   (clea, seri, sans, cour).
 ///
 /// A single FontCache is owned by UIManager and passed to every widget's
@@ -34,7 +34,7 @@ public:
     /// load (a failed lookup is cached so it is attempted only once).
     BitmapFont* get(const std::string& family, int pt);
 
-    /// Accepts a Trade Empires font spec: "font/clea/10", "clea/10", or
+    /// Accepts a font spec: "font/clea/10", "clea/10", or
     /// "clea_10pt". Returns nullptr on parse failure / missing atlas.
     BitmapFont* get(const std::string& spec);
 

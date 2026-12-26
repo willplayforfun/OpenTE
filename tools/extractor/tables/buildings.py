@@ -6,9 +6,7 @@ containing per-building records with `cost`/`look`/`name`/`desc`. Shared
 category/type/flag fields (`cate`/`type`/`mili`/`reli`) live in the `defa`
 ("default") set, keyed by the same building id.
 
-See `documentation/02-data-catalog.md` and
-`documentation/extracted/data_catalog_decoded.md` for the source tables this
-was ported from.
+See `spec/data-model.md` for the schema.
 """
 from __future__ import annotations
 
@@ -40,15 +38,8 @@ def _get_footprint(bldg_data: bytes, bldg_root: DirNode,
     2. cher/<look>/rot0/terr     — shared-sprite redirect when look is set
     3. <alt_culture>/<id>/rot0/terr — any other culture that has the same
        building id; handles cases like mon1/mon2 markets which have cher=0
-       but no market entries in bldg.{}/mon1/ (the original engine likely
-       falls through to a global default; we approximate by reusing whatever
-       culture does have the data, since futx/futy are identical across
-       cultures for the same building type).
-
-    RE-confirmed: footprint lives in the `terr` (or `regi`) child of the
-    building's `rot0` record in `bldg.{}`, read by
-    `GhostBuilding::PhysicalInterface::GetFootprint` @ VA 0x444bb0 via tags
-    `futx` (int32, flag 0x41) and `futy` (int32, flag 0x41).
+       but no market entries in bldg.{}/mon1/. Footprints are the same in every
+       culture that has the building.
     """
     def _read_futx_futy(culture_key: str, bldg_key: str) -> dict[str, int] | None:
         ce = find_child(bldg_root, culture_key)

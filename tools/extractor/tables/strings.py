@@ -3,9 +3,7 @@
 ``text.{}`` is a standard ``.{}`` container whose directory tree mirrors the
 game's dotted string keys: e.g. the leaf reached by ``cons`` -> ``labl`` ->
 ``dema`` holds the string ``"DEMAND BUILDINGS"`` and is keyed as
-``"cons.labl.dema"``.  The original game looks these up through its text-scope
-helper (``0x576170`` -> ``0x402c00`` etc.); OpenTE loads the whole table and
-looks strings up by the same dotted key.
+``"cons.labl.dema"``.  The game looks strings up by the same dotted key.
 
 Output: a flat ``{ "<dotted.key>": "<string>" }`` map, written by the caller to
 ``game_data/tables/strings.json`` and loaded by ``DataRegistry`` as the

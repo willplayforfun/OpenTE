@@ -9,13 +9,12 @@
 #include "gameplay/gameplay_scene.h"
 #include "ui/main_menu_scene.h"
 #include "ui/new_game_scene.h"
+#include "ui/scaling.h"
 
 namespace opente::core {
 
 namespace {
-constexpr int         kWindowWidth  = 1024;
-constexpr int         kWindowHeight = 768;
-constexpr const char* kWindowTitle  = "OpenTE";
+constexpr const char* kWindowTitle = "OpenTE";
 }  // namespace
 
 App::App() = default;
@@ -35,7 +34,7 @@ bool App::init(const std::filesystem::path& executable_path) {
 
     window_ = SDL_CreateWindow(kWindowTitle,
                                SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                               kWindowWidth, kWindowHeight,
+                               ui::kBaseW, ui::kBaseH,
                                SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
     if (!window_) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
@@ -43,8 +42,8 @@ bool App::init(const std::filesystem::path& executable_path) {
         return false;
     }
 
-    // The UI art cannot shrink below the original's screen size.
-    SDL_SetWindowMinimumSize(window_, kWindowWidth, kWindowHeight);
+    // The UI art cannot shrink below the size it was drawn for.
+    SDL_SetWindowMinimumSize(window_, ui::kBaseW, ui::kBaseH);
 
     renderer_ = SDL_CreateRenderer(window_, -1,
                                    SDL_RENDERER_ACCELERATED |

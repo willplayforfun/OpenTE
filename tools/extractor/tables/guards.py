@@ -1,8 +1,6 @@
 """Exports the `guar` table (guard/military unit types) from `Data/data.{}`.
 
-See `OpenTE/spec/data-model.md` ("`tables/guards.json`") and
-`documentation/extracted/data_catalog_decoded.md` ("`guar`") for the schema
-this was ported from.
+See `spec/data-model.md` ("`tables/guards.json`").
 """
 from __future__ import annotations
 

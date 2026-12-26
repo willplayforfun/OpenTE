@@ -1,12 +1,11 @@
 #pragma once
 
-// Building placement legality, ported from the original's click/commit check
-// (`Trade Empires.exe` 0x4ac8e0 and its per-tile test 0x4640c0). Addresses in
-// comments are in that EXE; the rules are written up in the RE project's
-// `documentation/extracted/building-placement-re.md`.
+// Where a building may be placed, and where buildings stop paths. See
+// spec/input.md "Building placement" and "Pathway construction".
 
 #include <map>
 #include <string>
+#include <vector>
 
 #include "data/types.h"
 #include "world/region.h"
@@ -23,8 +22,12 @@ PlacedBuilding make_placed(const std::string& id, const data::Building& type, in
 const char* check_placement(const Region& region, const BuildingTable& table,
                             const data::Building& type, int x, int y, int money);
 
-/// Whether tile `(tx, ty)` lies in the market-radius shape (4/6/8/10) centred
-/// on `(cx, cy)` (0x466ed0).
-bool in_radius(int shape, int cx, int cy, int tx, int ty);
+/// Whether any tile of `b` lies in `market`'s radius.
+bool in_market(const PlacedBuilding& market, const PlacedBuilding& b);
+
+/// Marks the tiles (`y * width + x`) that a path of type `path_type` cannot enter
+/// because of the building or signpost there, as `PathwayPlan` takes them.
+std::vector<bool> path_blockers(const Region& region, const BuildingTable& table,
+                                const std::string& path_type);
 
 }  // namespace opente::world

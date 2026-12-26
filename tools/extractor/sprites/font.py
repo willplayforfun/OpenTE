@@ -1,4 +1,4 @@
-"""Extracts font glyph atlases and metrics from ``font.{}`` for OpenTE.
+"""Extracts font glyph atlases and metrics from ``font.{}``.
 
 Output layout under ``game_data/fonts/``::
 
@@ -12,17 +12,16 @@ Each face/size has four leaves, in order: ``[atlas, metrics, cmap, big]``.
 
 * **Atlas leaf** (``bg6a``, ``field3 == 7`` = 8bpp grayscale): a 36-byte
   ``bg6a`` header (9 × int32: magic, version, str_rel, field3, width, height,
-  off_x, off_y, dword9 — the 9th dword at ``+0x20``, read by the engine only
-  for odd-``field3`` formats), then a **fixed 512-byte sub-header**, then
+  off_x, off_y, dword9 — the 9th dword at ``+0x20``, used only by
+  odd-``field3`` formats), then a **fixed 512-byte sub-header**, then
   ``width * height`` raw pixel bytes (row-major, top-down).  Pixel values are
   in ``[0, 8]`` and scale to SDL alpha via ``alpha = min(255, value * 32)``.
 
   IMPORTANT: the pixel data does NOT start immediately after the header —
   there are 548 bytes (36-byte header + 512-byte sub-header) before the pixels.
   Ordinary (non-font) bg6a sprites put pixels at ``+0x24`` (36); font atlases
-  have this extra sub-header, so reading from ``+36`` (or the old ``+32``)
-  shifts every row left and scrambles the whole strip (this was the
-  long-standing "unintelligible fonts" bug).  We read the payload from the
+  have this extra sub-header, so reading from ``+36``
+  shifts every row left and scrambles the whole strip.  We read the payload from the
   *end* of the leaf (``abs_off + size - width*height``), which equals ``+548``
   for every observed atlas and is robust to any trailing slack.
 

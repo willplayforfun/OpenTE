@@ -1,7 +1,7 @@
 #pragma once
 
 // Typed structs mirroring `game_data/maps/<id>.json`, populated via
-// nlohmann::json `from_json`. See OpenTE/spec/world-and-maps.md "Map data".
+// nlohmann::json `from_json`. See spec/world-and-maps.md "Map data".
 //
 // `Region` (world/region.h) decodes `terrain` (base64-rle) into a flat
 // per-tile grid; this header just mirrors the on-disk JSON shape.
@@ -124,7 +124,7 @@ inline void from_json(const nlohmann::json& j, TextureIndexData& t) {
 /// Per-tile network-connectivity grid: "base64-rle6" -- a flat sequence of
 /// `(tile: 6 bytes, run_length: uint16 LE)` pairs, the 6 bytes matching
 /// `world::TileConnectivity` (trail/road/rail/canal/bridge/bridge_aux).
-/// Seeded from authored `mapp.path`/`mapp.brid` (see region.h / Round 23).
+/// Holds the networks the map was authored with.
 struct ConnectivityData {
     std::string encoding;
     std::string data;
@@ -135,7 +135,7 @@ inline void from_json(const nlohmann::json& j, ConnectivityData& c) {
     c.data = j.value("data", "");
 }
 
-/// Mirrors the full `maps/<id>.json` document.
+/// The terrain bytes that `Region::terr_at` returns: raw base64, row-major.
 struct TerrainRawData {
     std::string data;
 };
@@ -144,6 +144,7 @@ inline void from_json(const nlohmann::json& j, TerrainRawData& t) {
     j.at("data").get_to(t.data);
 }
 
+/// Mirrors the full `maps/<id>.json` document.
 struct MapFile {
     std::string id;
     std::string name;

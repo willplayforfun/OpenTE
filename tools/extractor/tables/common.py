@@ -1,11 +1,10 @@
 """Shared helpers for table extractors.
 
 Most tables in `Data/data.{}` are flat arrays of typed records (see
-`documentation/01-container-format.md`). `iter_table_records` walks a
+`containers/record.py`). `iter_table_records` walks a
 directory node's children and yields `(tag, fields)` for each real record,
 skipping the "+1 spillover" entry (the table's own trailing directory header
-misread as a child -- see `documentation/CLAUDE.md` container-format gotchas
-#1/#2/#9).
+misread as a child).
 """
 from __future__ import annotations
 

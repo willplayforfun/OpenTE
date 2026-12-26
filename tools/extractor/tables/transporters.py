@@ -1,9 +1,7 @@
 """Exports the `tran` table (transporter definitions) from `Data/data.{}`,
 joined with each episode's `epis.<ep>.tran` per-episode stats.
 
-See `OpenTE/spec/data-model.md` ("`tables/transporters.json`") and
-`documentation/extracted/data_catalog_episode.md` ("Transporters (`tran`)")
-for the schema this was ported from.
+See `spec/data-model.md` ("`tables/transporters.json`").
 """
 from __future__ import annotations
 

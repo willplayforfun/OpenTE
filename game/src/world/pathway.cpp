@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cstdlib>
 
-// Addresses in comments are in the original `Trade Empires.exe`.
-
 namespace opente::world {
 
 namespace {
@@ -15,17 +13,17 @@ enum Network { kTrail = 0, kRoad = 1, kRail = 2, kCanal = 3 };
 constexpr int kDx[8] = {-1, 0, 1, 1, 1, 0, -1, -1};
 constexpr int kDy[8] = {-1, -1, -1, 0, 1, 1, 1, 0};
 
-// Incoming-direction remaps after a diagonal bridge (0x5fe9f8 / 0x5fe9f7).
+// Incoming-direction remaps after a diagonal bridge.
 constexpr int kRemapA[8] = {3, 7, 1, 5, 7, 3, 5, 1};
 constexpr int kRemapB[8] = {0, 3, 7, 1, 5, 7, 3, 5};
 
 // Canal tables, indexed by the direction of the step.
-constexpr std::uint8_t kBackBits[8] = {0x83, 0x07, 0x0e, 0x1c, 0x38, 0x70, 0xe0, 0xc1};  // 0x5fea08
-constexpr std::uint8_t kJoinSea[8]  = {0x83, 0x88, 0x0e, 0x22, 0x38, 0x88, 0xe0, 0x22};  // 0x5fea10
-constexpr std::uint8_t kLeave[8]    = {0x38, 0x88, 0xe0, 0x22, 0x83, 0x88, 0x0e, 0x22};  // 0x5fea18
+constexpr std::uint8_t kBackBits[8] = {0x83, 0x07, 0x0e, 0x1c, 0x38, 0x70, 0xe0, 0xc1};  // `dir` and the one either side
+constexpr std::uint8_t kJoinSea[8]  = {0x83, 0x88, 0x0e, 0x22, 0x38, 0x88, 0xe0, 0x22};  // a canal the step may join
+constexpr std::uint8_t kLeave[8]    = {0x38, 0x88, 0xe0, 0x22, 0x83, 0x88, 0x0e, 0x22};  // a canal the step may leave
 // The path shape a canal may cross, met from its near (kCrossA) or far side.
-constexpr std::uint8_t kCrossA[8]   = {0x28, 0x88, 0xa0, 0x22, 0x82, 0x88, 0x0a, 0x22};  // 0x5fea20
-constexpr std::uint8_t kCrossB[8]   = {0x82, 0x88, 0x0a, 0x22, 0x28, 0x88, 0xa0, 0x22};  // 0x5fea28
+constexpr std::uint8_t kCrossA[8]   = {0x28, 0x88, 0xa0, 0x22, 0x82, 0x88, 0x0a, 0x22};
+constexpr std::uint8_t kCrossB[8]   = {0x82, 0x88, 0x0a, 0x22, 0x28, 0x88, 0xa0, 0x22};
 
 constexpr int kNodeCap = 200;
 constexpr int kMaxBridgeSteps = 10;
@@ -58,7 +56,7 @@ int network_count(const TileConnectivity& c) {
     return (c.trail != 0) + (c.road != 0) + (c.rail != 0) + (c.canal != 0);
 }
 
-/// 0x494740: two bends that would sit back to back in opposite corners.
+/// Two bends that would sit back to back in opposite corners.
 bool complementary(std::uint8_t a, std::uint8_t b) {
     return (a == 0x0a && b == 0xa0) || (a == 0x28 && b == 0x82) ||
            (a == 0x82 && b == 0x0a) || (a == 0xa0 && b == 0x28);
@@ -68,13 +66,12 @@ int turned(int dir, int by) { return (dir + by) & 7; }
 
 bool has_path(const TileConnectivity& c) { return c.trail || c.road || c.rail; }
 
-/// Whether the tile has any network -- the original keeps this as terrain
-/// bit 0x10 (set by 0x4637d0).
+/// Whether the tile has any network or bridge.
 bool occupied(const TileConnectivity& c) {
     return has_path(c) || c.canal || c.bridge != 0xff;
 }
 
-/// 0x495960: the coastline a canal may enter the sea through, heading `dir`.
+/// The coastline a canal may enter the sea through, heading `dir`.
 bool sea_mouth(int dir, int land) {
     switch (dir) {
         case 0:  return land == 0x7c || land == 0x7d;
@@ -90,24 +87,24 @@ bool sea_mouth(int dir, int land) {
 
 bool single_bit(std::uint8_t v) { return v != 0 && (v & (v - 1)) == 0; }
 
-/// 0x494840: more than two cardinal connections.
+/// More than two cardinal connections.
 bool junction(std::uint8_t v) {
     return ((v >> 1) & 1) + ((v >> 3) & 1) + ((v >> 5) & 1) + ((v >> 7) & 1) > 2;
 }
 
-int cardinal4(std::uint8_t raw) {
-    return ((raw >> 1) & 1) | ((raw >> 2) & 2) | ((raw >> 3) & 4) | ((raw >> 4) & 8);
-}
-
-/// Byte 5 of a bridge tile (table 0x5fea00).
+/// `TileConnectivity::bridge_aux` for a bridge end facing `dir`.
 std::uint8_t bridge_aux(int dir) {
     return (dir & 1) ? static_cast<std::uint8_t>(0x10 << (dir / 2)) : 0;
 }
 
 }  // namespace
 
+bool too_high_for_canal(const Region& region, int x, int y) {
+    return region.height_at(x, y) * 10.0f / 256.0f > 0.5f;
+}
+
 PathwayPlan::PathwayPlan(const Region& region, const std::string& path_type,
-                         const PathPrices& prices, std::vector<bool> blocked)
+                         const data::PathPrices& prices, std::vector<bool> blocked)
     : region_(&region),
       path_type_(path_type),
       type_(path_type == "trai" ? kTrail : path_type == "road" ? kRoad
@@ -120,43 +117,34 @@ TileConnectivity PathwayPlan::mask(const Tiles& t, int x, int y) const {
     return it != t.end() ? it->second : region_->connectivity_at(x, y);
 }
 
-bool PathwayPlan::in_bounds(int x, int y) const {
-    return x >= 0 && y >= 0 && x < region_->width() && y < region_->height();
-}
-
 bool PathwayPlan::terrain_allowed(int x, int y) const {
-    // Table 0x5fe9c0, identical for every network.
-    switch (region_->terr_at(x, y) & 0x0f) {
+    switch (region_->terrain_page(x, y)) {
         case 4: case 5: case 6: case 9: case 10: case 12: case 13: return true;
         default: return false;
     }
-}
-
-bool PathwayPlan::water_flag(int x, int y) const {
-    return (region_->terr_at(x, y) & 0x40) != 0;
 }
 
 bool PathwayPlan::blocked(int x, int y) const {
     return blocked_[static_cast<std::size_t>(y) * region_->width() + x];
 }
 
-/// 0x498510: whether a waypoint may sit on this tile.
+/// Whether a waypoint may sit on this tile.
 bool PathwayPlan::can_hold_waypoint(const Tiles& t, int x, int y) const {
-    if (!in_bounds(x, y) || !terrain_allowed(x, y) || blocked(x, y))
+    if (!region_->contains(x, y) || !terrain_allowed(x, y) || blocked(x, y))
         return false;
     const TileConnectivity c = mask(t, x, y);
     if (type_ == kCanal) {
         if (has_path(c)) return false;
-        int links = 0;  // 0x495930: no more than three
+        int links = 0;
         for (int d = 0; d < 8; ++d) links += (c.canal >> d) & 1;
-        if (links > 3 || region_->height_at(x, y) * 10.0f / 256.0f > 0.5f) return false;
-        if (!water_flag(x, y)) return true;
+        if (links > 3 || too_high_for_canal(*region_, x, y)) return false;
+        if (!region_->is_water(x, y)) return true;
         const int land = open_sea_sides(x, y);
         for (int d = 0; d < 8; ++d)
             if (sea_mouth(d, land)) return true;
         return false;
     }
-    if (water_flag(x, y)) return false;
+    if (region_->is_water(x, y)) return false;
     if (type_ == kRail) return !c.trail && !c.road && !c.canal;
     return !c.rail && !c.canal;
 }
@@ -192,7 +180,7 @@ bool PathwayPlan::add_point(int x, int y) {
     next.tiles = last.tiles;
     const float segment = type_ == kCanal ? lay_canal(next.tiles, path, last.prev_tile)
                                           : lay(next.tiles, path, bridges, last.prev_tile);
-    // 0x547cf0: a running total, truncated after each stretch is added.
+    // A running total, truncated after each stretch is added.
     next.price = static_cast<int>(static_cast<float>(last.price) + segment);
     next.point = {path.back().x, path.back().y};
     next.prev_tile = path[path.size() - 2].y * region_->width() + path[path.size() - 2].x;
@@ -200,7 +188,7 @@ bool PathwayPlan::add_point(int x, int y) {
     return true;
 }
 
-// A* (0x49c990). Ties go to the most recently opened node; after 200 nodes it
+// A*. Ties go to the most recently opened node; after 200 nodes it
 // settles for the closed node nearest the goal.
 bool PathwayPlan::find_route(const Tiles& t, Pos start, Pos goal,
                              std::vector<Step>& route) const {
@@ -211,7 +199,7 @@ bool PathwayPlan::find_route(const Tiles& t, Pos start, Pos goal,
     std::vector<int> open;  // newest last
     std::unordered_map<int, int> index;
 
-    auto heuristic = [&](Pos p) {  // 0x49b270
+    auto heuristic = [&](Pos p) {
         const int dx = std::abs(p.x - goal.x), dy = std::abs(p.y - goal.y);
         return 1000 * std::max(dx, dy) + 414 * std::min(dx, dy);
     };
@@ -281,7 +269,7 @@ bool PathwayPlan::find_route(const Tiles& t, Pos start, Pos goal,
     return true;
 }
 
-// 0x493e50 (trail/road) and 0x496cf0 (rail): cardinal steps N, E, S, W.
+// Trail, road and rail: cardinal steps N, E, S, W.
 void PathwayPlan::neighbours(const Tiles& t, const std::vector<Step>& chain,
                              std::vector<Step>& out) const {
     const std::size_t n = chain.size();
@@ -294,7 +282,7 @@ void PathwayPlan::neighbours(const Tiles& t, const std::vector<Step>& chain,
         if (n >= 3 && dir == opposite(dir_to(chain[n - 3].pos, chain[n - 2].pos))) continue;
 
         const Pos next{cur.x + kDx[dir], cur.y + kDy[dir]};
-        if (!in_bounds(next.x, next.y) || !terrain_allowed(next.x, next.y) ||
+        if (!region_->contains(next.x, next.y) || !terrain_allowed(next.x, next.y) ||
             blocked(next.x, next.y))
             continue;
 
@@ -303,7 +291,7 @@ void PathwayPlan::neighbours(const Tiles& t, const std::vector<Step>& chain,
         if (!crossing_ok(t, cur, next, dir, back, jumped, landing)) continue;
         if (jumped) {
             out.push_back({landing, dir});
-        } else if (water_flag(next.x, next.y)) {
+        } else if (region_->is_water(next.x, next.y)) {
             // No two jumps in a row.
             if (n >= 2 && (std::abs(cur.x - chain[n - 2].pos.x) > 1 ||
                            std::abs(cur.y - chain[n - 2].pos.y) > 1))
@@ -374,7 +362,7 @@ bool PathwayPlan::crossing_ok(const Tiles& t, Pos cur, Pos next, int dir, int ba
             default: return false;
         }
         landing = {cur.x + dx, cur.y + dy};
-        if (!in_bounds(landing.x, landing.y)) return false;
+        if (!region_->contains(landing.x, landing.y)) return false;
         const TileConnectivity far_side = mask(t, landing.x, landing.y);
         if (network_count(far_side) != 0 || far_side.bridge != 0xff) return false;
         jumped = true;
@@ -392,24 +380,24 @@ int PathwayPlan::open_sea_sides(int x, int y) const {
     int land = 0xff;
     for (int d = 0; d < 8; ++d) {
         const int nx = x + kDx[d], ny = y + kDy[d];
-        if (in_bounds(nx, ny) && (region_->terr_at(nx, ny) & 0x0f) == 2) land ^= bit(d);
+        if (region_->contains(nx, ny) && region_->terrain_page(nx, ny) == kOpenSeaPage) land ^= bit(d);
     }
     return land;
 }
 
-// 0x495a10: all eight directions.
+// Canals: all eight directions.
 void PathwayPlan::canal_neighbours(const Tiles& t, const std::vector<Step>& chain,
                                    std::vector<Step>& out) const {
     const Pos cur = chain.back().pos;
     for (int dir = 0; dir < 8; ++dir) {
         const Pos next{cur.x + kDx[dir], cur.y + kDy[dir]};
-        if (!in_bounds(next.x, next.y) ||
-            region_->height_at(next.x, next.y) * 10.0f / 256.0f > 0.5f ||
+        if (!region_->contains(next.x, next.y) ||
+            too_high_for_canal(*region_, next.x, next.y) ||
             !terrain_allowed(next.x, next.y) || blocked(next.x, next.y))
             continue;
         // A canal only ends in water; it never runs along it.
-        if (water_flag(next.x, next.y) &&
-            (water_flag(cur.x, cur.y) || !sea_mouth(dir, open_sea_sides(next.x, next.y))))
+        if (region_->is_water(next.x, next.y) &&
+            (region_->is_water(cur.x, cur.y) || !sea_mouth(dir, open_sea_sides(next.x, next.y))))
             continue;
         if (canal_step_ok(t, cur, next, dir, chain.size() == 1))
             out.push_back({next, dir});
@@ -419,7 +407,7 @@ void PathwayPlan::canal_neighbours(const Tiles& t, const std::vector<Step>& chai
 bool PathwayPlan::canal_step_ok(const Tiles& t, Pos cur, Pos next, int dir,
                                 bool from_start) const {
     auto at = [&](int x, int y) {
-        return in_bounds(x, y) ? mask(t, x, y) : TileConnectivity{};
+        return region_->contains(x, y) ? mask(t, x, y) : TileConnectivity{};
     };
     const TileConnectivity here = at(cur.x, cur.y);
     const TileConnectivity there = at(next.x, next.y);
@@ -431,7 +419,7 @@ bool PathwayPlan::canal_step_ok(const Tiles& t, Pos cur, Pos next, int dir,
     const bool diagonal = dir % 2 == 0;
 
     if (from_start) {
-        if (water_flag(cur.x, cur.y) &&
+        if (region_->is_water(cur.x, cur.y) &&
             !sea_mouth(opposite(dir), open_sea_sides(cur.x, cur.y)))
             return false;
         if (kBackBits[dir] & here.canal) return false;
@@ -456,7 +444,7 @@ bool PathwayPlan::canal_step_ok(const Tiles& t, Pos cur, Pos next, int dir,
         if (!only(there, type) || type < 0) return false;
         if (type == kCanal) {
             if (diagonal && !sides_free) return false;
-            // 0x4958d0: join an existing canal.
+            // Join an existing canal.
             return there.canal == kJoinSea[dir] ||
                    (!diagonal && !(there.canal & bit(opposite(dir))));
         }
@@ -498,7 +486,7 @@ bool PathwayPlan::canal_step_ok(const Tiles& t, Pos cur, Pos next, int dir,
     }
 }
 
-// 0x493b00: three deck shapes from the same first step -- a staircase turning
+// Three deck shapes from the same first step -- a staircase turning
 // one way, a straight run, a staircase turning the other way.
 void PathwayPlan::bridge_search(const Tiles& t, Pos from, int dir,
                                 std::vector<Step>& out) const {
@@ -509,11 +497,10 @@ void PathwayPlan::bridge_search(const Tiles& t, Pos from, int dir,
             const int step = (k % 2 == 0) ? dir : other;
             const int following = (k % 2 == 0) ? other : dir;
             p = {p.x + kDx[step], p.y + kDy[step]};
-            if (!in_bounds(p.x, p.y) || blocked(p.x, p.y)) break;
+            if (!region_->contains(p.x, p.y) || blocked(p.x, p.y)) break;
 
             TileConnectivity c = mask(t, p.x, p.y);
-            const std::uint8_t first = c.trail ? c.trail : c.road ? c.road : c.rail;
-            if (c.bridge != 0xff && cardinal4(first) + c.bridge_aux != 0) {
+            if (bridge_variant(c) != 0) {
                 // An existing bridge is reused only along exactly its own line.
                 const std::uint8_t wanted =
                     static_cast<std::uint8_t>(bit(opposite(step)) | bit(following));
@@ -521,7 +508,7 @@ void PathwayPlan::bridge_search(const Tiles& t, Pos from, int dir,
                 ++water;
                 continue;
             }
-            if (water_flag(p.x, p.y) || (region_->terr_at(p.x, p.y) & 0x0f) == 2) {
+            if (region_->is_water(p.x, p.y) || region_->terrain_page(p.x, p.y) == kOpenSeaPage) {
                 ++water;
                 continue;
             }
@@ -531,10 +518,10 @@ void PathwayPlan::bridge_search(const Tiles& t, Pos from, int dir,
     }
 }
 
-// 0x494870: straight 1000, a 90-degree turn 707 -- so diagonals come out as
+// Straight 1000, a 90-degree turn 707 -- so diagonals come out as
 // staircases.
 int PathwayPlan::step_cost(const std::vector<Step>& chain, const Step& next) const {
-    if (type_ == kCanal) return next.dir % 2 ? 1000 : 1414;  // 0x49b1b0
+    if (type_ == kCanal) return next.dir % 2 ? 1000 : 1414;
     const std::size_t n = chain.size();
     if (n < 2) return 1000;
     const Step& cur = chain[n - 1];
@@ -559,7 +546,7 @@ int PathwayPlan::step_cost(const std::vector<Step>& chain, const Step& next) con
     return 2 * (cost + 707 * (dx + dy - 1));
 }
 
-// 0x494ab0: turn jumps back into single tiles and record the bridge decks.
+// Turns jumps back into single tiles and records the bridge decks.
 void PathwayPlan::expand(const std::vector<Step>& route, std::vector<Pos>& path,
                          std::vector<Bridge>& bridges) const {
     path.push_back(route.front().pos);
@@ -615,8 +602,15 @@ void PathwayPlan::expand(const std::vector<Step>& route, std::vector<Pos>& path,
     }
 }
 
-// 0x49a840 / 0x49a790: price each tile by what is already on it, then add the
-// new connection bits.
+int PathwayPlan::tile_price(const TileConnectivity& c, Pos p) const {
+    if (c.trail) return prices_.trai;
+    if (c.road) return prices_.road;
+    if (c.rail) return prices_.rail;
+    if (c.canal) return prices_.cana;
+    return region_->terrain_page(p.x, p.y) == kOpenSeaPage ? prices_.wate : prices_.none;
+}
+
+// Prices each tile by what is already on it, then adds the new connection bits.
 float PathwayPlan::lay(Tiles& t, const std::vector<Pos>& path,
                        const std::vector<Bridge>& bridges, int prev_tile) const {
     const int width = region_->width();
@@ -625,12 +619,7 @@ float PathwayPlan::lay(Tiles& t, const std::vector<Pos>& path,
         const Pos p = path[i];
         TileConnectivity c = mask(t, p.x, p.y);
 
-        const int price = c.trail ? prices_.trai
-                        : c.road  ? prices_.road
-                        : c.rail  ? prices_.rail
-                        : c.canal ? prices_.cana
-                        : (region_->terr_at(p.x, p.y) & 0x0f) == 2 ? prices_.wate
-                                                                   : prices_.none;
+        const int price = tile_price(c, p);
         int prev = -1;
         if (i > 0) prev = dir_to(p, path[i - 1]);
         else if (prev_tile >= 0) prev = dir_to(p, Pos{prev_tile % width, prev_tile / width});
@@ -667,18 +656,18 @@ float PathwayPlan::lay(Tiles& t, const std::vector<Pos>& path,
 }
 
 std::uint8_t PathwayPlan::deck_depth(Pos a, Pos b) const {
-    auto alt = [&](Pos p) { return in_bounds(p.x, p.y) ? region_->height_at(p.x, p.y) : 0; };
+    auto alt = [&](Pos p) { return region_->contains(p.x, p.y) ? region_->height_at(p.x, p.y) : 0; };
     return static_cast<std::uint8_t>((alt(a) + alt(b)) / 2);
 }
 
-// The two side tiles of a diagonal canal step, with any bridge over the step
-// (0x4996b8-0x499fb8). `in` points from `p` back to the previous tile.
+// The two side tiles of a diagonal canal step, with any bridge over the step.
+// `in` points from `p` back to the previous tile.
 void PathwayPlan::lay_canal_sides(Tiles& t, Pos p, int in, TileConnectivity& here) const {
     auto offset = [&](int dir, int n) { return Pos{p.x + n * kDx[dir], p.y + n * kDy[dir]}; };
     const int da = turned(in, -1), db = turned(in, 1);
     const Pos pa = offset(da, 1), pb = offset(db, 1);
-    TileConnectivity a = in_bounds(pa.x, pa.y) ? mask(t, pa.x, pa.y) : TileConnectivity{};
-    TileConnectivity b = in_bounds(pb.x, pb.y) ? mask(t, pb.x, pb.y) : TileConnectivity{};
+    TileConnectivity a = region_->contains(pa.x, pa.y) ? mask(t, pa.x, pa.y) : TileConnectivity{};
+    TileConnectivity b = region_->contains(pb.x, pb.y) ? mask(t, pb.x, pb.y) : TileConnectivity{};
     a.canal |= bit(turned(in, 1)) | bit(turned(in, 2)) | bit(turned(in, 3));
     b.canal |= bit(turned(in, -1)) | bit(turned(in, -2)) | bit(turned(in, -3));
 
@@ -704,21 +693,18 @@ void PathwayPlan::lay_canal_sides(Tiles& t, Pos p, int in, TileConnectivity& her
             side->trail = 0;
         }
     }
-    if (in_bounds(pa.x, pa.y)) t[pa.y * region_->width() + pa.x] = a;
-    if (in_bounds(pb.x, pb.y)) t[pb.y * region_->width() + pb.x] = b;
+    if (region_->contains(pa.x, pa.y)) t[pa.y * region_->width() + pa.x] = a;
+    if (region_->contains(pb.x, pb.y)) t[pb.y * region_->width() + pb.x] = b;
 }
 
-// The canal half of 0x498a90 (0x4991f8-0x49a2f5).
+// As `lay`, for a canal.
 float PathwayPlan::lay_canal(Tiles& t, const std::vector<Pos>& path, int prev_tile) const {
     const int width = region_->width();
     float total = 0.0f;
     for (std::size_t i = 0; i < path.size(); ++i) {
         const Pos p = path[i];
         TileConnectivity c = mask(t, p.x, p.y);
-        const float price = static_cast<float>(
-            c.trail ? prices_.trai : c.road ? prices_.road : c.rail ? prices_.rail
-            : c.canal ? prices_.cana
-            : (region_->terr_at(p.x, p.y) & 0x0f) == 2 ? prices_.wate : prices_.none);
+        const int price = tile_price(c, p);
 
         int in = -1;
         if (i > 0) in = dir_to(p, path[i - 1]);
@@ -757,7 +743,7 @@ float PathwayPlan::lay_canal(Tiles& t, const std::vector<Pos>& path, int prev_ti
             if (d == 4) factor = (in % 2 && out % 2) ? 1.0f : 1.414f;
             else if (d == 3 || d == 5) factor = 1.207f;
         }
-        total += price * factor;
+        total += static_cast<float>(price) * factor;
         t[p.y * width + p.x] = c;
     }
     return total;

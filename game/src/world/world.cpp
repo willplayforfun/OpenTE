@@ -23,4 +23,11 @@ World World::load_episode(const data::DataRegistry& registry,
     return world;
 }
 
+std::optional<World::SignpostPlace> World::find_signpost(const std::string& id) const {
+    for (int i = 0; i < region_count(); ++i)
+        for (const SpecialPoint& point : region(i).special_points())
+            if (point.id == id) return SignpostPlace{i, &point};
+    return std::nullopt;
+}
+
 }  // namespace opente::world

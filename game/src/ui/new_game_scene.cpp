@@ -1,21 +1,14 @@
-// Positions, fonts and behaviour are from `TNewGame` (constructor 0x489fd0,
-// episode rows 0x48c8a0, family screen 0x48d660, clicks 0x48d020); see the RE
-// project's new-game-re.md.
-
 #include "ui/new_game_scene.h"
 
 #include <algorithm>
 
 #include "render/font.h"
+#include "ui/scaling.h"
 
 namespace opente::ui {
 
 namespace {
 
-constexpr int kScreenW = 1024;
-constexpr int kScreenH = 768;
-
-// COLORREF 0x2fbdfc.
 constexpr SDL_Color kGold = {252, 189, 47, 255};
 constexpr SDL_Color kWhite = {255, 255, 255, 255};
 
@@ -46,20 +39,11 @@ constexpr Rect colour_slot(int colour) {
 
 enum Align { kLeft, kCentre, kRight };
 
-/// Halves what is behind a panel (the original's `ADim`, 0x570980).
-void dim(SDL_Renderer* renderer, const Rect& box) {
-    const SDL_Rect rect = box.to_sdl();
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 128);
-    SDL_RenderFillRect(renderer, &rect);
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-}
-
 }  // namespace
 
 NewGameScene::NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& registry)
     : renderer_(renderer), registry_(&registry), sprites_(renderer, registry) {
-    SDL_RenderSetLogicalSize(renderer_, kScreenW, kScreenH);
+    SDL_RenderSetLogicalSize(renderer_, kBaseW, kBaseH);
     fonts_.init(renderer_, registry.game_data_dir() / "fonts");
 
     for (const auto& [id, episode] : registry.episodes())
@@ -87,8 +71,8 @@ Rect NewGameScene::family_label(int index) const {
     const int w = font->measure_text(player.family.c_str());
     const int h = gameplay::cell_height(*font);
     // Centred on the record's point, kept on screen.
-    return {std::clamp(player.x - w / 2, 0, kScreenW - w),
-            std::clamp(player.y - h / 2, 0, kScreenH - h), w, h};
+    return {std::clamp(player.x - w / 2, 0, kBaseW - w),
+            std::clamp(player.y - h / 2, 0, kBaseH - h), w, h};
 }
 
 NewGameScene::Hit NewGameScene::hit(int x, int y) const {
@@ -257,21 +241,13 @@ void NewGameScene::render_episodes() {
 }
 
 void NewGameScene::render_info() {
-    dim(renderer_, kInfoPanel);
+    gameplay::dim(renderer_, kInfoPanel);
     draw_art("ui.a_ui.wmap.fram", kInfoPanel.x, kInfoPanel.y);
 
     const std::string text = registry_->text(
         "epis.blur." + episodes_[static_cast<std::size_t>(selected_)] + ".blur",
         "missing episode blurb");
-    // The largest of the three sizes that fits.
-    render::BitmapFont* font = nullptr;
-    for (const int size : {12, 11, 10}) {
-        font = fonts_.get("clea", size);
-        if (!font) continue;
-        const auto lines = gameplay::wrap_text(*font, text, kInfoText.w);
-        if (static_cast<int>(lines.size()) * gameplay::cell_height(*font) <= kInfoText.h)
-            break;
-    }
+    render::BitmapFont* font = gameplay::fit_font(fonts_, text, kInfoText.w, kInfoText.h);
     gameplay::draw_paragraph(renderer_, font, text, kInfoText, kWhite, 2);
 }
 
@@ -286,8 +262,8 @@ void NewGameScene::render_family() {
         for (const data::EpisodeRegion& region : episode.regions) {
             const int w = region_font->measure_text(region.name.c_str());
             gameplay::draw_line(renderer_, region_font, region.name,
-                                {std::clamp(region.x - w / 2, 0, kScreenW - w),
-                                 std::clamp(region.y - h / 2, 0, kScreenH - h), w, h},
+                                {std::clamp(region.x - w / 2, 0, kBaseW - w),
+                                 std::clamp(region.y - h / 2, 0, kBaseH - h), w, h},
                                 kWhite, false, 2);
         }
     }
@@ -301,7 +277,7 @@ void NewGameScene::render_family() {
                             family_label(i), i == family_ ? chosen : kWhite, false, 2);
     }
 
-    dim(renderer_, {kPicker.x, kPicker.y, 208, 73});
+    gameplay::dim(renderer_, {kPicker.x, kPicker.y, 208, 73});
     draw_art("ui.a_ui.wmap.sfra", kPicker.x, kPicker.y);
     for (int colour = 1; colour <= kColours; ++colour) {
         const Rect slot = colour_slot(colour);

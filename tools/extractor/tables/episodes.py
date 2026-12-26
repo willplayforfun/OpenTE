@@ -1,12 +1,10 @@
 """Exports `tables/episodes.json` from `Data/data.{}`'s `epis.<ep>.*`
 sub-tables: `comm` (production recipes/obsolescence), `merc` (famous
 merchants), `tech` (available advances), `dmnd` (building commodity demand),
-`path` (pathway movement costs), `regi` (regions), `play` (the families), and the
+`path` (prices of laying pathways), `regi` (regions), `play` (the families), and the
 calendar and New Game fields of the episode record itself.
 
-See `OpenTE/spec/data-model.md` ("`tables/episodes.json`") and
-`documentation/scripts/te_episode.py` / `te_production.py` / `te_abil.py` /
-`te_tech.py` for the sources this was ported from.
+See `spec/data-model.md` ("`tables/episodes.json`").
 """
 from __future__ import annotations
 
@@ -23,8 +21,7 @@ def _extract_inputs(inpu_value: Any) -> list[dict[str, Any]]:
     """Decodes an `inpu` field value into `[{"commodity": id, "amount": qty}, ...]`.
 
     `inpu` is None (no recipe), a single `(commodity, qty)` pair, or a tuple
-    of two such pairs (`((c1, q1), (c2, q2))`) -- see
-    `documentation/CLAUDE.md` container-format gotcha #7.
+    of two such pairs (`((c1, q1), (c2, q2))`).
     """
     if inpu_value is None:
         return []
@@ -113,8 +110,8 @@ def _extract_signs(data: bytes, sign_dir: DirNode) -> dict[str, dict[str, Any]]:
 
 def _extract_players(data: bytes, play_dir: DirNode) -> list[dict[str, Any]]:
     """`play.<plaN>`: the families of an episode, in order. `plaN` is the
-    player a map's headquarters names in `starting_player`. Game setup
-    (0x528700) reads only `medi` as starting money; `easy` and `hard` are unused."""
+    player a map's headquarters names in `starting_player`. Starting
+    money is `medi`; `easy` and `hard` are unused."""
     return [{"family": fv(fields, "fami", ""),
              "region": fv(fields, "star"),
              "x": fv(fields, "xcoo", 0),
@@ -158,7 +155,7 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
             # Prince rank value shown on its scores panel.
             "map_art": fv(ep_fields, "wmap"),
             "rank": fv(ep_fields, "rank", 0),
-            # Calendar (0x52b6e0, 0x52bed0): first and last year (negative is
+            # Calendar: first and last year (negative is
             # BC) and ticks per year.
             "start_year": fv(ep_fields, "star", 0),
             "end_year": fv(ep_fields, "endy", 0),

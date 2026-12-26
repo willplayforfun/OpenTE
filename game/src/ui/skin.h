@@ -31,13 +31,11 @@ struct SkinSprite {
 /// Skinning data for the construction (build) panel, loaded from
 /// `ui.a_ui.cons.*` sprites extracted from `a_ui,6.{}`.
 ///
-/// Verified sprite sizes and anchors (from manifest):
+/// Sprite sizes and anchors:
 ///   background    306×696  anchor=(1,17)   — full panel frame
 ///   selection     240×20   anchor=(15,82)  — CATEGORY-row highlight (cons.sele)
 ///   row_selection 194×17   anchor=(39,123) — BUILDING-LIST row highlight
-///                                            (stdc.sele; this is what the
-///                                            original uses for list rows, NOT
-///                                            cons.sele — see 0x427380)
+///                                            (stdc.sele)
 ///   confirm_btn    64×29   anchor=(24,635) — place/confirm button
 ///   cancel_btn     64×29   anchor=(25,665) — cancel/close button
 struct ConsSkin {
@@ -46,9 +44,8 @@ struct ConsSkin {
     SkinSprite row_selection;  // ui.a_ui.stdc.sele  — list-row highlight (194×17)
     SkinSprite confirm_btn;    // ui.a_ui.cons.conf
     SkinSprite cancel_btn;     // ui.a_ui.cons.canc
-    // ui.a_ui.stdc.vscr — vertical scrollbar sheet, 16x120. The original
-    // partitions it via the engine arrow metric A = (height-16)/4 = 26 (see
-    // build_menu.cpp arrow_extent / cons-scrollbar-re.md):
+    // ui.a_ui.stdc.vscr — vertical scrollbar sheet, 16x120. With
+    // arrows A = (height-16)/4 = 26 tall (BuildMenu::arrow_extent) it holds:
     //   y0..26   up arrow (normal), y26..52 up arrow (pressed),
     //   y52..56  thumb top cap, y56..60 thumb middle (tiled), y60..64 bottom cap,
     //   y64..68  track groove (4px, tiled),

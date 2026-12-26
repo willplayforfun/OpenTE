@@ -1,0 +1,69 @@
+#include "sim/construction.h"
+
+#include <unordered_map>
+#include <utility>
+
+#include "world/placement.h"
+
+namespace opente::sim {
+
+namespace {
+
+bool overlap(const world::PlacedBuilding& a, const world::PlacedBuilding& b) {
+    return a.x < b.x + b.width && b.x < a.x + a.width &&
+           a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/// Buildings change the ground they stand on: to page 9 for most, while a resource
+/// building lays what its `dirt` says. Water and those two pages stay as they are.
+void change_ground(world::Region& region, const data::Building& type, int x, int y) {
+    const int page = region.terrain_page(x, y);
+    if (page == 1 || page == 2 || page == 9 || page == 10) return;
+    if (type.type != "bres" || type.dirt == "bldg") region.set_ground(x, y, 9);
+    else if (type.dirt == "reso") region.set_ground(x, y, 10);
+}
+
+}  // namespace
+
+bool build(GameSession& session, const data::DataRegistry& registry, int region_index,
+           const std::string& building_id, int x, int y, int owner) {
+    Player* payer = session.find_player(owner);
+    const auto it = registry.buildings().find(building_id);
+    if (!payer || it == registry.buildings().end()) return false;
+    const data::Building& type = it->second;
+    world::Region& region = session.world().region(region_index);
+    if (world::check_placement(region, registry.buildings(), type, x, y, payer->money))
+        return false;
+    world::PlacedBuilding placed = world::make_placed(building_id, type, x, y);
+    placed.owner = owner;
+
+    // Only dwellings can be in the way here.
+    for (std::size_t i = region.buildings().size(); i-- > 0;)
+        if (overlap(region.buildings()[i], placed)) region.remove_building(i);
+
+    std::unordered_map<int, world::TileConnectivity> footprint;
+    for (int ty = y; ty < y + placed.height; ++ty) {
+        for (int tx = x; tx < x + placed.width; ++tx) {
+            footprint.emplace(ty * region.width() + tx, world::TileConnectivity{});
+            change_ground(region, type, tx, ty);
+        }
+    }
+    region.clear_decorations(footprint);
+    region.add_building(std::move(placed));
+    payer->money -= type.build_cost;
+    return true;
+}
+
+bool lay_path(GameSession& session, int region_index, const world::PathwayPlan& plan, int owner) {
+    Player* payer = session.find_player(owner);
+    if (!payer || plan.price() > payer->money) return false;
+    world::Region& region = session.world().region(region_index);
+    region.set_connectivity(plan.tiles());
+    // Only a canal digs up the trees and the like in its way.
+    // TODO: every path should remove the dwellings it crosses.
+    if (plan.path_type() == "cana") region.clear_decorations(plan.tiles());
+    payer->money -= plan.price();
+    return true;
+}
+
+}  // namespace opente::sim

@@ -1,8 +1,7 @@
 #pragma once
 
 // The state of one game in progress: the world, the clock and calendar, and the
-// families. It has no SDL in it; scenes are views over it. Sources for the
-// behaviour are in the RE project's game-flow-re.md.
+// families. It has no SDL in it; scenes are views over it.
 
 #include <memory>
 #include <string>
@@ -51,6 +50,8 @@ public:
 
     const std::vector<Player>& players() const { return players_; }
     const Player& human() const { return players_[human_]; }
+    /// The family with this `number`; null if it is not in the game.
+    Player* find_player(int number);
     const Home& home() const { return home_; }
     int money() const { return players_[human_].money; }
     /// The flag colour of a building's owner: 1..4, or 0 (white) if unowned.
@@ -58,7 +59,6 @@ public:
     /// The animation clock: real time that stops while paused and ignores the
     /// speed setting.
     double animation_ms() const { return animation_ms_; }
-    void set_money(int money) { players_[human_].money = money; }
     /// Runs the clock for `real_ms` of real time.
     void advance(double real_ms);
     long long tick() const { return tick_; }

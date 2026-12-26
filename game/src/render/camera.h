@@ -1,6 +1,6 @@
 #pragma once
 
-// Camera: pan/zoom state for the world viewport. See OpenTE/spec/rendering.md "Camera". 
+// Camera: pan/zoom state for the world viewport. See spec/rendering.md "Camera". 
 // Per-viewport state, not part of World/Region.
 
 #include "render/iso.h"
@@ -19,6 +19,13 @@ struct Camera {
 
     void set_zoom(float new_zoom) {
         zoom = new_zoom < kMinZoom ? kMinZoom : (new_zoom > kMaxZoom ? kMaxZoom : new_zoom);
+    }
+
+    /// Where the top corner of a tile is on screen. `altitude` is in `alti` units.
+    Vec2 tile_to_screen(float tx, float ty, float altitude) const {
+        Vec2 at = tile_to_world(tx, ty);
+        at.y -= altitude * kPixelsPerAltiUnit;
+        return world_to_screen(at);
     }
 
     /// Converts a world pixel position to a screen pixel position.

@@ -1,0 +1,71 @@
+#pragma once
+
+#include <SDL.h>
+
+#include <functional>
+#include <string>
+
+#include "data/registry.h"
+#include "render/font_cache.h"
+#include "render/terrain_renderer.h"
+#include "world/world.h"
+
+namespace opente::gameplay {
+
+/// The developer windows: episode and region switching, terrain and lighting
+/// controls, UI scale, zoom readout and a font test. Edits rendering settings
+/// directly; anything that changes the game goes through the callbacks.
+class DevTools {
+public:
+    /// What the windows show this frame.
+    struct State {
+        const data::DataRegistry& registry;
+        const world::World& world;
+        const std::string& episode_id;
+        int region_index;
+        render::TerrainRenderer& terrain;
+        float zoom;
+        int canvas_w;  // UI canvas
+        int canvas_h;
+        float ui_scale;
+    };
+
+    DevTools();
+
+    std::function<void(const std::string& id)> on_episode_selected;
+    std::function<void(int index)> on_region_selected;
+    std::function<void(float zoom)> on_zoom_selected;
+
+    void toggle() { show_main_ = !show_main_; }
+    void render(SDL_Renderer* renderer, render::FontCache& fonts, const State& state);
+    /// The zoom readout, drawn on the UI canvas under the top bar.
+    void render_zoom_overlay(SDL_Renderer* renderer, render::FontCache& fonts, float zoom,
+                             int canvas_w) const;
+
+private:
+    void render_main(const State& state);
+    void render_episode_section(const State& state);
+    void render_terrain_section(render::TerrainRenderer& terrain);
+    void render_interface_section(const State& state);
+    void render_font_test(SDL_Renderer* renderer, render::FontCache& fonts);
+    void render_lighting(render::TerrainRenderer& terrain);
+
+    bool show_main_         = false;
+    bool show_lighting_     = false;
+    bool show_font_test_    = false;
+    bool show_zoom_overlay_ = false;
+
+    /// The rendering settings as they were when the game opened.
+    struct RenderDefaults {
+        float slope_gradient_scale;
+        float ambient_r;
+        float ambient_g;
+        float ambient_b;
+        float vertex_color_scale;
+        float alti_scale_factor;
+        float pixels_per_world_height_unit;
+    };
+    RenderDefaults defaults_;
+};
+
+}  // namespace opente::gameplay

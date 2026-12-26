@@ -2,12 +2,12 @@
 
 #include <algorithm>
 #include <cctype>
-
-#include "ui/number_format.h"
 #include <string>
 
+#include "gameplay/view_common.h"
 #include "render/font.h"
 #include "render/font_cache.h"
+#include "ui/number_format.h"
 
 namespace opente::ui {
 
@@ -28,22 +28,9 @@ inline void sdl_outline(SDL_Renderer* r, const Rect& rect,
     SDL_RenderDrawRect(r, &sr);
 }
 
-// All UI text in the original is drawn with a 1px drop shadow; route every
-// text draw in this panel through the shadowed path. (Black, offset (1,1) —
-// tune kTextShadow / the offset if a screenshot shows otherwise.)
+// All text in the menu has a 1px drop shadow.
 constexpr SDL_Color kTextShadow{0, 0, 0, 255};
 
-// Exact text colours from the original (layout fn 0x424940 -> 0x56d4b0).
-// The colour literal is encoded 0x00BBGGRR (red in the LOW byte), confirmed
-// from the RGB565 converter 0x56e470 (byte[0] -> red channel).
-//   title 'titl'               = 0x0042c1fc -> (252,193,66)  golden yellow
-//   categories / button labels = 0x0075bfde -> (222,191,117) tan/gold
-//   building list / confirm    = 0x00ffffff -> white
-//   panel/desc box/cancel icon = 0x80000008  (high bit = "no solid fill,
-//     sprite-backed" sentinel, NOT a palette colour — these draw via sprites/
-//     the stone art; it drives no readable text.)
-// The description body/name text is coloured dynamically on selection (not a
-// static layout constant); it's white in-game.
 constexpr SDL_Color kColTitle{252, 193, 66, 255};   // #FCC142
 constexpr SDL_Color kColCat{222, 191, 117, 255};    // #DEBF75
 constexpr SDL_Color kColWhite{255, 255, 255, 255};
@@ -76,19 +63,11 @@ void draw_right(SDL_Renderer* r, Font* f,
     f->draw_text_shadowed(r, text, x, y, c, kTextShadow);
 }
 
-// NOTE: the original engine has NO small-caps / uppercase / scaling code
-// (confirmed by disassembling the whole text path 0x56dc00 -> 0x5b6bf0 ->
-// 0x5b6770 + glyph blit 0x584330). The small-caps look comes entirely from the
-// `seri` and `sans` bitmap fonts, whose lowercase codepoints ARE small-capital
-// glyphs. `clea` is the only mixed-case face and is used only on sprite-backed
-// container widgets (no readable text). So every label here draws verbatim with
-// the correct face — no transform. See documentation/cons-panel-re.md.
-
 // Substitutes positional placeholder tokens "[N word…]" in a `text.{}` template
 // with args[N-1] (1-based index), e.g. "CONFIRM ([1 cost] coins)" + {"50"} ->
 // "CONFIRM (50 coins)". A token whose index has no matching arg is dropped.
 // Non-token text (and any '[' that isn't a "[<digits> …]" token) is copied
-// verbatim. Mirrors how the original fills cons.labl.conf/bnam at runtime.
+// verbatim.
 std::string substitute(const std::string& tmpl,
                        const std::vector<std::string>& args) {
     std::string out;
@@ -178,9 +157,7 @@ void BuildMenu::layout(Rect window_bounds) {
     extra_h_ = std::max(0, window_bounds.h - kBaseH);
     const int panel_h = (skin_.valid() ? skin_.background.h : kFallbackHeight) + extra_h_;
 
-    // RE source: toolbar-re.md Phase 2 — bart (top bar) at y=0, h=20 in the
-    // original 1024×768. The panel sits flush below it: x=0 (left edge),
-    // y=20. See also HudBars::kTopBarH in hud.h.
+    // Flush below the top bar (HudBars::kTopBarH), at the left edge.
     static constexpr int kHudTopH = 20;
     menu_rect_ = {0, kHudTopH, panel_w, panel_h};
     bounds_    = menu_rect_;
@@ -249,11 +226,7 @@ void BuildMenu::switch_tab(int tab) {
 // Rendering helpers
 // ---------------------------------------------------------------------------
 
-// Arrow button height. The original computes a single "arrow metric" from the
-// scroll sprite's height: A = (sprite_h - 16) / 4 (0x572d80). For the stock
-// 16x120 vscr that yields 26 — the up/down arrow glyphs are 26px tall (NOT 16
-// and NOT the 24 the earlier notes guessed). Falls back to kArrowFallbackH
-// when no skin sprite is loaded (drives only the synthetic flat bar).
+// Falls back to kArrowFallbackH when no skin sprite is loaded.
 int BuildMenu::arrow_extent() const noexcept {
     if (skin_.valid() && skin_.scrollbar.valid())
         return (skin_.scrollbar.h - 16) / 4;
@@ -261,8 +234,7 @@ int BuildMenu::arrow_extent() const noexcept {
 }
 
 // Computes the scrollbar sub-rects. The 16px column sits at the list's right
-// edge (the original list reserves this gutter to the right of its row
-// content). Returns true if the content overflows (thumb is movable).
+// edge. Returns true if the content overflows (thumb is movable).
 bool BuildMenu::scrollbar_geom(Rect& up, Rect& down, Rect& track,
                                Rect& thumb) const {
     const int arrow_h = arrow_extent();
@@ -299,17 +271,13 @@ void BuildMenu::render_scrollbar(SDL_Renderer* r) const {
         return;
     }
 
-    // The original draws the scrollbar ONLY when the content actually overflows
-    // — when the list fits, AScroller::paint takes the jle at 0x5730bf and emits
-    // nothing (no arrows, no track). Match that: a non-scrolling list shows the
-    // bare panel art, no bar.
+    // A list that fits has no scrollbar, just the bare panel art.
     if (!scrollable) return;
 
     SDL_Texture* tex = skin_.scrollbar.tex;
 
-    // Engine arrow metric A (see arrow_extent / 0x572d80). For the 16x120 sheet
-    // A = 26; the source rects below are all expressed relative to A so they
-    // track the sprite. twoA = 2A is the start of the thumb/track band.
+    // The source rects below follow the sheet layout in build_menu.h. twoA is
+    // the start of the thumb/track band.
     const int A    = arrow_extent();
     const int twoA = 2 * A;
 
@@ -340,7 +308,7 @@ void BuildMenu::render_scrollbar(SDL_Renderer* r) const {
     }
 
     // Arrow buttons. Normal frames: up @ srcY 0, down @ srcY 2A+16. While an
-    // arrow is held the engine swaps in the pressed frame (up @ A, down @ 3A+16).
+    // arrow is held its pressed frame is used (up @ A, down @ 3A+16).
     const int up_src   = (pressed_arrow_ == 1) ? A          : 0;
     const int down_src = (pressed_arrow_ == 2) ? (3 * A + 16) : (twoA + 16);
     blit(up_src,   A, up);
@@ -357,11 +325,8 @@ void BuildMenu::render_list(SDL_Renderer* r, Font* font) const {
         if (sy + kRowHeight <= list_rect_.y) continue;
         if (sy >= list_rect_.y + list_rect_.h)   break;
 
-        // Row highlight uses the stdc.sele sprite (194×17) — the bar the
-        // original game draws for building-list rows (see 0x427380). It is
-        // NARROWER than the list frame and flush at the list's left edge, so it
-        // sits inside the panel's recessed list groove. (cons.sele, 240×20, is a
-        // different bar used only for the category rows.)
+        // The highlight is narrower than the list and flush with its left edge,
+        // so it sits inside the panel's recessed groove.
         const bool has_row_sprite = skin_.valid() && skin_.row_selection.valid();
         const int row_w = has_row_sprite ? skin_.row_selection.w : kRowWidth;
 
@@ -379,11 +344,10 @@ void BuildMenu::render_list(SDL_Renderer* r, Font* font) const {
             sdl_fill(r, {list_rect_.x, sy, row_w, kRowHeight}, 50, 55, 30, 90);
         }
 
-        const SDL_Color tc = kColWhite;   // list rows are white in the original
+        const SDL_Color tc = kColWhite;
 
         // Row label from cons.labl.bnam = "[1 building]   [2 cost] coins";
-        // pathways (cost 0) just show the name. Rows use sans/9 (a small-caps
-        // face) drawn verbatim — no transform.
+        // pathways (cost 0) just show the name.
         const std::string cs =
             entries[i].cost > 0
                 ? substitute(text_.row, {entries[i].label,
@@ -430,17 +394,13 @@ void BuildMenu::render_info(SDL_Renderer* r, Font* name_font, Font* body_font) c
 
     const int mx = menu_rect_.x, my = menu_rect_.y;
 
-    // Name: centred in the 'desc' label widget (+0xa80 @ y=461), seri/10 — a
-    // small-caps face, so it renders small-caps verbatim. Sits ABOVE the body
-    // box (+0x900 @ y=486), with the engraved groove between as the divider.
+    // The name sits above the text box, with an engraved groove between them.
     const Rect title_rc{mx + kDLblX, my + extra_h_ + kDLblY, kDLblW, kDLblH};
     draw_centred(r, name_font, title_rc, sel->label.c_str(), kColWhite);
 
-    // Body: cost + wrapped description, centred (flag 0x855 = h-centre), drawn
-    // in sans/9 (also a small-caps face) verbatim — no scaling/case transform.
+    // Cost and wrapped description, centred.
     const int step    = body_font->ascender() + body_font->descender() + 3;
     const int box_cx  = info_rect_.x + kDescContentW / 2;
-    const int max_w   = kDescContentW;
     const int bottom  = info_rect_.y + info_rect_.h;
     int y = info_rect_.y + 6 + body_font->ascender();
 
@@ -456,29 +416,8 @@ void BuildMenu::render_info(SDL_Renderer* r, Font* name_font, Font* body_font) c
         y += 2;
     }
 
-    if (!sel->desc.empty()) {
-        const char* p = sel->desc.c_str();
-        std::string word, line;
-        while (true) {
-            const char ch = *p ? *p++ : '\0';
-            if (ch == ' ' || ch == '\0') {
-                const std::string trial = line.empty() ? word : line + " " + word;
-                if (!word.empty() &&
-                    body_font->measure_text(trial.c_str()) > max_w &&
-                    !line.empty()) {
-                    draw_c(line, kColWhite);
-                    line = word;
-                } else {
-                    line = trial;
-                }
-                word.clear();
-                if (ch == '\0') break;
-            } else {
-                word += ch;
-            }
-        }
+    for (const std::string& line : gameplay::wrap_text(*body_font, sel->desc, kDescContentW))
         draw_c(line, kColWhite);
-    }
 }
 
 void BuildMenu::render_bottom_buttons(SDL_Renderer* r, Font* font) const {
@@ -491,7 +430,7 @@ void BuildMenu::render_bottom_buttons(SDL_Renderer* r, Font* font) const {
             sdl_fill(r, conf_rect_, 40, 80, 40, 220);
         }
         // cons.labl.conf = "CONFIRM     ([1 cost] coins)" — [1 cost] filled with
-        // the selected building's cost. All-caps source → seri full caps.
+        // the selected building's cost.
         const BuildMenuEntry* sel = selected_entry();
         const int cost = path_price_ ? *path_price_
                        : (sel && sel->cost > 0) ? sel->cost : 0;
@@ -522,15 +461,6 @@ void BuildMenu::render_bottom_buttons(SDL_Renderer* r, Font* font) const {
 void BuildMenu::render(SDL_Renderer* r, FontCache& fonts) const {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
 
-    // Per-element fonts, matching the originals (static layout fn 0x424940 +
-    // the dynamic list-row populate fn 0x427380). seri and sans are both
-    // small-caps faces, so small caps render straight from the glyph artwork:
-    //   title 'titl'           -> seri/11   (0x424b32)
-    //   category rows          -> seri/9    (0x424ba2)
-    //   building list ROWS     -> sans/9    (0x427380 @ 0x42755a)
-    //   description name       -> seri/10   (+0xa80)
-    //   description body       -> sans/9    (+0x9c0 @ 0x4259a7)
-    //   conf/canc labels       -> seri/10   (+0x840 / +0x780)
     Font* f_title = fonts.get("seri", 11);
     Font* f_cat   = fonts.get("seri", 9);
     Font* f_list  = fonts.get("sans", 9);
@@ -564,9 +494,7 @@ void BuildMenu::render(SDL_Renderer* r, FontCache& fonts) const {
     }
 
     // Title text (drawn into the 'titl' rect when running with the skin; the
-    // fallback path already drew its own header above). cons.labl.titl is
-    // "C O N S T R U C T I O N" — all-caps AND space-separated in the data, so
-    // seri renders it as spaced full capitals.
+    // fallback path already drew its own header above).
     if (skin_.valid()) {
         const Rect title{menu_rect_.x + kTitleX, menu_rect_.y + kTitleY,
                          kTitleW, kTitleH};
@@ -590,9 +518,7 @@ void BuildMenu::render(SDL_Renderer* r, FontCache& fonts) const {
             }
         }
 
-        // Category label from cons.labl.{path,mark,depo,prod,dema}. The original
-        // draws all rows in the same tan; the active row is shown by the 'sele'
-        // bar, not a brighter text colour.
+        // All rows are the same tan; only the bar marks the active one.
         draw_centred(r, f_cat, tr, text_.categories[i].c_str(), kColCat);
     }
 

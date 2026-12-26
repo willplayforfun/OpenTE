@@ -15,18 +15,13 @@ namespace opente::ui {
 
 /// Always-visible HUD chrome: the top info bar and the bottom toolbar.
 ///
-/// Every rect below is taken verbatim from the disassembly of the layout
-/// constructor `TSilkRoadView` @ 0x53e120 / 0x53e330 — see
-/// `documentation/toolbar-re.md` and `extracted/toolbar_rects_raw.txt`. The
-/// original game is authored against a fixed 1024×768 canvas, which is also
-/// OpenTE's default window size, so the numbers are used as-is. On a wider
-/// canvas (see ui/scaling.h) each bar repeats a band of its art, left-anchored
+/// Laid out for a 1024×768 canvas. On a wider one (see ui/scaling.h) each bar repeats a band of its art, left-anchored
 /// widgets stay at the left edge, right-anchored widgets at the right edge and
 /// the bottom bar's hint text stays centred.
 ///
 /// Sprites (all from `a_ui,6.{}`, manifest ids `ui.a_ui.<group>.<leaf>`):
-///   bart            tool.topb   1024×20   top bar background
-///   barb            tool.botb   1024×54   bottom bar background
+///   top bar         tool.topb   1024×20
+///   bottom bar      tool.botb   1024×54
 ///   8 mode buttons  tool.<id>   70×33     2-frame strip (35×33 per frame)
 ///   center strip    tool.butt   370×15    hotkey band decoration
 ///   coin            stdc.coin   12×12     gold icon (top-right)
@@ -52,10 +47,9 @@ public:
     std::function<void(const std::string&)> on_mode_clicked;
 
     /// Invoked when the user picks an option from the Game-Speed dropdown.
-    /// `code` is the original game's speed code (0 = PAUSE, 0x80 = ½×,
-    /// 0x100 = 1×, 0x200 = 2×, 0x400 = 4×); `label` is the menu text
-    /// ("PAUSE", "1/2 X", …). The HUD changes NO state itself — the scene
-    /// decides what to do (currently a stub; speed isn't implemented yet).
+    /// `code` is the speed (0 = PAUSE, 0x80 = ½×, 0x100 = 1×, 0x200 = 2×,
+    /// 0x400 = 4×); `label` is the menu text ("PAUSE", "1/2 X", …). The HUD
+    /// changes nothing itself.
     std::function<void(int code, const std::string& label)> on_speed_selected;
 
     /// Invoked when the user picks a region from the Region dropdown. The
@@ -88,8 +82,6 @@ public:
     /// Hovering a button overrides this with the button's own label.
     void set_tooltip(std::string s) { tooltip_ = std::move(s); }
 
-    // RE'd native canvas + bar geometry (toolbar-re.md Phase 2).
-    static constexpr int kCanvasW    = 1024;
     // Columns of each bar's art that repeat on a wider canvas. The bottom
     // bar's lies in the dark centre recess (x 270..755).
     static constexpr Band kTopBarBand    = {430, 527};
@@ -108,25 +100,23 @@ private:
     struct ModeButton {
         std::string tag;        // 4-letter widget tag (also the click id)
         std::string sprite_id;  // manifest sprite id (note: worl→wmap)
-        int x, y, w, h;         // rect in barb-local coords (widget = ½ sprite)
+        int x, y, w, h;         // rect within the bar (half the sprite: one frame)
         bool right_group;       // pinned to the right edge on resize
         bool is_toggle;         // true = toggle group; false = stateless action
-        const char* tooltip;    // bottom-bar center hint while hovered; an
-                                // embedded '\n' splits it into the original's
-                                // two-line (name / description) hot1+hot2 form
+        const char* tooltip;    // bottom-bar center hint while hovered; a
+                                // '\n' splits it into name and description
     };
 
     const Sprite* sprite(const std::string& id) const;
 
-    // ── Top-bar speed/region dropdowns (dropdown-menus-re.md) ────────────────
-    // The two controls are a display field (rout/butt.a6g) + an open-arrow
-    // (stdc/down.a6g); clicking the arrow drops a panel (tool/regm.a6g frame)
-    // of selectable rows (each row = stdc/sele.a6g highlight + font/sans/9).
+    // ── Top-bar speed/region dropdowns ───────────────────────────────────────
+    // The two controls are a display field and an open-arrow; clicking the arrow
+    // drops a panel of selectable rows.
     enum class Popup { None, Speed, Region };
 
     struct SpeedOption { const char* label; int code; };
 
-    // PAUSE / ½ / 1 / 2 / 4 × with the RE'd speed codes (item+8 values).
+    // PAUSE / ½ / 1 / 2 / 4 × with their speed codes.
     static const std::vector<SpeedOption>& speed_options();
 
     int  popup_item_count(Popup p) const;
@@ -136,14 +126,14 @@ private:
     Rect popup_item_rect(Popup p, int i) const;
     void render_popup(SDL_Renderer* r, FontCache& fonts, Popup p) const;
 
-    // Top-bar dropdown-arrow rects (RE rects, anchored to the left edge).
+    // Top-bar dropdown-arrow rects, anchored to the left edge.
     Rect speed_arrow_rect()   const { return {sx_left(146), top_y() + 1, 22, 18}; }
     Rect region_arrow_rect()  const { return {sx_left(429), top_y() + 1, 22, 18}; }
 
     // Canvas-x → screen-x, for left- and right-anchored widgets respectively.
     int sx_left(int cx)  const { return bounds_.x + cx; }
-    int sx_right(int cx) const { return bounds_.x + bounds_.w - (kCanvasW - cx); }
-    int sx_center(int cx) const { return bounds_.x + cx + (bounds_.w - kCanvasW) / 2; }
+    int sx_right(int cx) const { return bounds_.x + bounds_.w - (kBaseW - cx); }
+    int sx_center(int cx) const { return bounds_.x + cx + (bounds_.w - kBaseW) / 2; }
     int top_y()    const { return bounds_.y; }
     int bottom_y() const { return bounds_.y + bounds_.h - kBottomBarH; }
 

@@ -1,23 +1,20 @@
 #pragma once
 
-// Construction-mode pathway planning: route, legality, price and auto-bridging.
-// Port of the original's builder; see documentation/extracted/
-// pathway-construction-re.md in the RE project. No SDL, no registry.
-//
+// Planning a pathway under construction: route, legality, price and bridges. See
+// spec/input.md "Pathway construction". No SDL, no registry.
+
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "data/types.h"
 #include "world/region.h"
 
 namespace opente::world {
 
-/// One row of the episode's `path.<type>` table: the price per tile of laying
-/// this network over each thing that can already be on the tile.
-struct PathPrices {
-    int none = 0, trai = 0, road = 0, rail = 0, cana = 0, wate = 0;
-};
+/// Canals can only be dug in low ground.
+bool too_high_for_canal(const Region& region, int x, int y);
 
 class PathwayPlan {
 public:
@@ -26,7 +23,7 @@ public:
     /// `region` must outlive the plan. `blocked` is width * height flags marking
     /// tiles under buildings that block this network.
     PathwayPlan(const Region& region, const std::string& path_type,
-                const PathPrices& prices, std::vector<bool> blocked);
+                const data::PathPrices& prices, std::vector<bool> blocked);
 
     /// Adds the first waypoint, or a stretch from the last waypoint toward
     /// `(x, y)`. Returns false, changing nothing, if the tile cannot take a
@@ -37,6 +34,7 @@ public:
     /// Drops waypoints (and their stretches) until at most `count` remain.
     void truncate(std::size_t count);
 
+    const std::string& path_type() const { return path_type_; }
     std::size_t point_count() const { return states_.size(); }
     std::pair<int,int> last_point() const { return states_.back().point; }
 
@@ -58,9 +56,7 @@ private:
     struct Bridge { std::uint8_t depth = 0xff, aux = 0; };
 
     TileConnectivity mask(const Tiles& t, int x, int y) const;
-    bool in_bounds(int x, int y) const;
     bool terrain_allowed(int x, int y) const;
-    bool water_flag(int x, int y) const;
     bool blocked(int x, int y) const;
     bool can_hold_waypoint(const Tiles& t, int x, int y) const;
 
@@ -76,6 +72,8 @@ private:
     int step_cost(const std::vector<Step>& chain, const Step& next) const;
     void expand(const std::vector<Step>& route, std::vector<Pos>& path,
                 std::vector<Bridge>& bridges) const;
+    /// What laying this path over a tile costs, by what is already there.
+    int tile_price(const TileConnectivity& c, Pos p) const;
     float lay(Tiles& t, const std::vector<Pos>& path, const std::vector<Bridge>& bridges,
               int prev_tile) const;
     float lay_canal(Tiles& t, const std::vector<Pos>& path, int prev_tile) const;
@@ -85,7 +83,7 @@ private:
     const Region* region_;
     std::string path_type_;
     int type_;  // 0 trail, 1 road, 2 rail, 3 canal
-    PathPrices prices_;
+    data::PathPrices prices_;
     std::vector<bool> blocked_;
     std::vector<State> states_;
     Tiles empty_;

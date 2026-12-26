@@ -31,8 +31,7 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
     session->ticks_per_year_ = std::max(episode.ticks_per_year, 1);
 
     // Each family's colour is its record's place, except that the chosen family
-    // takes the chosen colour and whoever had it gets the chosen family's
-    // (game setup, 0x528700).
+    // takes the chosen colour and whoever had it gets the chosen family's.
     const int own_colour = settings.family + 1;
     for (int i = 0; i < static_cast<int>(episode.players.size()); ++i) {
         const data::EpisodePlayer& record = episode.players[static_cast<std::size_t>(i)];
@@ -57,8 +56,7 @@ void GameSession::add_headquarters(const data::DataRegistry& registry) {
         for (const world::MapRegion& map_region : reg.regions()) {
             const world::Headquarters& hq = map_region.headquarters;
             // A map names each headquarters' family by `play` record, 0 for
-            // none. Only those of families in the game are there (seen in the
-            // original).
+            // none. Only those of families in the game are there.
             const int owner = map_region.starting_player;
             if (colour_of(owner) == 0) continue;
             world::PlacedBuilding placed = world::make_placed(
@@ -67,6 +65,12 @@ void GameSession::add_headquarters(const data::DataRegistry& registry) {
             reg.add_building(std::move(placed));
         }
     }
+}
+
+Player* GameSession::find_player(int number) {
+    for (Player& player : players_)
+        if (player.number == number) return &player;
+    return nullptr;
 }
 
 int GameSession::colour_of(int owner) const {
@@ -90,7 +94,7 @@ void GameSession::advance(double real_ms) {
     if (paused_) return;
     animation_ms_ += real_ms;
     pending_ms_ += real_ms * speed_ / kNormalSpeed;
-    // The original runs at most two ticks a frame.
+    // At most two ticks a frame, so a long frame slows the game down.
     for (int i = 0; i < 2 && pending_ms_ >= kTickMs; ++i) {
         pending_ms_ -= kTickMs;
         step();

@@ -1,7 +1,7 @@
 #pragma once
 
 // Owns and manages all terrain texture slots for one region/culture tileset.
-// See OpenTE/spec/rendering.md "Terrain".
+// See spec/rendering.md "Terrain".
 
 #include <SDL.h>
 
@@ -36,8 +36,8 @@ public:
     /// Shore-overlay atlas: `layer` 0 = `terrain.coa0`, 1 = `terrain.coa1`; null if not loaded.
     SDL_Texture* shore(int layer) const;
 
-    /// Network-overlay atlas (Stage D): `layer` 0 = trail1 (0xf4), 1 = trail2 (0xf5),
-    /// 2 = canal (0xf6), 3 = rail (0xfa); null if not loaded.
+    /// Network-overlay atlas: `layer` 0 = trail1, 1 = trail2, 2 = canal, 3 = rail;
+    /// null if not loaded.
     SDL_Texture* network(int layer) const;
 
     /// Map-edge skirt texture (`terrain.edge`); null if not loaded.

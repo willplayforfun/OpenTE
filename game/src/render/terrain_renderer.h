@@ -2,7 +2,7 @@
 
 // Builds and renders the height-displaced, slope-shaded terrain mesh for a
 // single `world::Region`. Texture ownership lives in `TerrainTileset`.
-// See OpenTE/spec/rendering.md "Terrain".
+// See spec/rendering.md "Terrain".
 
 #include <SDL.h>
 #include <imgui.h>
@@ -91,8 +91,8 @@ private:
     /// reusing `corners`' screen positions/colors (only UVs differ from the base pass).
     void render_shore_overlays(int tx, int ty, const SDL_Vertex corners[4]) const;
 
-    /// Draws the trail/road/canal/rail network decal (Stage D) for tile `(tx, ty)`
-    /// using the tile's `TileConnectivity` mask and the three runtime-decoded LUTs.
+    /// Draws the trail/road/canal/rail network decal for tile `(tx, ty)`
+    /// using the tile's `TileConnectivity` mask and the network-overlay tables.
     void render_network_decal(int tx, int ty, const SDL_Vertex corners[4]) const;
 
     /// Draws the map-edge skirt (south and east edges of the map diamond).
@@ -110,8 +110,7 @@ private:
 
     /// Bitmask over the 8 neighbors of `(tx, ty)`: bit d is CLEARED when
     /// neighbor d is shore-water (the "seas" texture page), so 0xff = no water
-    /// adjacent. Shared by the shore-overlay pass and the canal sea-mouth test --
-    /// the original engine uses the identical mask + LUT for both.
+    /// adjacent. Shared by the shore-overlay pass and the canal sea-mouth test.
     std::uint8_t water_neighbor_mask(int tx, int ty) const;
 
     /// Draws `hidd` (starfield) textured tile fans for all viewport-visible

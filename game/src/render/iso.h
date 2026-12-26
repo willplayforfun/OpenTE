@@ -1,7 +1,7 @@
 #pragma once
 
 // Isometric tile <-> world-pixel projection. See
-// OpenTE/spec/rendering.md "Isometric projection".
+// spec/rendering.md "Isometric projection".
 
 namespace opente::render {
 
@@ -36,24 +36,20 @@ struct Vec3 {
 /// Height-difference multiplier for the 8 direction vectors used in the
 /// cross-product normal computation: each neighbor's direction vector is
 /// Vec3(dx, dy, (h_neighbor - h_center) * kSlopeGradientScale).
-inline float kSlopeGradientScale = 1.6f;    // dialed in from 2.0f; [TMapView+0x238]  0x40400000
+inline float kSlopeGradientScale = 1.6f;    // adjusted by eye
 
-/// Fixed light direction (normalized). Computed in the EXE from elevation
-/// = 0.85 rad and azimuth = 6.08 rad via sin/cos, then normalized.
+/// Fixed light direction (normalized): elevation 0.85 rad, azimuth 6.08 rad.
 constexpr Vec3 kLightDir = {0.7358256578f, 0.1516010314f, 0.6599830985f};
 
 /// Per-channel ambient coefficients. Shadowed faces tinting.
 /// Formula: byte = min(255, int(((1 - ambient) * max(0, dot) + ambient) * 2 * 255))
-inline float kAmbientR = 0.116f;         // dialed in from 0.1369999945f; [TMapView+0x23c]  0x3E0C49BA
-inline float kAmbientG = 0.0430000015f;  // [TMapView+0x240]  0x3D3020C5
-inline float kAmbientB = 0.0f;           // [TMapView+0x244]  0x00000000
+inline float kAmbientR = 0.116f;  // adjusted by eye
+inline float kAmbientG = 0.0430000015f;
+inline float kAmbientB = 0.0f;
 
-/// The original game uses D3DTOP_MODULATE2X (value 5) for the terrain base
-/// pass, which doubles the result of (vertex_color × texture) at the D3D7
-/// texture-stage level.
-/// SDL2's SDL_RenderGeometry has no MODULATE2X, so terrain renders at ~70%
-/// of the original's brightness on flat areas (dot≈0.66 → vertex ~180/255).
-inline float kVertexColorScale = 1.2f; // dialed in
+/// Brightens the vertex colours. SDL_RenderGeometry can only darken a texture,
+/// and without this flat ground (dot≈0.66 → vertex ~180/255) comes out too dark.
+inline float kVertexColorScale = 1.2f;  // adjusted by eye
 
 struct Vec2 {
     float x = 0;

@@ -1,7 +1,6 @@
 #pragma once
 
-// The Episode Map (the original's TWorldView): the episode's painted map with a
-// button on each region. See documentation/map-views-re.md.
+// The Episode Map: the episode's painted map with a button on each region.
 
 #include <SDL.h>
 
@@ -12,7 +11,7 @@
 namespace opente::gameplay {
 
 /// Authored for a 1024×768 screen with the HUD bars hidden. On a larger UI
-/// canvas the screen is centred (an OpenTE addition).
+/// canvas the screen is centred.
 class EpisodeMapView {
 public:
     EpisodeMapView(const data::DataRegistry& registry, SpriteCache& sprites)

@@ -1,16 +1,11 @@
 #include "gameplay/episode_map_view.h"
 
-#include <algorithm>
-
 #include "ui/number_format.h"
+#include "ui/scaling.h"
 
 namespace opente::gameplay {
 namespace {
 
-constexpr int kScreenW = 1024;
-constexpr int kScreenH = 768;
-
-// Widget colours (COLORREFs in the EXE).
 constexpr SDL_Color kWhite        = {255, 255, 255, 255};
 constexpr SDL_Color kRegionColor  = {252, 193, 66, 255};
 constexpr SDL_Color kCaptionColor = {252, 189, 47, 255};
@@ -28,7 +23,7 @@ ui::Rect EpisodeMapView::region_button(const data::EpisodeRegion& region) const 
     constexpr int kH = 47;
     int x = region.x - kW / 2;  // centred on the region's xcoo/ycoo
     if (x < 0) x = 5;
-    if (x + kW > kScreenW) x = kScreenW - kW - 5;
+    if (x + kW > ui::kBaseW) x = ui::kBaseW - kW - 5;
     return screen(x, region.y - kH / 2, kW, kH);
 }
 
@@ -44,8 +39,8 @@ int EpisodeMapView::region_at(int x, int y) const {
 
 void EpisodeMapView::render(SDL_Renderer* renderer, render::FontCache& fonts,
                             int canvas_w, int canvas_h) {
-    origin_x_ = (canvas_w - kScreenW) / 2;
-    origin_y_ = (canvas_h - kScreenH) / 2;
+    origin_x_ = (canvas_w - ui::kBaseW) / 2;
+    origin_y_ = (canvas_h - ui::kBaseH) / 2;
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
 
@@ -53,7 +48,7 @@ void EpisodeMapView::render(SDL_Renderer* renderer, render::FontCache& fonts,
     if (it == registry_->episodes().end()) return;
     const data::Episode& episode = it->second;
 
-    const SDL_Rect full = screen(0, 0, kScreenW, kScreenH).to_sdl();
+    const SDL_Rect full = screen(0, 0, ui::kBaseW, ui::kBaseH).to_sdl();
     const render::Texture* art =
         sprites_->get("ui.a_ui.wmap." + episode.map_art + ".wmap");
     if (art) {
@@ -61,7 +56,6 @@ void EpisodeMapView::render(SDL_Renderer* renderer, render::FontCache& fonts,
     } else {
         SDL_SetRenderDrawColor(renderer, 0x88, 0x88, 0x88, 255);
         SDL_RenderFillRect(renderer, &full);
-        // Ini/WorldView[].ini, ErrorText_Text.
         draw_line(renderer, fonts.get("clea", 12), "No map art yet for this episode",
                   screen(48, 33, 369, 25), kWhite, false, 1);
     }
@@ -83,7 +77,6 @@ void EpisodeMapView::render(SDL_Renderer* renderer, render::FontCache& fonts,
                                     kVictoryButton.w, kVictoryButton.h);
     const bool on_scores = scores.contains(mouse_x_, mouse_y_);
     const bool on_victory = victory.contains(mouse_x_, mouse_y_);
-    // Ini/WorldView[].ini, ScoreButton_Text.
     draw_line(renderer, fonts.get("seri", 14), "Scores", scores,
               on_scores ? kWhite : kCaptionColor, true, 2);
     draw_line(renderer, fonts.get("seri", 14),
@@ -97,10 +90,8 @@ void EpisodeMapView::render(SDL_Renderer* renderer, render::FontCache& fonts,
 /// The default "transparency" panel style: the map at half brightness under
 /// the frame art.
 void EpisodeMapView::render_panel(SDL_Renderer* renderer, const ui::Rect& panel) {
+    dim(renderer, panel);
     const SDL_Rect r = panel.to_sdl();
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 128);
-    SDL_RenderFillRect(renderer, &r);
     if (const render::Texture* frame = sprites_->get("ui.a_ui.wmap.fram"))
         SDL_RenderCopy(renderer, frame->handle(), nullptr, &r);
 }
@@ -113,20 +104,11 @@ void EpisodeMapView::render_victory(SDL_Renderer* renderer, render::FontCache& f
     const std::string blurb = registry_->text("epis.blur." + episode_id_ + ".blur",
                                               "missing episode blurb");
     const ui::Rect box = {panel.x + 14, panel.y + 10, 512, 550};
-    // The text steps down a size until it fits the panel.
-    render::BitmapFont* font = nullptr;
-    for (const int pt : {12, 11, 10}) {
-        font = fonts.get("clea", pt);
-        if (!font) continue;
-        const auto lines = wrap_text(*font, blurb, box.w);
-        if (static_cast<int>(lines.size()) * cell_height(*font) <= panel.h - 2 * 20) break;
-    }
-    draw_paragraph(renderer, font, blurb, box, kWhite, 2);
+    draw_paragraph(renderer, fit_font(fonts, blurb, box.w, panel.h - 2 * 20), blurb, box, kWhite, 2);
 }
 
-/// The original also lists every family's wealth, special and total points
-/// here, and heads the panel "Scores as of <date>". OpenTE has no opponents,
-/// scoring or calendar yet, so only the fixed texts are shown.
+/// Only the fixed texts so far. The date and every family's wealth, special and
+/// total points belong here too, once there are opponents and scoring.
 void EpisodeMapView::render_scores(SDL_Renderer* renderer, render::FontCache& fonts) {
     const ui::Rect panel = screen(kScoresPanel.x, kScoresPanel.y,
                                   kScoresPanel.w, kScoresPanel.h);

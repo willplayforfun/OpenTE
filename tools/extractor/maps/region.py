@@ -1,33 +1,26 @@
 """Exports `maps/<map-id>.json` from a `Maps/<name>.{}` region file.
 
-See `OpenTE/spec/world-and-maps.md` ("Map data") for the target schema and
-`documentation/scripts/te_map.py` for the source this was ported from.
+See `spec/world-and-maps.md` ("Map data") for the target schema. Its encodings
+are defined here:
 
-Two things this module decodes that aren't pinned down by the spec yet:
-
-- **`mapp.terr` -> clone terrain-type mapping** (`_TERRAIN_TYPES` /
+- **`mapp.terr` -> terrain-type mapping** (`_TERRAIN_TYPES` /
   `_terrain_type_for_value`): each byte packs (high_nibble=band,
   low_nibble=texture_page). Water vs land is keyed off the texture page
   (page 1 = `deep` -> deep_water, page 2 = `seas` -> shallow_water), matching
   the renderer's `own_index <= 2` water test and altitude data. The land
-  buildable/impassable split (pages 3-13) is still a coarse band placeholder
-  (top band -> impassable) pending spec-deviations #8.
-- **`terrain.data` "base64-rle" encoding** (`_encode_terrain_rle`): not
-  specified byte-for-byte by `world-and-maps.md`, so this module defines it
-  as a flat sequence of `(type_byte: uint8, run_length: uint16 LE)` pairs
+  buildable/impassable split (pages 3-13) is only a rough guess so far
+  (top band -> impassable).
+- **`terrain.data` "base64-rle" encoding** (`_encode_terrain_rle`): a
+  flat sequence of `(type_byte: uint8, run_length: uint16 LE)` pairs
   covering the row-major `width*height` grid, base64-encoded.
-- **`heightmap.data` "raw-base64" encoding**: the original `mapp.alti`
-  byte grid (row-major, one byte per tile, `0..255`), base64-encoded
-  verbatim with no transformation -- see
-  `documentation/08-investigation-needed.md` B15 for the heightfield
-  validation and the `alti_byte * 10.0 / 256.0` world-height formula.
+- **`heightmap.data` "raw-base64" encoding**: the `mapp.alti` byte grid
+  (row-major, one byte per tile, `0..255`), base64-encoded as it is. World
+  height is `alti_byte * 10.0 / 256.0`.
 - **`connectivity.data` "base64-rle6" encoding** (`_decode_path_brid` /
   `_encode_connectivity_rle`): the per-tile 6-byte network-connectivity mask
   (trail/road/rail/canal/bridge/bridge_aux -- matching C++
-  `world::TileConnectivity`), seeded from the map's authored `mapp.path` and
-  `mapp.brid` record arrays exactly as `SilkRoadMap::Load` does
-  (`documentation/03-exe-analysis.md` Round 23). Tiles not covered by a
-  `path`/`brid` record keep the engine's default-on-miss mask
+  `world::TileConnectivity`), taken from the map's authored `mapp.path` and
+  `mapp.brid` record arrays. Tiles not covered by a `path`/`brid` record get
   `{0,0,0,0,0xff,0}` (no networks; `bridge == 0xff` means "no bridge").
   RLE-encoded as `(tile: 6 bytes, run_length: uint16 LE)` pairs.
 """
@@ -40,7 +33,7 @@ from typing import Any
 from ..containers.container import DirNode, find_child
 from ..containers.record import Field, parse_record
 
-# The clone's own small terrain-type enum (world-and-maps.md). Index into
+# Terrain types (world-and-maps.md). Index into
 # this list is the byte stored in `terrain.data`.  Must stay in sync with
 # world/region.h's TerrainType enum.
 _TERRAIN_TYPES = [
@@ -61,11 +54,9 @@ _IMPASSABLE = _TERRAIN_TYPES.index("impassable")
 
 def _texture_page(value: int) -> int:
     """Texture-page index (1-13) for a `mapp.terr` byte = its low nibble,
-    indexing `tables/terrain_textures.json` (B15 Round 35/36,
-    terrain-blending-plan.md Stage A.1). Page 1 = `deep`, page 2 = `seas`,
-    pages 3-13 = land textures (terr/sets palette slot order,
-    data_catalog_terr_sets.txt). 0 / out-of-range clamp to 1 (the round's
-    notes say those shouldn't occur but it isn't exhaustively verified)."""
+    indexing `tables/terrain_textures.json`. Page 1 = `deep`, page 2 = `seas`,
+    pages 3-13 = land textures. Anything else, which should not occur, becomes
+    1."""
     page = value & 0xF
     return page if 1 <= page <= 13 else 1
 
@@ -74,18 +65,15 @@ def _terrain_type_for_value(value: int) -> int:
     # Water vs land is decided by the texture PAGE (low nibble), not the band
     # (high nibble): page 1 = `deep` (deep water), page 2 = `seas` (shallow
     # water). This matches the renderer's own water test (`own_index <= 2` in
-    # terrain_renderer.cpp) and is altitude-consistent (every page-2 tile sits
-    # at water level, including band-shifted bytes like 0x22 that the old
-    # band-only rule misclassified as buildable land -- the source of the
-    # spurious map-edge coastline).
+    # terrain_renderer.cpp) and the altitude: every page-2 tile sits at water
+    # level.
     page = _texture_page(value)
     if page == 1:
         return _DEEP_WATER
     if page == 2:
         return _SHALLOW_WATER
-    # Land pages (3-13). Buildable vs impassable is still a coarse band
-    # (high-nibble) placeholder pending spec-deviations #8: the top band
-    # (bytes 96-102, high_nibble=6) is treated as impassable, the rest buildable.
+    # Land pages (3-13). A rough guess so far: the top band (bytes 96-102,
+    # high_nibble=6) is impassable, the rest buildable.
     if value <= 95:
         return _BUILDABLE
     return _IMPASSABLE
@@ -112,8 +100,7 @@ def _encode_terrain_rle(terrain_types: bytes) -> str:
     return base64.b64encode(bytes(chunks)).decode("ascii")
 
 
-# Engine default-on-miss connectivity mask (Round 16): no trail/road/canal/rail,
-# `bridge == 0xff` ("no bridge" sentinel -- MUST be 0xff, see world::TileConnectivity).
+# A tile without networks. `bridge` must be 0xff, "no bridge"; 0 is a valid one.
 _CONN_DEFAULT = bytes((0, 0, 0, 0, 0xFF, 0))
 
 
@@ -153,8 +140,7 @@ def _decode_path_brid(
     map_data: bytes, header_off: int, mapp_fields: dict[str, Field], width: int, height: int
 ) -> bytes:
     """Builds the row-major per-tile 6-byte connectivity grid from
-    `mapp.path` / `mapp.brid`, mirroring `SilkRoadMap::Load`
-    (`documentation/03-exe-analysis.md` Round 23).
+    `mapp.path` / `mapp.brid`.
 
     Both arrays are `0x40` reference fields holding back-to-back
     `{x:int16, y:int16, flags:uint32}` (8-byte) elements:
@@ -164,11 +150,7 @@ def _decode_path_brid(
       `canal=0`, `bridge=0xff`, `bridge_aux=0`.
     - **brid** -- *overwrites* bytes 4/5 of the tile's current mask
       (preserving any path data in bytes 0-3): `bridge = flags & 0xff`,
-      `bridge_aux = (flags >> 8) & 0xff`. Confirmed plain `mov`s at EXE
-      0x461df8/0x461dfb -- an earlier RE pass (Round 23) misread these as
-      ORs, which would have made brid records a no-op against the 0xff
-      default. A bridge tile (`bridge != 0xff`) suppresses the Stage-D
-      network decal; the bridge visual is a separate sprite.
+      `bridge_aux = (flags >> 8) & 0xff`.
 
     Tiles with no record keep `_CONN_DEFAULT`.
     """
@@ -305,9 +287,7 @@ def extract_map(
     raw_terrain = map_data[terr_off:terr_off + terr_field.size]
     terrain_types = bytes(_terrain_type_for_value(v) for v in raw_terrain)
 
-    # Per-tile texture-page index (B15 Round 35/36, terrain-blending-plan.md
-    # Stage A.1): low nibble of `mapp.terr`, 1-13 indexes
-    # `tables/terrain_textures.json`. Shares `_texture_page` with the
+    # Per-tile texture-page index, 1-13. Shares `_texture_page` with the
     # terrain-type classifier so `terrain.data` and `texture_index.data` stay
     # consistent (water classification derives from this same page).
     texture_indices = bytes(_texture_page(v) for v in raw_terrain)
@@ -316,8 +296,7 @@ def extract_map(
     alti_off = mapp_entry.dir.offset + alti_field.raw_rel
     raw_alti = map_data[alti_off:alti_off + alti_field.size]
 
-    # Per-tile network connectivity, seeded from authored `mapp.path`/`mapp.brid`
-    # (03-exe-analysis.md Round 23). 6 bytes/tile matching world::TileConnectivity.
+    # Per-tile network connectivity, 6 bytes a tile, matching world::TileConnectivity.
     connectivity_grid = _decode_path_brid(map_data, mapp_entry.dir.offset, mapp_fields, width, height)
 
     elem_entry = find_child(map_root, "elem")

@@ -1,1 +1,1 @@
-"""Exporters that turn `Data/data.{}` record tables into JSON for OpenTE."""
+"""Exporters that turn `Data/data.{}` record tables into JSON."""

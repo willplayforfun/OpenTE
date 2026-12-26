@@ -1,19 +1,18 @@
 #include "ui/confirm_dialog.h"
 
-#include <sstream>
 #include <utility>
 #include <vector>
 
+#include "gameplay/view_common.h"
 #include "render/font.h"
+#include "ui/scaling.h"
 
 namespace opente::ui {
 
 namespace {
 constexpr SDL_Color kShadow = {0, 0, 0, 255};
-// COLORREF 0x75bfde.
 constexpr SDL_Color kText = {222, 191, 117, 255};
-// Its rects, from the constructor (0x484780).
-constexpr SDL_Rect kDialog = {(1024 - 389) / 2, (768 - 165) / 2, 389, 165};
+constexpr SDL_Rect kDialog = {(kBaseW - 389) / 2, (kBaseH - 165) / 2, 389, 165};
 constexpr SDL_Rect kTitle = {kDialog.x + 56, kDialog.y + 12, 277, 21};
 constexpr SDL_Rect kBody = {kDialog.x + 46, kDialog.y + 51, 304, 73};
 constexpr SDL_Rect kOkay = {kDialog.x + 91, kDialog.y + 132, 81, 23};
@@ -72,7 +71,7 @@ void ConfirmDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) con
     if (back_.valid()) SDL_RenderCopy(renderer, back_.handle(), nullptr, &kDialog);
 
     render::BitmapFont* font = fonts.get("seri", 11);
-    const int cell = font ? font->ascender() + font->descender() + 1 : 0;
+    const int cell = font ? gameplay::cell_height(*font) : 0;
     const auto line = [&](const std::string& text, int y, const SDL_Rect& box, int press) {
         const int x = box.x + (box.w - font->measure_text(text.c_str())) / 2;
         font->draw_text_shadowed(renderer, text.c_str(), x, y + font->ascender() + press,
@@ -91,15 +90,7 @@ void ConfirmDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) con
 
     line(title_, kTitle.y + (kTitle.h - cell) / 2, kTitle, 0);
 
-    std::vector<std::string> lines(1);
-    std::istringstream words(body_);
-    for (std::string word; words >> word;) {
-        const std::string longer = lines.back().empty() ? word : lines.back() + " " + word;
-        if (!lines.back().empty() && font->measure_text(longer.c_str()) > kBody.w)
-            lines.push_back(word);
-        else
-            lines.back() = longer;
-    }
+    const std::vector<std::string> lines = gameplay::wrap_text(*font, body_, kBody.w);
     int y = kBody.y + (kBody.h - cell * static_cast<int>(lines.size())) / 2;
     for (const std::string& text : lines) {
         line(text, y, kBody, 0);

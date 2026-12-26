@@ -3,10 +3,11 @@
 #include <string>
 
 #include "render/font.h"
+#include "ui/scaling.h"
 
 namespace opente::ui {
 
-// Normal text: 0x002fbdfc COLORREF (BBGGRR) → R=0xfc G=0xbd B=0x2f (golden amber).
+// Normal text: golden amber.
 static constexpr SDL_Color kGold   = {252, 189,  47, 255};
 // Hover/pressed text: plain white.
 static constexpr SDL_Color kWhite  = {255, 255, 255, 255};
@@ -14,7 +15,6 @@ static constexpr SDL_Color kWhite  = {255, 255, 255, 255};
 static constexpr SDL_Color kDim    = {100,  75,  19, 160};
 // Drop shadow behind all button text.
 static constexpr SDL_Color kShadow = {  0,   0,   0, 255};
-// See documentation/main-menu-re.md "Widget rectangles".
 const MainMenuScene::Button MainMenuScene::kButtons[] = {
     // id      rect                    label           pt  enabled
     {"game", {655, 135, 354, 30}, "New Game",    24, true },
@@ -40,7 +40,7 @@ MainMenuScene::MainMenuScene(SDL_Window* window,
       confirm_(renderer, registry),
       game_active_(game_active)
 {
-    SDL_RenderSetLogicalSize(renderer_, kLogicalW, kLogicalH);
+    SDL_RenderSetLogicalSize(renderer_, kBaseW, kBaseH);
 
     const auto ui_dir    = registry.game_data_dir() / "sprites" / "ui" / "main";
     const auto fonts_dir = registry.game_data_dir() / "fonts";

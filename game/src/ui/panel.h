@@ -78,7 +78,7 @@ private:
 /// A flat rectangular button that changes shade on hover and press. When
 /// released inside the widget bounds the `on_click` callback is invoked.
 ///
-/// Appearance uses flat colours; sprite-skinning is a Stage 8 concern.
+/// Drawn in flat colours, without sprites.
 class Button : public Widget {
 public:
     Button(std::string label, std::function<void()> on_click,

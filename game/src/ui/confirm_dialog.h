@@ -10,8 +10,7 @@
 
 namespace opente::ui {
 
-/// The original's Okay/Cancel confirmation (0x484780), centred on the
-/// 1024x768 canvas.
+/// An Okay/Cancel question, centred on the 1024x768 canvas.
 class ConfirmDialog {
 public:
     enum class Choice { None, Okay, Cancel };

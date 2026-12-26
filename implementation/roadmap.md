@@ -30,7 +30,7 @@ implemented and checked by the owner; see [ui.md](../spec/ui.md) "Map views".
 Left to do, each waiting on a feature that doesn't exist yet or on decoding:
 
 - Market name labels (markets have no names yet).
-- Scores list and "Scores as of [date]" (needs opponents, scoring, calendar).
+- Scores list and "Scores as of [date]" (needs opponents and scoring).
 - Right-click detail windows for buildings.
 - Pressed-state text offset on the Episode Map's region names.
 
@@ -38,8 +38,7 @@ Left to do, each waiting on a feature that doesn't exist yet or on decoding:
 on the Region Map) opens its window (`gameplay/signpost_window.*`; layout in the
 RE project's `map-views-re.md`). The window can be dragged by anything but its buttons (the original's grab area
 is not established). Escape and the quit confirmation are described in
-`spec-deviations.md`. Returning to
-the main menu discards the game, as there is no Resume yet.
+`spec-deviations.md`.
 Placement refuses any building on a signpost (`over`) and a market or depot
 beside one (`cbns`), and pathways only cross a signpost of their own network
 (`0x521650`, the same rule as depots). The destination's name is drawn over each
@@ -58,10 +57,10 @@ footprint turns red on illegal spots.
 
 Not done: build menu gating by technology, difficulty choice (medium is used),
 sounds, 11 buildings without a sprite (`mon1`/`mon2` markets and
-caravansary, `eur3`/`eur4` school).
+caravansary, `eur3`/`eur4` school), removing the dwellings a new path crosses.
 
 Game data must be re-extracted (`shared_look`, `aqua`, `dirt`,
-`starting_money`, building sprites, and for the map views: building colours,
+`players`, building sprites, and for the map views: building colours,
 `map_colors`, episode `map_art`/`rank`/`signs`, signposts filed in `grou`,
 a string-table fix, and signposts' `rotation` and sprites).
 
@@ -245,7 +244,7 @@ delete them — git history retains the record).
 
 **Note (2026-06-11):** Stage 1's map extraction and Stage 4's
 economy/production work can use real decoded data: `episodes.json.demand` (per-building commodity demand),
-`episodes.json.movement_costs` (per-pathway-type movement costs), and
+`episodes.json.movement_costs` (the price of laying each pathway type), and
 `transporters.json.by_episode.<ep>` (per-episode transporter
 speed/capacity/network-access) are all resolved — see
 [data-model.md](../spec/data-model.md)'s Table catalog. Terrain-band ->

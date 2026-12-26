@@ -10,7 +10,7 @@ namespace opente::ui {
 
 namespace {
 
-// Warm off-white used for all top-bar text (matches the original's ink tone).
+// Warm off-white used for all top-bar text.
 constexpr SDL_Color kText = {224, 210, 178, 255};
 
 }  // namespace
@@ -22,7 +22,7 @@ HudBars::HudBars(SDL_Renderer* renderer, const data::DataRegistry& registry) {
         "ui.a_ui.tool.tech",  "ui.a_ui.tool.terr",  "ui.a_ui.tool.regi",
         "ui.a_ui.tool.wmap",  "ui.a_ui.tool.game",
         "ui.a_ui.stdc.coin",  "ui.a_ui.stdc.down",
-        // Dropdown sprites (dropdown-menus-re.md §5):
+        // Dropdown sprites:
         "ui.a_ui.tool.regm",  // dropdown panel frame
         "ui.a_ui.stdc.sele",  // list-item highlight row (194×17)
         "ui.a_ui.tool.rebo",  // scroll trough / divider
@@ -42,15 +42,8 @@ HudBars::HudBars(SDL_Renderer* renderer, const data::DataRegistry& registry) {
         }
     }
 
-    // tag, sprite_id, x, y, w, h, right_group, is_toggle, tooltip
-    // (barb-local rects, RE-verified).
-    //
-    // Tooltips are the original game's verbatim hint strings. They are NOT in
-    // text.{} (the `strings` table) — they're the EXE-default (name, hint) pairs
-    // the toolbar setup loads into the hot1/hot2 center-band sub-views (the .ini
-    // `*Button_Text`/`*Button_Hint` keys are dev overrides; retail uses these).
-    // The toggle/control buttons show TWO lines (name + "Click to…" hint); the
-    // three map buttons show only the name. We encode the second line with '\n'.
+    // tag, sprite_id, x, y, w, h (within the bar), right_group, is_toggle, tooltip.
+    // The tooltips are not in the `strings` table.
     buttons_ = {
         {"play", "ui.a_ui.tool.play", 28,  14, 35, 33, false, true,  "Merchants Button\nClick to display or hide Roster&Info panel"},
         {"rout", "ui.a_ui.tool.rout", 84,  14, 35, 33, false, true,  "Routes Button\nClick to display or hide Route panel"},
@@ -74,21 +67,16 @@ Rect HudBars::button_rect(const ModeButton& b) const {
 }
 
 // ── Dropdown geometry ────────────────────────────────────────────────────────
-// Panel = the tool/regm.a6g frame (182×200 art drawn into the RE'd 203×200
-// rect). Items are 17px rows inside the list inset (5,5,192,h). The original
-// repositions the panel under its arrow on open via the (un-decoded) helper
-// 0x517140; we approximate that intent by dropping it straight down from the
-// arrow, just below the top bar.
+// The panel drops straight down from its arrow, just below the top bar.
 namespace {
-constexpr int kPanelW = 203;     // RE'd panel width
-constexpr int kListX  = 5;       // list inset within the panel (RE: 5,5)
+constexpr int kPanelW = 203;
+constexpr int kListX  = 5;       // list inset within the panel
 constexpr int kListY  = 5;
 constexpr int kListW  = 192;
-constexpr int kItemH  = 17;      // stdc/sele.a6g row height
+constexpr int kItemH  = 17;      // the highlight sprite's height
 }  // namespace
 
 const std::vector<HudBars::SpeedOption>& HudBars::speed_options() {
-    // dropdown-menus-re.md §4b — labels and item+8 codes, in menu order.
     static const std::vector<SpeedOption> opts = {
         {"PAUSE", 0x000}, {"1/2 X", 0x080}, {"1 X", 0x100},
         {"2 X",   0x200}, {"4 X",   0x400},
@@ -141,8 +129,6 @@ void HudBars::blit(SDL_Renderer* r, const Sprite& s, int frame, int frame_w,
 void HudBars::draw_label(SDL_Renderer* r, FontCache& fonts,
                          const std::string& text, const Rect& box,
                          SDL_Color color, bool center_h) const {
-    // Original game uses font/sans/10 for all bart and hot1/2/3 text widgets
-    // (confirmed: SetFont call sites 0x53f7cc–0x53fa58 in the layout fn).
     Font* f = fonts.get("sans", 10);
     if (!f || text.empty()) return;
     const int tw  = f->measure_text(text.c_str());
@@ -158,7 +144,7 @@ void HudBars::draw_label(SDL_Renderer* r, FontCache& fonts,
 }
 
 void HudBars::render(SDL_Renderer* renderer, FontCache& fonts) const {
-    // ── Bottom bar (barb) ──────────────────────────────────────────────────
+    // ── Bottom bar ─────────────────────────────────────────────────────────
     if (const Sprite* botb = sprite("ui.a_ui.tool.botb")) {
         draw_widened(renderer, botb->tex.handle(), botb->w, botb->h,
                      bounds_.x, bottom_y(), bounds_.w, kBottomBarBand);
@@ -176,12 +162,8 @@ void HudBars::render(SDL_Renderer* renderer, FontCache& fonts) const {
         blit(renderer, *s, frame, b.w, button_rect(b));
     }
 
-    // Tooltip in the bottom-bar center area. The original draws it across the
-    // hot1/hot2/hot3 sub-views (toolbar-re.md Phase 3, barb-local rects):
-    //   hot1 = (287,12,450,14) top half, hot2 = (287,26,450,14) bottom half,
-    //   hot3 = (271,12,482,29) full area.
-    // Toggle/control buttons carry a 2-line "name\nhint" tip → name in hot1,
-    // hint in hot2. Map buttons (and the idle tooltip_) are 1 line → hot3.
+    // Tooltip in the bottom-bar center area. A two-line "name\nhint" tip has a
+    // half of the area for each line; a single line has all of it.
     const char* tip_cstr = nullptr;
     if (hovered_btn_ >= 0 && hovered_btn_ < static_cast<int>(buttons_.size()))
         tip_cstr = buttons_[hovered_btn_].tooltip;
@@ -199,7 +181,7 @@ void HudBars::render(SDL_Renderer* renderer, FontCache& fonts) const {
         }
     }
 
-    // ── Top bar (bart) ─────────────────────────────────────────────────────
+    // ── Top bar ────────────────────────────────────────────────────────────
     if (const Sprite* topb = sprite("ui.a_ui.tool.topb")) {
         draw_widened(renderer, topb->tex.handle(), topb->w, topb->h,
                      bounds_.x, top_y(), bounds_.w, kTopBarBand);
@@ -251,18 +233,9 @@ void HudBars::render_overlay(SDL_Renderer* renderer, FontCache& fonts) const {
 void HudBars::render_popup(SDL_Renderer* r, FontCache& fonts, Popup p) const {
     const Rect panel = popup_panel_rect(p);
 
-    // Panel frame: tool/regm.a6g. The base game draws this sprite with the
-    // draw-script "@" (interpreter fcn 0x56c573 → blit 0x57f720), which scales
-    // the sprite to the view rect. The original keeps the panel rect at the
-    // sprite's *native height*, so "@" only ever stretches it horizontally
-    // (182→203) and never vertically — that's why the baked top/bottom bevels
-    // stay crisp (regm carries no 9-slice/border data; the engine's procedural
-    // bevel opcodes R/E/S aren't used here). We size the panel to the option
-    // list, so to honour the "never scale vertically" property we blit at
-    // native vertical scale and crop the texture's middle: the top half is
-    // sourced from the sprite top (keeps the top bevel), the bottom half from
-    // the sprite bottom (keeps the bottom bevel). Horizontal scaling matches
-    // the original.
+    // The frame is as tall as the option list. To keep its top and bottom bevels
+    // crisp it is not scaled vertically: the top half comes from the top of the
+    // sprite and the bottom half from its bottom, leaving out the middle.
     if (const Sprite* regm = sprite("ui.a_ui.tool.regm")) {
         SDL_Texture* tex = regm->tex.handle();
         if (panel.h >= regm->h) {
@@ -300,7 +273,6 @@ void HudBars::render_popup(SDL_Renderer* r, FontCache& fonts, Popup p) const {
             (p == Popup::Region && i == current_region_);
         if (highlight && sele)
             blit(r, *sele, 0, sele->w, row);
-        // List-item text: font/sans/9 (dropdown-menus-re.md §3c).
         if (Font* f = fonts.get("sans", 9)) {
             const std::string label = popup_item_label(p, i);
             const int by = row.y + (row.h - (f->ascender() + f->descender())) / 2
@@ -338,8 +310,7 @@ bool HudBars::handle_event(const SDL_Event& e) {
     if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
         const int mx = e.button.x, my = e.button.y;
 
-        // Dropdown open-arrows toggle their popup (clicking the open one, or the
-        // other arrow, behaves like the original's 'down' handler).
+        // The arrows toggle their popup.
         if (speed_arrow_rect().contains(mx, my)) {
             open_popup_ = (open_popup_ == Popup::Speed) ? Popup::None : Popup::Speed;
             hovered_item_ = -1;

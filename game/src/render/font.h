@@ -14,7 +14,7 @@ namespace opente::render {
 /// Each face/size pair (e.g. "clea" at 12pt) is one BitmapFont instance.
 /// Load with BitmapFont::load(); draw with draw_text().
 ///
-/// Atlas format (written by OpenTE extractor `sprites/font.py`):
+/// Atlas format (written by the extractor's `sprites/font.py`):
 ///   - RGBA PNG, white ink (R=G=B=255), alpha = glyph coverage [0-255].
 ///   - Stored top-down (no Y-flip).
 ///   - Source rect for glyph i:
@@ -48,10 +48,9 @@ public:
                    SDL_Color color) const;
 
     /// Draws `text` with a drop shadow: a shadow pass in `shadow` at
-    /// (x+dx, baseline_y+dy), then the main pass in `color`. The original
-    /// Trade Empires UI renders all text with a 1px shadow, so this is the
-    /// default path for UI text. (Inline <o> outline markup is a separate,
-    /// symmetric effect — not this.)
+    /// (x+dx, baseline_y+dy), then the main pass in `color`. All UI
+    /// text has a 1px shadow. (Inline <o> outline markup is a separate,
+    /// symmetric effect.)
     void draw_text_shadowed(SDL_Renderer* renderer,
                             const char* text,
                             int x, int baseline_y,
@@ -62,10 +61,8 @@ public:
     /// Returns the pixel width of `text` (sum of advance widths).
     int measure_text(const char* text) const;
 
-    // NOTE: there is intentionally NO small-caps helper here. The original
-    // game's small-caps UI text uses the `seri`/`sans` faces, whose lowercase
-    // codepoints are already small-capital glyphs; small caps is a property of
-    // the font, not a render-time transform. Just draw_text() the real face.
+    // There is no small-caps helper: the lowercase glyphs of `seri` and `sans`
+    // are small capitals already. Just draw the text in that face.
 
     /// Rich-text rendering: supports <b>...</b> (1px horizontal smear bold)
     /// and <o>...</o> (1px symmetric outline) inline markup.

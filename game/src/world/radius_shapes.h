@@ -1,7 +1,6 @@
 #pragma once
 
-// Market-radius shapes (`Trade Empires.exe` 0x632ab4..0x632bd4): row r of the
-// shape with id N covers dy = r - N and dx in [min_dx, max_dx].
+// Market-radius shapes: row r of the shape with id N covers dy = r - N and dx in [min_dx, max_dx].
 
 namespace opente::world {
 

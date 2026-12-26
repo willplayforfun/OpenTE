@@ -1,14 +1,11 @@
 #pragma once
 
 // Loads `game_data/manifest.json` and `game_data/tables/*.json` into typed
-// structs (data/types.h). See OpenTE/spec/data-model.md "Loader design
+// structs (data/types.h). See spec/data-model.md "Loader design
 // (C++)".
 //
-// Stage 1 note: the spec's `load(search_paths)` signature supports mod
-// overlays merged by id across multiple `game_data/`-shaped directories.
-// That's not needed yet (no mod support in Stage 1), so this loads a single
-// directory; extend to a search-path list + per-table overlay merge when
-// mod support is implemented.
+// This loads a single directory. The spec's `load(search_paths)` also merges
+// mods over it by id; that comes with mod support.
 
 #include <array>
 #include <filesystem>

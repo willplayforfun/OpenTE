@@ -16,9 +16,8 @@ namespace opente::ui {
 ///
 /// Renders the full-screen background and the text menu buttons.
 ///
-/// Uses SDL_RenderSetLogicalSize(1024, 768) so all coordinates match the
-/// original game's 1024×768 virtual canvas. The logical size is restored to
-/// 0×0 in the destructor so the next scene sees the real window dimensions.
+/// Lays everything out on a 1024×768 canvas through SDL_RenderSetLogicalSize,
+/// so it scales with the window. The logical size is restored to 0×0 in the destructor so the next scene sees the real window dimensions.
 ///
 /// Transition signals — check these in the main loop *between* frames (never
 /// from inside a callback, to avoid destroying the scene while it is on the
@@ -49,9 +48,6 @@ private:
         int         font_pt;
         bool        enabled;
     };
-
-    static constexpr int kLogicalW = 1024;
-    static constexpr int kLogicalH = 768;
 
     void render_background();
     void render_buttons();

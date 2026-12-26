@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""OpenTE extractor CLI.
+"""Extractor CLI.
 
 Reads data and sprites from a user's own copy of Trade Empires and writes
 OpenTE's `game_data/` directory (JSON tables + PNG sprites + maps +
-manifest), per `OpenTE/spec/data-model.md`.
+manifest), per `spec/data-model.md`.
 
 Usage::
 
@@ -26,11 +26,11 @@ from .containers.container import DirNode, load, parse_tree
 from .game_directory import GameDirectory, find_game_directory
 from .manifest import Manifest, MapEntry, SpriteEntry, TableEntry, write_manifest
 from .maps.region import extract_map, get_map_culture
-from .sprites.buildings import (FLAG_COLOURS, FLAG_FRAMES, SIGNPOST_IDS, SIGNPOST_ROTATIONS, find_building_sprite, find_flag_frame,
-                                find_signpost_sprite)
+from .sprites.buildings import (FLAG_COLOURS, FLAG_FRAMES, SIGNPOST_IDS, SIGNPOST_ROTATIONS,
+                                find_building_sprite, find_flag_frame, find_signpost_sprite)
 from .sprites.decorations import extract_decoration_sprites
+from .sprites.export import export_sprite
 from .sprites.font import extract_fonts
-from .sprites.sprite import decode_sprite, write_png_rgba
 from .sprites.terrain import (extract_bridge_sprites, extract_marker_sprites,
                               extract_terrain_textures_all_cultures)
 from .sprites.ui import extract_ui_sprites, extract_main_menu_sprites
@@ -61,8 +61,7 @@ _TABLE_EXTRACTORS: list[tuple[str, Callable[[bytes, DirNode], Any]]] = [
     ("map_colors", extract_map_colors),
 ]
 
-# Building id placed at every region's headquarters marker (per
-# `documentation/scripts/te_map.py`'s `elem.regi.spec` field, always 'head').
+# Building id placed at every region's headquarters marker.
 _HQ_BUILDING_ID = "head"
 
 
@@ -118,22 +117,9 @@ def _extract_building_sprite(bldg_data: bytes, bldg_root: DirNode, buildings: di
 
     leaf = find_building_sprite(bldg_root, culture, building_id,
                                 building.get("look"), building.get("shared_look", False))
-    if leaf is None:
-        return None
-
-    sprite = decode_sprite(bldg_data, leaf.abs_off, leaf.size)
-    if sprite is None:
-        return None
-
     sprite_id = f"bldg.{culture}.{building_id}"
-    sprites_dir = output_dir / "sprites"
-    sprites_dir.mkdir(parents=True, exist_ok=True)
-    relative_path = Path("sprites") / f"{sprite_id}.png"
-    write_png_rgba(output_dir / relative_path, sprite.width, sprite.height, sprite.rgba)
-
-    return SpriteEntry(id=sprite_id, file=str(relative_path).replace("\\", "/"),
-                        width=sprite.width, height=sprite.height,
-                        anchor_x=sprite.anchor_x, anchor_y=sprite.anchor_y)
+    return export_sprite(bldg_data, leaf, sprite_id, Path("sprites") / f"{sprite_id}.png",
+                         output_dir)
 
 
 def _discover_maps(
@@ -239,34 +225,24 @@ def _extract_maps(
         if sprite_entry is not None:
             sprite_entries[sprite_id] = sprite_entry
 
-    sprites_dir = output_dir / "sprites"
-    sprites_dir.mkdir(parents=True, exist_ok=True)
     for colour in range(FLAG_COLOURS):
         for frame in range(FLAG_FRAMES):
-            leaf = find_flag_frame(bldg_root, colour, frame)
-            sprite = None if leaf is None else decode_sprite(bldg_data, leaf.abs_off, leaf.size)
-            if sprite is None:
+            sprite_id = f"bldg.flag.pla{colour}.{frame}"
+            entry = export_sprite(bldg_data, find_flag_frame(bldg_root, colour, frame), sprite_id,
+                                  Path("sprites") / f"{sprite_id}.png", output_dir)
+            if entry is None:
                 print(f"  warning: no flag sprite pla{colour} frame {frame}")
                 continue
-            sprite_id = f"bldg.flag.pla{colour}.{frame}"
-            file = f"sprites/{sprite_id}.png"
-            write_png_rgba(output_dir / file, sprite.width, sprite.height, sprite.rgba)
-            sprite_entries[sprite_id] = SpriteEntry(
-                id=sprite_id, file=file, width=sprite.width, height=sprite.height,
-                anchor_x=sprite.anchor_x, anchor_y=sprite.anchor_y)
+            sprite_entries[sprite_id] = entry
     for signpost_id in SIGNPOST_IDS:
         for rotation in SIGNPOST_ROTATIONS:
-            leaf = find_signpost_sprite(bldg_root, signpost_id, rotation)
-            sprite = None if leaf is None else decode_sprite(bldg_data, leaf.abs_off, leaf.size)
-            if sprite is None:
+            sprite_id = f"bldg.cher.{signpost_id}.rot{rotation}"
+            entry = export_sprite(bldg_data, find_signpost_sprite(bldg_root, signpost_id, rotation),
+                                  sprite_id, Path("sprites") / f"{sprite_id}.png", output_dir)
+            if entry is None:
                 print(f"  warning: no signpost sprite {signpost_id} rot{rotation}")
                 continue
-            sprite_id = f"bldg.cher.{signpost_id}.rot{rotation}"
-            file = f"sprites/{sprite_id}.png"
-            write_png_rgba(output_dir / file, sprite.width, sprite.height, sprite.rgba)
-            sprite_entries[sprite_id] = SpriteEntry(
-                id=sprite_id, file=file, width=sprite.width, height=sprite.height,
-                anchor_x=sprite.anchor_x, anchor_y=sprite.anchor_y)
+            sprite_entries[sprite_id] = entry
 
     return map_entries, list(sprite_entries.values())
 

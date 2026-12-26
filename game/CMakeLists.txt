@@ -28,14 +28,20 @@ add_executable(opente
     src/core/scene_manager.cpp
     src/gameplay/gameplay_scene.cpp
     src/gameplay/construction_mode.cpp
+    src/gameplay/construction_controller.cpp
+    src/gameplay/dev_tools.cpp
+    src/gameplay/message_stack.cpp
     src/gameplay/view_common.cpp
     src/gameplay/signpost_window.cpp
+    src/gameplay/signpost_windows.cpp
     src/gameplay/episode_map_view.cpp
     src/gameplay/region_map_view.cpp
     src/data/registry.cpp
+    src/sim/construction.cpp
     src/sim/game_session.cpp
     src/render/font.cpp
     src/render/font_cache.cpp
+    src/render/anchored_sprite.cpp
     src/render/area_overlay.cpp
     src/render/terrain_renderer.cpp
     src/render/terrain_tileset.cpp

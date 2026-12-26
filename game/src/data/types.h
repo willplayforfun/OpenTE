@@ -1,17 +1,15 @@
 #pragma once
 
 // Typed structs for `game_data/tables/*.json`, populated via nlohmann::json
-// `from_json` overloads. See `OpenTE/spec/data-model.md` ("Table catalog",
+// `from_json` overloads. See `spec/data-model.md` ("Table catalog",
 // "Loader design (C++)") for the schema these mirror.
 //
 // References to other tables (building ids, commodity ids, ...) are kept as
 // plain `std::string` ids, not resolved pointers/indices -- see
 // data-model.md's "Cross-reference resolution".
 //
-// `episodes.json`'s per-episode `commodities`/`demand`/`movement_costs` maps
-// aren't needed for Stage 1 (static map rendering, no simulation) and are
-// kept as raw `nlohmann::json` for now; give them typed structs once the
-// simulation system needs them.
+// `episodes.json`'s `commodities` and `demand` maps stay raw `nlohmann::json`
+// until the economy simulation needs them.
 
 #include <array>
 #include <nlohmann/json.hpp>
@@ -304,6 +302,25 @@ inline void from_json(const nlohmann::json& j, EpisodePlayer& p) {
     p.money = j.value("money", 0);
 }
 
+/// The price per tile of laying one path type, by what is already on the tile.
+struct PathPrices {
+    int none = 0;
+    int trai = 0;
+    int road = 0;
+    int rail = 0;
+    int cana = 0;
+    int wate = 0;
+};
+
+inline void from_json(const nlohmann::json& j, PathPrices& p) {
+    p.none = j.value("none", 0);
+    p.trai = j.value("trai", 0);
+    p.road = j.value("road", 0);
+    p.rail = j.value("rail", 0);
+    p.cana = j.value("cana", 0);
+    p.wate = j.value("wate", 0);
+}
+
 struct Episode {
     std::string name;
     std::string desc;
@@ -323,14 +340,13 @@ struct Episode {
     int victory_weight = 0;
     int wealth_weight = 0;
     int late_tick = 0;  // from this tick `late_trade_ratio` replaces `trade_ratio`
-    int trade_ratio = 0;
-    int late_trade_ratio = 0;
+    double trade_ratio = 0.0;
+    double late_trade_ratio = 0.0;
+    std::map<std::string, PathPrices> path_prices;  // by path type: trai, road, rail, cana
 
-    // Not yet needed for Stage 1 (static rendering, no simulation) -- raw
-    // passthrough until the simulation system needs typed access.
+    // Raw until the economy simulation needs them.
     nlohmann::json commodities;
     nlohmann::json demand;
-    nlohmann::json movement_costs;
 };
 
 inline void from_json(const nlohmann::json& j, Episode& e) {
@@ -344,11 +360,12 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
     j.at("technologies").get_to(e.technologies);
     e.commodities = j.value("commodities", nlohmann::json::object());
     e.demand = j.value("demand", nlohmann::json::object());
-    e.movement_costs = j.value("movement_costs", nlohmann::json::object());
+    e.path_prices = j.value("movement_costs", std::map<std::string, PathPrices>{});
     e.players = j.value("players", std::vector<EpisodePlayer>{});
-    const auto number = [&j](const char* key, int fallback) {
+    // A field can be null. The type of `fallback` is the type read.
+    const auto number = [&j]<typename T>(const char* key, T fallback) {
         const auto found = j.find(key);
-        return found != j.end() && found->is_number() ? found->get<int>() : fallback;
+        return found != j.end() && found->is_number() ? found->get<T>() : fallback;
     };
     e.start_year = number("start_year", 0);
     e.end_year = number("end_year", 0);
@@ -358,8 +375,8 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
     e.victory_weight = number("victory_weight", 0);
     e.wealth_weight = number("wealth_weight", 0);
     e.late_tick = number("late_tick", 0);
-    e.trade_ratio = number("trade_ratio", 0);
-    e.late_trade_ratio = number("late_trade_ratio", 0);
+    e.trade_ratio = number("trade_ratio", 0.0);
+    e.late_trade_ratio = number("late_trade_ratio", 0.0);
 }
 
 // --- events.json -----------------------------------------------------------------

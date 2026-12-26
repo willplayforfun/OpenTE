@@ -1,11 +1,10 @@
 """Exports the `abil` table (special-merchant abilities) from `Data/data.{}`.
 
 `abil` is a flat array of 13 records indexed 0-12 by a raw int32 (not a
-4-letter id) -- see `documentation/CLAUDE.md` container-format gotcha #8.
+4-letter id).
 `epis.<ep>.merc.<i>.abil` indexes into this array.
 
-See `OpenTE/spec/data-model.md` ("`tables/abilities.json`") and
-`documentation/scripts/te_abil.py` for the source this was ported from.
+See `spec/data-model.md` ("`tables/abilities.json`").
 """
 from __future__ import annotations
 

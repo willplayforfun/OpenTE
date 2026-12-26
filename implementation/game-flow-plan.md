@@ -8,13 +8,14 @@ to be guessed.
 
 ```
 App
- +- MainMenuScene            (menu, later: new game screens)
+ +- MainMenuScene            (menu)
+ +- NewGameScene             (episode list, then family and colour)
  +- unique_ptr<GameSession>  (null until a game starts)
  +- unique_ptr<GameplayScene>  view over the session; kept alive behind the menu
 ```
 
-`sim::GameSession` (no SDL): episode id, `World`, difficulty, tick, year, speed,
-pause reasons, players (family name, colour, money, technologies). All game
+`sim::GameSession` (no SDL): episode id, `World`, tick, year, speed, whether it is
+paused, players (family name, colour, money; technologies later). All game
 state goes here so that save/load has one thing to serialize. Camera, open
 windows and build mode stay in the view.
 

@@ -1,14 +1,13 @@
 """Exports the `even` table (random/scripted event definitions) from
 `Data/data.{}`.
 
-Only `name` plus the original's numeric tuning parameters (`scop` = scope,
+Only `name` plus numeric tuning parameters (`scop` = scope,
 `maxd`/`mind`/`medd` = max/min/medium duration, `spec`/`luxd`/`food`/`mild`
-= effect-magnitude knobs whose exact per-event meaning isn't decoded) are
+= effect-magnitude knobs whose exact per-event meaning is unknown) are
 present in the source data -- there is no `desc` field. Event
-*triggers/effects* are not part of the original format; per
-[simulation.md](../../spec/simulation.md) the clone defines its own event
-scripting, so these raw parameters are passed through under `params` as a
-starting point/reference rather than mapped to named clone fields.
+*triggers/effects* are not in the data either (see
+[simulation.md](../../spec/simulation.md)), so these raw parameters are passed through under `params` as a
+starting point/reference rather than mapped to named fields.
 """
 from __future__ import annotations
 

@@ -4,19 +4,12 @@
 Leaf layout: a 36-byte header (9 int32) followed by `width * height * bpp`
 bytes of row-major pixel data (plus a 0-12 byte trailer that is ignored).
 Pixel data starts at header offset +0x24 (36), just past a 9th header dword
-at +0x20 (which the engine reads only for odd-field3 formats -- likely a
-colorkey/palette value). Proved by EXE fcn 0x59f0e0 (the RGBA8888 surface
-ctor); see `documentation/03-exe-analysis.md` Round 44. An earlier revision
-started pixels at +0x20 (32) and compensated with a whole-buffer "rotate
-left by 4 bytes" hack; that hack (which corrupted the bottom-right corner)
-is now superseded by reading from the correct +0x24 offset.
+at +0x20 that matters only for odd-field3 formats (likely a colorkey/palette
+value).
 
 `bpp` (bytes per pixel) and the pixel format are NOT fully determined by the
 header alone -- see `decode_sprite` and `_pixel_format_from_str_rel` for the
-inference rules. This is a direct port of
-`documentation/scripts/te_sprite.py`; see
-`documentation/01-container-format.md` ("Pixel formats", "Sprite palette
-format") for the full derivation.
+inference rules.
 """
 from __future__ import annotations
 
@@ -151,8 +144,7 @@ def _colorize_16bpp(pixels: bytes, fmt: str) -> bytes:
     return bytes(rgba)
 
 
-# 8bpp pixel bytes 0-3 are not colours but codes of the original's blitter (EXE
-# 0x5867fc, jump table 0x5869e8):
+# 8bpp pixel bytes 0-3 are not colours but drawing codes:
 #   0  transparent
 #   1  halve what is underneath (shadows)
 #   2  lighten what is underneath halfway to white

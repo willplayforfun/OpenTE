@@ -17,8 +17,8 @@ FORMAT_VERSION = 1
 
 @dataclass
 class SpriteEntry:
-    """One sprite asset, referenced by `id` (its source path in the
-    original container, dotted, e.g. "bldg.cher.cbaz") and `file` (its PNG
+    """One sprite asset, referenced by `id` (its path in the
+    source container, dotted, e.g. "bldg.cher.cbaz") and `file` (its PNG
     path relative to `game_data/`).
 
     `anchor_x`/`anchor_y` are the sprite leaf's anchor offsets (pixels from

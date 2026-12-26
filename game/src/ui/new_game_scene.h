@@ -16,8 +16,7 @@
 
 namespace opente::ui {
 
-/// The original's two New Game screens (`TNewGame`, constructor 0x489fd0): the
-/// episode list, then family name and colour. Like the main menu it draws on a
+/// The two New Game screens: the episode list, then family name and colour. Like the main menu it draws on a
 /// 1024x768 logical canvas, and App polls its outcome between frames.
 class NewGameScene : public core::Scene {
 public:

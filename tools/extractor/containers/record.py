@@ -21,10 +21,6 @@ recursing one level deeper:
         int32  rel;   // meaning depends on flag (see FieldFlag)
         int32  size;  // byte width/length of the value
     }
-
-This is a direct port of `documentation/scripts/te_record.py`; see
-`documentation/01-container-format.md` ("Low-level record/field format")
-for the full derivation and validation against ground-truth data.
 """
 from __future__ import annotations
 

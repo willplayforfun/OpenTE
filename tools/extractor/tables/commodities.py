@@ -2,8 +2,7 @@
 
 Each of the 135 commodities becomes one JSON object keyed by its 4-letter ID
 (e.g. "brsw" = Bronze Sword), with its base price and food/luxury/military/
-medicine category flags. See `documentation/01-container-format.md` and
-`documentation/scripts/te_record.py` for how these fields were decoded.
+medicine category flags.
 """
 from __future__ import annotations
 
@@ -18,9 +17,8 @@ def extract_commodities(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]
     record in the `comm` table.
 
     Iteration follows `next_off` (the flat-array layout) and stops once it
-    reaches the table's own trailing directory header -- see
-    `documentation/CLAUDE.md` container-format gotcha #2 ("don't use
-    tag-name matching to detect end of table").
+    reaches the table's own trailing directory header. The end can't be found by
+    tag, as a record's id may equal the table's.
     """
     comm_entry = find_child(root, "comm")
     if comm_entry is None or comm_entry.dir is None:

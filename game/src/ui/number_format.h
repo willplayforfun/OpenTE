@@ -4,8 +4,7 @@
 
 namespace opente::ui {
 
-/// `value` with thousands separators ("1,000,000"). The original prints bare
-/// digits; see implementation/spec-deviations.md.
+/// `value` with thousands separators ("1,000,000").
 inline std::string format_number(long long value) {
     std::string s = std::to_string(value);
     const std::size_t first = value < 0 ? 1 : 0;

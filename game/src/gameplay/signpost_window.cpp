@@ -9,7 +9,6 @@ namespace opente::gameplay {
 
 namespace {
 
-// Rects, fonts and colours are the constructor's (0x43ce20).
 constexpr int kWidth = 266;
 constexpr int kHeight = 188;
 

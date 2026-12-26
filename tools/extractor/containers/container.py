@@ -3,9 +3,7 @@
 Every persistent data file in Trade Empires (the economy database, maps,
 save games, sprites, fonts...) uses the same recursive tagged-directory
 container format. This module provides the minimal primitives needed to
-open one of these files and walk its directory tree; see
-`documentation/01-container-format.md` in the reverse-engineering repo for
-the full format writeup this is ported from.
+open one of these files and walk its directory tree.
 
 File layout::
 
@@ -126,3 +124,13 @@ def find_child(node: DirNode, tag: str) -> ChildEntry | None:
         if child.tag == tag:
             return child
     return None
+
+
+def find_dir(node: DirNode, *path: str) -> DirNode | None:
+    """Walks directory tags down from `node`; None if any is missing or a leaf."""
+    for tag in path:
+        entry = find_child(node, tag)
+        if entry is None or entry.dir is None:
+            return None
+        node = entry.dir
+    return node

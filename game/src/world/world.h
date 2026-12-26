@@ -1,8 +1,9 @@
 #pragma once
 
 // World: owns all map regions for the running episode.
-// See OpenTE/spec/world-and-maps.md.
+// See spec/world-and-maps.md.
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,6 +14,11 @@ namespace opente::world {
 
 class World {
 public:
+    struct SignpostPlace {
+        int region = 0;  // index in this world
+        const SpecialPoint* point = nullptr;
+    };
+
     /// Loads all map regions listed for `episode_id` in the registry.
     /// Throws `data::DataError` if the episode is unknown or any region map
     /// isn't found in the manifest.
@@ -23,6 +29,9 @@ public:
     const Region& region(int index) const { return regions_[index]; }
     Region& region(int index) { return regions_[index]; }
     const std::vector<Region>& regions() const { return regions_; }
+
+    /// Where the signpost `id` stands, if any region has it.
+    std::optional<SignpostPlace> find_signpost(const std::string& id) const;
 
 private:
     std::vector<Region> regions_;

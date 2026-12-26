@@ -1,9 +1,8 @@
 #pragma once
 
-// Fitting the original's fixed 1024x768 UI art to other window sizes. This is an
-// OpenTE addition (spec-deviations.md): the UI is scaled by the player's choice,
-// reduced if needed to fit the window, and space left over is filled by
-// repeating a band of each background.
+// Fitting the UI art, drawn for a 1024x768 screen, to other window sizes. The UI
+// is scaled by the player's choice, reduced if needed to fit the window, and
+// space left over is filled by repeating a band of each background.
 
 #include <SDL.h>
 
@@ -12,6 +11,7 @@
 
 namespace opente::ui {
 
+/// The screen size the UI art and layouts are made for.
 inline constexpr int kBaseW = 1024;
 inline constexpr int kBaseH = 768;
 

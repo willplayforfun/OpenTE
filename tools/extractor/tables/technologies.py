@@ -1,11 +1,9 @@
 """Exports `tables/technologies.json`, joining `tech.<ep>.<id>` (flavor text)
 with `epis.<ep>.tech.<id>` (gameplay fields) from `Data/data.{}`.
 
-See `OpenTE/spec/data-model.md` ("`tables/technologies.json`") and
-`documentation/scripts/te_tech.py` for the source this was ported from.
+See `spec/data-model.md` ("`tables/technologies.json`").
 
-`excl` (`0` or `600`, purpose unconfirmed -- see
-`documentation/08-investigation-needed.md` T0.6/B8) is passed through
+`excl` (`0` or `600`, purpose unknown) is passed through
 opaquely as `extra.excl` rather than mapped to a named field.
 """
 from __future__ import annotations

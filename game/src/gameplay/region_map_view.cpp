@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "render/iso.h"
+#include "ui/scaling.h"
 
 namespace opente::gameplay {
 namespace {
@@ -36,7 +37,7 @@ constexpr Ramp kRail  = {{48, 60, 48}, {204, 204, 204}};
 constexpr Ramp kCanal = {{165, 203, 214}, {204, 204, 204}};
 
 // Size of the view the background art was drawn for.
-constexpr int kViewW = 1024;
+constexpr int kViewW = ui::kBaseW;
 constexpr int kViewH = 694;
 
 constexpr int kKeyWidth     = 226;
@@ -50,6 +51,10 @@ struct KeyKind {
     const char* fallback;
     const char* type_a;
     const char* type_b;  // second building type listed, or nullptr
+
+    bool lists(const std::string& type) const {
+        return type == type_a || (type_b && type == type_b);
+    }
 };
 constexpr KeyKind kKeys[4] = {
     {"mapk.labl.dema", "Demand", "bdem", nullptr},         // top left
@@ -79,7 +84,7 @@ SDL_Color opaque(Rgb c) {
 Rgb ground_color(const world::Region& region, int col, int row) {
     const int x = std::min(col, region.width() - 1);
     const int y = std::min(row, region.height() - 1);
-    const int page = region.terr_at(x, y) & 0x0f;
+    const int page = region.terrain_page(x, y);
     const Rgb base = kPageColors[page];
     if (page >= 3 && page <= 8) return lerp(base, {255, 255, 255}, region.height_at(x, y));
     return base;
@@ -113,8 +118,7 @@ RegionMapView::Projection RegionMapView::projection(const world::Region& region,
     const float world_h = (w + h) * render::kTileHeight / 2.0f;
     const ui::Rect view = frame(area);
     Projection p;
-    // The original fits the map to the view's width. Sizing it to the frame
-    // keeps it in step with the background's diamond on other canvas shapes.
+    // Sized to the frame, the map fits the background's diamond on any canvas.
     p.zoom = std::min(view.w / world_w, view.h / world_h);
     // World x spans -h*32 .. +w*32; the map is centred in the view.
     p.x = view.x + view.w / 2.0f - (w - h) * render::kTileWidth / 4.0f * p.zoom;
@@ -145,7 +149,7 @@ void RegionMapView::render_map(SDL_Renderer* renderer, const world::Region& regi
     // Tiles painted one colour: buildings over signposts over networks.
     std::vector<std::optional<SDL_Color>> paint(static_cast<std::size_t>(w) * h);
     const auto set = [&](int x, int y, SDL_Color color) {
-        if (x >= 0 && y >= 0 && x < w && y < h) paint[static_cast<std::size_t>(y) * w + x] = color;
+        if (region.contains(x, y)) paint[static_cast<std::size_t>(y) * w + x] = color;
     };
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
@@ -168,13 +172,6 @@ void RegionMapView::render_map(SDL_Renderer* renderer, const world::Region& regi
     }
 
     const Projection p = projection(region, area);
-    const auto position = [&](int col, int row) {
-        const render::Vec2 v = render::tile_to_world(static_cast<float>(col),
-                                                     static_cast<float>(row));
-        const float lift = terrain.sample_height(col, row) * render::kPixelsPerAltiUnit;
-        return SDL_FPoint{p.x + v.x * p.zoom, p.y + (v.y - lift) * p.zoom};
-    };
-
     std::vector<SDL_Vertex> vertices;
     std::vector<int> indices;
     vertices.reserve(static_cast<std::size_t>(w) * h * 4);
@@ -188,7 +185,7 @@ void RegionMapView::render_map(SDL_Renderer* renderer, const world::Region& regi
                 const int col = x + corner[0];
                 const int row = y + corner[1];
                 const SDL_Color color = flat ? *flat : opaque(ground_color(region, col, row));
-                vertices.push_back({position(col, row), color, {0.0f, 0.0f}});
+                vertices.push_back({project(p, terrain, col, row), color, {0.0f, 0.0f}});
             }
             for (const int i : {0, 1, 2, 0, 2, 3}) indices.push_back(first + i);
         }
@@ -197,8 +194,8 @@ void RegionMapView::render_map(SDL_Renderer* renderer, const world::Region& regi
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-/// Signposts are labelled with the region they lead to. The original also
-/// labels each market with its name, which OpenTE's markets don't have yet.
+/// Signposts are labelled with the region they lead to. Markets belong here
+/// too, once they have names.
 void RegionMapView::render_labels(SDL_Renderer* renderer, render::FontCache& fonts,
                                   const world::World& world, int region_index,
                                   const render::TerrainRenderer& terrain,
@@ -206,39 +203,33 @@ void RegionMapView::render_labels(SDL_Renderer* renderer, render::FontCache& fon
     const world::Region& region = world.region(region_index);
     const auto episode = registry_->episodes().find(region.episode());
     if (episode == registry_->episodes().end()) return;
-    const Projection p = projection(region, area);
     for (const world::SpecialPoint& sign : region.special_points()) {
         const auto entry = episode->second.signs.find(sign.id);
         if (entry == episode->second.signs.end()) continue;
-        std::string target;
-        for (int i = 0; i < world.region_count() && target.empty(); ++i)
-            for (const world::SpecialPoint& other : world.region(i).special_points())
-                if (other.id == entry->second.mate) target = world.region(i).name();
-        if (target.empty()) continue;
-
-        const int col = static_cast<int>(sign.x);
-        const int row = static_cast<int>(sign.y);
-        const render::Vec2 v = render::tile_to_world(static_cast<float>(col),
-                                                     static_cast<float>(row));
-        const float lift = terrain.sample_height(col, row) * render::kPixelsPerAltiUnit;
-        const int x = static_cast<int>(std::lround(p.x + v.x * p.zoom));
-        const int y = static_cast<int>(std::lround(p.y + (v.y - lift) * p.zoom));
+        const auto mate = world.find_signpost(entry->second.mate);
+        if (!mate) continue;
+        const SDL_Point at = position_of(region, terrain, area, static_cast<int>(sign.x),
+                                         static_cast<int>(sign.y));
         // The label is a child of the map view, so the view's own offset is
         // added again to the projected screen position.
-        draw_line(renderer, fonts.get("clea", 8), target,
-                  {x - 116, y - 40 + area.y, 233, 25}, kLabelColor, true, 1);
+        draw_line(renderer, fonts.get("clea", 8), world.region(mate->region).name(),
+                  {at.x - 116, at.y - 40 + area.y, 233, 25}, kLabelColor, true, 1);
     }
+}
+
+SDL_FPoint RegionMapView::project(const Projection& p, const render::TerrainRenderer& terrain,
+                                  int col, int row) {
+    const render::Vec2 v = render::tile_to_world(static_cast<float>(col),
+                                                 static_cast<float>(row));
+    const float lift = terrain.sample_height(col, row) * render::kPixelsPerAltiUnit;
+    return {p.x + v.x * p.zoom, p.y + (v.y - lift) * p.zoom};
 }
 
 SDL_Point RegionMapView::position_of(const world::Region& region,
                                      const render::TerrainRenderer& terrain,
                                      const ui::Rect& area, int col, int row) const {
-    const Projection p = projection(region, area);
-    const render::Vec2 v = render::tile_to_world(static_cast<float>(col),
-                                                 static_cast<float>(row));
-    const float lift = terrain.sample_height(col, row) * render::kPixelsPerAltiUnit;
-    return {static_cast<int>(std::lround(p.x + v.x * p.zoom)),
-            static_cast<int>(std::lround(p.y + (v.y - lift) * p.zoom))};
+    const SDL_FPoint at = project(projection(region, area), terrain, col, row);
+    return {static_cast<int>(std::lround(at.x)), static_cast<int>(std::lround(at.y))};
 }
 
 std::vector<RegionMapView::Key> RegionMapView::layout_keys(const world::Region& region,
@@ -255,8 +246,7 @@ std::vector<RegionMapView::Key> RegionMapView::layout_keys(const world::Region& 
             for (const world::PlacedBuilding& b : region.buildings()) {
                 const auto it = registry_->buildings().find(b.id);
                 if (it == registry_->buildings().end()) continue;
-                const std::string& type = it->second.type;
-                if (type != kind.type_a && !(kind.type_b && type == kind.type_b)) continue;
+                if (!kind.lists(it->second.type)) continue;
                 const auto row = std::find_if(key.rows.begin(), key.rows.end(),
                                               [&](const Row& r) { return r.id == b.id; });
                 if (row != key.rows.end()) ++row->count;
@@ -332,8 +322,7 @@ std::set<std::string> RegionMapView::listed_ids(const world::Region& region) con
         const auto it = registry_->buildings().find(b.id);
         if (it == registry_->buildings().end()) continue;
         for (const KeyKind& kind : kKeys)
-            if (it->second.type == kind.type_a || (kind.type_b && it->second.type == kind.type_b))
-                ids.insert(b.id);
+            if (kind.lists(it->second.type)) ids.insert(b.id);
     }
     return ids;
 }
@@ -359,10 +348,8 @@ bool RegionMapView::click_keys(const world::Region& region, const ui::Rect& area
         } else if (y < key.panel.y + kKeyHeader) {
             std::set<std::string> group;
             const KeyKind& kind = kKeys[key.corner];
-            for (const std::string& id : listed_ids(region)) {
-                const std::string& type = registry_->buildings().at(id).type;
-                if (type == kind.type_a || (kind.type_b && type == kind.type_b)) group.insert(id);
-            }
+            for (const std::string& id : listed_ids(region))
+                if (kind.lists(registry_->buildings().at(id).type)) group.insert(id);
             if (right_button) for (const std::string& id : group) toggle(id);
             else focus(region, group);
         } else {
@@ -409,7 +396,7 @@ std::optional<RegionMapView::Tile> RegionMapView::tile_at(
     }
     const int tx = static_cast<int>(std::floor(tile.x));
     const int ty = static_cast<int>(std::floor(tile.y));
-    if (tx < 0 || ty < 0 || tx >= region.width() || ty >= region.height()) return std::nullopt;
+    if (!region.contains(tx, ty)) return std::nullopt;
     return Tile{tx, ty};
 }
 

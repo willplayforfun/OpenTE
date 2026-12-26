@@ -1,8 +1,7 @@
 #pragma once
 
-// The Region Map (the original's TRegionView): the whole region drawn small in
-// flat colours, with the four map keys in its corners. See
-// documentation/map-views-re.md.
+// The Region Map: the whole region drawn small in flat colours, with the four
+// map keys in its corners.
 
 #include <SDL.h>
 
@@ -27,8 +26,7 @@ public:
     RegionMapView(const data::DataRegistry& registry, SpriteCache& sprites)
         : registry_(&registry), sprites_(&sprites) {}
 
-    /// Restores every key to its opening state (the original builds a new view,
-    /// and new keys, each time the Region Map is opened).
+    /// Restores every key to its opening state. Call when the map is opened.
     void reset();
     void toggle_labels() { labels_visible_ = !labels_visible_; }
 
@@ -72,6 +70,9 @@ private:
     /// The part of `area` the background fills: its own shape, as large as fits.
     static ui::Rect frame(const ui::Rect& area);
     static Projection projection(const world::Region& region, const ui::Rect& area);
+    /// Where a grid vertex is drawn.
+    static SDL_FPoint project(const Projection& p, const render::TerrainRenderer& terrain,
+                              int col, int row);
     std::vector<Key> layout_keys(const world::Region& region, const ui::Rect& area) const;
     void render_map(SDL_Renderer* renderer, const world::Region& region,
                     const render::TerrainRenderer& terrain, const ui::Rect& area) const;

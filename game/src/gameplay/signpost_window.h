@@ -9,8 +9,7 @@
 
 namespace opente::gameplay {
 
-/// The window a right click on a signpost opens (the original's
-/// TSignpostDialog, ctor 0x43ce20, refresh 0x43d7c0).
+/// The window a right click on a signpost opens.
 class SignpostWindow : public ui::Widget {
 public:
     struct Content {
@@ -23,7 +22,7 @@ public:
     };
 
     /// `anchor` is the signpost's place on the UI canvas; the window opens
-    /// centred on it (0x435540).
+    /// centred on it.
     SignpostWindow(SpriteCache& sprites, Content content, SDL_Point anchor);
 
     void layout(ui::Rect canvas) override;  // keeps the window on the canvas

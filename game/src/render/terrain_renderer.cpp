@@ -14,8 +14,7 @@ namespace opente::render {
 
 namespace {
 
-/// Palette-field 4cc labels for texture indices 0-13 (generic names from the
-/// original `terr/sets` palette structure, not culture-specific resolved tags).
+/// Debug labels for terrain pages 0-13.
 constexpr const char* kTerrainIndexLabels[14] = {
     "",     "deep", "seas", "alps", "bld0", "bld1", "bld2",
     "hill", "mntn", "undr", "soil", "?",    "dsr0", "dsr1",
@@ -55,14 +54,12 @@ constexpr float kTranInsetUV = 0.5f / 256.0f;
 constexpr int kEdgeBlendDirs[4] = {1, 3, 5, 7};
 constexpr int kEdgeBlendK[4] = {2, 3, 0, 1};
 
-/// Stage D network-overlay LUTs, decoded from static seed data in the original EXE's .rdata
-/// (seeds @ 0x5fc594 / 0x5fc5e8 / 0x5fc60c).  Each LUT maps an 8-bit key to a cell index
-/// (0-based) into the corresponding atlas page, or 0xff meaning "draw nothing".
-/// See documentation/extracted/exe_trail_re_findings.md for the full derivation.
+/// Network-overlay tables. Each maps an 8-bit key to a cell index (0-based) in
+/// the network's atlas, or 0xff for "draw nothing".
 ///
 /// kTrailLUT: accumulated connectivity code → cell_code (0-80).
-///   code < 53  → trail1 atlas (page 0xf4), atlas_cell = code.
-///   code >= 53 → trail2 atlas (page 0xf5), atlas_cell = code - 53.
+///   code < 53  → trail1 atlas, atlas_cell = code.
+///   code >= 53 → trail2 atlas, atlas_cell = code - 53.
 constexpr std::uint8_t kTrailLUT[256] = {
     0xff, 0x30, 0x2e, 0x05, 0x32, 0x03, 0x02, 0x09, 0x2c, 0x00, 0x04, 0x08, 0x01, 0x07, 0x06, 0x0a,
     0x31, 0xff, 0x47, 0xff, 0x4f, 0xff, 0x40, 0xff, 0x4c, 0xff, 0x38, 0xff, 0x3c, 0xff, 0x42, 0xff,
@@ -108,8 +105,7 @@ constexpr std::uint8_t kRailLUT[256] = {
 
 /// kCanalMouthLUT: canal connectivity byte → sea-mouth cell (45-52) on the
 /// canal atlas, used when a canal tile touches shore-water (see the canal
-/// branch of draw_network_conn). Decoded byte-exact from the EXE's dispatch
-/// table 0x46c3c8 + stub jump table 0x46c3a4. The 8 valid keys are exactly
+/// branch of draw_network_conn). The 8 valid keys are exactly
 /// the 8 single-connection (endpoint) configurations — a canal opening into
 /// the sea: cardinal endpoints 0x02/0x08/0x20/0x80 → cells 49/45/47/51 and
 /// diagonal endpoints 0x0e/0x38/0x83/0xe0 (NE/SE/NW/SW) → 48/46/52/50.
@@ -132,8 +128,8 @@ constexpr std::uint8_t kCanalMouthLUT[256] = {
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
 };
 
-/// kCanalLUT: canal connectivity byte → cell (0-32) on the canal atlas
-/// (page 0xfa). Canal is the only 8-directional network; a diagonal
+/// kCanalLUT: canal connectivity byte → cell (0-32) on the canal atlas.
+/// Canal is the only 8-directional network; a diagonal
 /// connection is keyed as its diagonal bit plus BOTH flanking cardinal bits
 /// (NE = 0x0e, SE = 0x38, SW = 0xe0, NW = 0x83). The 33 valid keys are: 8
 /// single-connection endpoints, 2 cardinal + 2 diagonal straights, all
@@ -383,8 +379,7 @@ void TerrainRenderer::render(const Camera& camera) const {
             }
 
             // Center vertex height: bilinear interpolation at (tx+0.5, ty+0.5)
-            // = average of the 4 corner vertex heights, matching the original
-            // game's bilinear sampler (fcn.00463420) at non-integer positions.
+            // = average of the 4 corner vertex heights.
             {
                 const std::size_t nw = static_cast<std::size_t>(ty) * vw + tx;
                 const float center_h_offset =
@@ -427,7 +422,7 @@ void TerrainRenderer::render(const Camera& camera) const {
                 render_shore_overlays(tx, ty, verts + 1);
             }
 
-            // Network-overlay pass: trail/road/canal/rail decals (Stage D).
+            // Network-overlay pass: trail/road/canal/rail decals.
             if (network_overlays_enabled) {
                 render_network_decal(tx, ty, verts + 1);
             }
@@ -704,8 +699,7 @@ void TerrainRenderer::draw_network_conn(const world::TileConnectivity& conn,
     auto draw_cell = [&](SDL_Texture* atlas, int cell) {
         if (!atlas || cell < 0 || cell >= static_cast<int>(std::size(kShoreUvIndex))) return;
 
-        // EXE-exact UVs -- the original applies no insets or bias, and none are
-        // safe here: at 1:1 zoom pixel centers sample at u=(k+0.5)/cellWidth,
+        // No insets or bias, unlike the shore overlays: at 1:1 zoom pixel centers sample at u=(k+0.5)/cellWidth,
         // so even a half-texel inset pushes EVERY sample across a texel
         // boundary and shifts the whole cell's art by a full pixel (this
         // visibly misaligned adjacent rail segments). Nearest-neighbor
@@ -735,21 +729,10 @@ void TerrainRenderer::draw_network_conn(const world::TileConnectivity& conn,
         SDL_RenderGeometry(renderer_, atlas, fan, 5, kFanIndices, 12);
     };
 
-    // extract4: packs bits 1,3,5,7 of a raw connectivity byte into bits 0,1,2,3.
-    // Bit layout in raw byte: 0x02=N, 0x08=E, 0x20=S, 0x80=W.
-    // After extraction: bit0=N, bit1=E, bit2=S, bit3=W.
-    auto extract4 = [](std::uint8_t raw) -> std::uint8_t {
-        return static_cast<std::uint8_t>(
-            ((raw >> 1) & 0x01u) |
-            ((raw >> 2) & 0x02u) |
-            ((raw >> 3) & 0x04u) |
-            ((raw >> 4) & 0x08u));
-    };
-
-    // Priority 1: canal (byte 3 -- tested first in the EXE builder, 0x46bf08).
+    // Priority 1: canal.
     if (conn.canal != 0) {
         // A canal endpoint at shore-water opens into the sea: the shore
-        // water-neighbor mask is fed through kShoreLUT0 (EXE 0x46bf13) and
+        // water-neighbor mask is fed through kShoreLUT0 and
         // any hit selects the sea-mouth dispatch on the canal key. No
         // fallback to the land LUT on a dispatch miss.
         if (kShoreLUT0[water_neighbor_mask(tx, ty)] != 0xff) {
@@ -762,32 +745,23 @@ void TerrainRenderer::draw_network_conn(const world::TileConnectivity& conn,
         return;
     }
 
-    // Bridge tiles draw no trail/road/rail decal (EXE 0x46c082-0x46c0e0):
-    // the bridge visual is a separate sprite pass (GameplayScene::render_bridges,
-    // bridge-plan.md WP5), so Stage D must not draw the network segment
-    // underneath it. The suppression value computed here is the SAME number the
-    // deck sprite's variant id uses -- keep the two in sync.
-    if (conn.bridge != 0xff) {
-        const std::uint8_t dirs = conn.trail ? conn.trail
-                                 : conn.road ? conn.road
-                                             : conn.rail;
-        if (extract4(dirs) + conn.bridge_aux != 0) return;
-    }
+    // Bridge tiles draw no trail/road/rail decal; their deck is a sprite, drawn
+    // by GameplayScene::render_bridges.
+    if (world::bridge_variant(conn) != 0) return;
 
-    // Build the 8-bit accumulated connectivity code (3-phase, EXE 0x46c0e6–0x46c17d).
+    // Build the 8-bit accumulated connectivity code, in three phases.
     //   Phase 1: pack trail byte cardinal bits into bits 0-3 (low nibble).
     //   Phase 2: road bits clear the matching trail bit and set bits 4-7
     //            (a road replaces that direction's trail sprite -- roads are
     //            the "upgrade" network).
-    //   Phase 3: rail bits OR into bits 0-3 (UNCONDITIONAL in the EXE).
-    std::uint8_t code = extract4(conn.trail);
-    const std::uint8_t r4 = extract4(conn.road);
-    code = static_cast<std::uint8_t>((code & ~r4) | (r4 << 4));
-    code |= extract4(conn.rail);
+    //   Phase 3: rail bits OR into bits 0-3 unconditionally.
+    const int road = world::pack_cardinals(conn.road);
+    const int code = (world::pack_cardinals(conn.trail) & ~road) | (road << 4) |
+                     world::pack_cardinals(conn.rail);
 
     if (code == 0) return;
 
-    // Priority 2: rail, selected iff the rail byte is non-zero (EXE 0x46c185).
+    // Priority 2: rail, selected iff the rail byte is non-zero.
     if (conn.rail != 0) {
         const std::uint8_t cell = kRailLUT[code];
         if (cell != 0xff) draw_cell(tileset_->network(3), cell);

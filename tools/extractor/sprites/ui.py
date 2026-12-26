@@ -36,7 +36,7 @@ from pathlib import Path
 
 from ..containers.container import ChildEntry, DirNode
 from ..manifest import SpriteEntry
-from .sprite import decode_sprite, write_png_rgba
+from .export import export_sprite
 
 # Characters that cannot appear safely in cross-platform filenames.
 _UNSAFE_CHARS = re.compile(r"[^\w\-]")
@@ -63,6 +63,15 @@ def _collect_leaves(node: DirNode, path_parts: list[str]) -> list[tuple[list[str
     return result
 
 
+def _export_leaf(data: bytes, leaf: ChildEntry, group: str, path_parts: list[str],
+                 output_dir: Path) -> SpriteEntry | None:
+    """Exports a leaf under `sprites/ui/<group>/`, keeping its tag path."""
+    safe_parts = [_safe_tag(p) for p in path_parts]
+    relative_path = Path("sprites", "ui", group, *safe_parts[:-1], safe_parts[-1] + ".png")
+    return export_sprite(data, leaf, ".".join(["ui", group, *path_parts]), relative_path,
+                         output_dir)
+
+
 def extract_ui_sprites(
     container_name: str,
     data: bytes,
@@ -79,9 +88,6 @@ def extract_ui_sprites(
 
     Returns a list of `SpriteEntry` records for the manifest.
     """
-    sprites_dir = output_dir / "sprites" / "ui" / container_name
-    sprites_dir.mkdir(parents=True, exist_ok=True)
-
     leaves = _collect_leaves(root, [])
     entries: list[SpriteEntry] = []
     skipped = 0
@@ -90,29 +96,11 @@ def extract_ui_sprites(
     for i, (path_parts, leaf) in enumerate(leaves, 1):
         sprite_label = ".".join(path_parts)
         print(f"  [{i}/{total}] {container_name}: {sprite_label:<60}", end="\r", flush=True)
-        sprite = decode_sprite(data, leaf.abs_off, leaf.size)
-        if sprite is None:
+        entry = _export_leaf(data, leaf, container_name, path_parts, output_dir)
+        if entry is None:
             skipped += 1
-            continue
-
-        # Build a safe filesystem path while preserving the tag hierarchy.
-        safe_parts = [_safe_tag(p) for p in path_parts]
-        file_parts = ["sprites", "ui", container_name] + safe_parts
-        file_parts[-1] += ".png"
-        rel_path = Path(*file_parts)
-
-        abs_path = output_dir / rel_path
-        abs_path.parent.mkdir(parents=True, exist_ok=True)
-        write_png_rgba(abs_path, sprite.width, sprite.height, sprite.rgba)
-
-        entries.append(SpriteEntry(
-            id="ui." + container_name + "." + ".".join(path_parts),
-            file=str(rel_path).replace("\\", "/"),
-            width=sprite.width,
-            height=sprite.height,
-            anchor_x=sprite.anchor_x,
-            anchor_y=sprite.anchor_y,
-        ))
+        else:
+            entries.append(entry)
 
     print(f"  {container_name}: {len(entries)} sprites written" +
           (f" ({skipped} skipped)" if skipped else "") + " " * 40)
@@ -142,34 +130,16 @@ def extract_main_menu_sprites(
         print("  warning: 'main' group not found in a_ui,5.{}")
         return []
 
-    sprites_dir = output_dir / "sprites" / "ui" / "main"
-    sprites_dir.mkdir(parents=True, exist_ok=True)
-
     leaves = _collect_leaves(main_node, [])
     entries: list[SpriteEntry] = []
     skipped = 0
 
     for path_parts, leaf in leaves:
-        sprite = decode_sprite(data, leaf.abs_off, leaf.size)
-        if sprite is None:
+        entry = _export_leaf(data, leaf, "main", path_parts, output_dir)
+        if entry is None:
             skipped += 1
-            continue
-
-        safe_parts = [_safe_tag(p) for p in path_parts]
-        rel_path = Path("sprites", "ui", "main",
-                        *safe_parts[:-1], safe_parts[-1] + ".png")
-        abs_path = output_dir / rel_path
-        abs_path.parent.mkdir(parents=True, exist_ok=True)
-        write_png_rgba(abs_path, sprite.width, sprite.height, sprite.rgba)
-
-        entries.append(SpriteEntry(
-            id="ui.main." + ".".join(path_parts),
-            file=str(rel_path).replace("\\", "/"),
-            width=sprite.width,
-            height=sprite.height,
-            anchor_x=sprite.anchor_x,
-            anchor_y=sprite.anchor_y,
-        ))
+        else:
+            entries.append(entry)
 
     print(f"  main menu: {len(entries)} sprites written" +
           (f" ({skipped} skipped)" if skipped else ""))

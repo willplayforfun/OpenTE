@@ -7,16 +7,21 @@ namespace opente::gameplay {
 SpriteCache::SpriteCache(SDL_Renderer* renderer, const data::DataRegistry& registry)
     : renderer_(renderer), registry_(&registry) {
     for (const data::SpriteEntry& s : registry.manifest().sprites)
-        if (s.id.rfind("ui.a_ui.", 0) == 0) files_[s.id] = s.file;
+        if (s.id.rfind("ui.", 0) == 0) entries_[s.id] = &s;
+}
+
+const data::SpriteEntry* SpriteCache::entry(const std::string& id) const {
+    const auto it = entries_.find(id);
+    return it != entries_.end() ? it->second : nullptr;
 }
 
 const render::Texture* SpriteCache::get(const std::string& id) {
     auto it = textures_.find(id);
     if (it == textures_.end()) {
-        const auto file = files_.find(id);
-        if (file == files_.end()) return nullptr;
+        const data::SpriteEntry* sprite = entry(id);
+        if (!sprite) return nullptr;
         it = textures_.emplace(id, render::Texture::load(
-                 renderer_, registry_->game_data_dir() / file->second)).first;
+                 renderer_, registry_->game_data_dir() / sprite->file)).first;
     }
     return it->second.valid() ? &it->second : nullptr;
 }
@@ -69,6 +74,26 @@ void draw_paragraph(SDL_Renderer* renderer, render::BitmapFont* font,
                                       {0, 0, 0, 255}, shadow, shadow);
         baseline += cell_height(*font);
     }
+}
+
+render::BitmapFont* fit_font(render::FontCache& fonts, const std::string& text,
+                             int width, int height) {
+    render::BitmapFont* font = nullptr;
+    for (const int pt : {12, 11, 10}) {
+        font = fonts.get("clea", pt);
+        if (!font) continue;
+        const int lines = static_cast<int>(wrap_text(*font, text, width).size());
+        if (lines * cell_height(*font) <= height) break;
+    }
+    return font;
+}
+
+void dim(SDL_Renderer* renderer, const ui::Rect& box) {
+    const SDL_Rect rect = box.to_sdl();
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 128);
+    SDL_RenderFillRect(renderer, &rect);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 }
 
 void replace_token(std::string& text, const std::string& token,
