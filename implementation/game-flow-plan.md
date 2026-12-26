@@ -54,13 +54,16 @@ Also settled (2026-12-26):
 - Escape on the New Game screens does what Cancel does. The mouse wheel and
   double-click do nothing.
 
-## Next: ownership flags
+## Ownership flags (done)
 
-Animated flags in the family's colour mark who owns a headquarters or a
-production building (owner). Starting points are in the RE project's
-`flags-re.md`. Still open with it: which headquarters exist at the start
-(unowned ones, and the other families' in `noai` episodes). Every region has one
-for now.
+Headquarters and workshops fly the owner's colour; see the RE project's
+`flags-re.md`. Only the headquarters of families in the game are placed; other
+families' and unowned ones are not there at all (owner, 2026-12-26). Flags wave
+at half the script's rate (owner's choice; the original is slower than the
+script suggests).
+
+Left for Stage 4: a workshop's flag waves while it is producing
+(`GameplayScene::render_flags` draws it hanging).
 
 ## Left out of steps 1-4
 

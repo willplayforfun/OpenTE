@@ -151,28 +151,37 @@ def _colorize_16bpp(pixels: bytes, fmt: str) -> bytes:
     return bytes(rgba)
 
 
-# Palette indices 0-7 (`colours[256+0]` .. `colours[256+7]`) are a fixed
-# "rainbow ramp" (magenta, cyan, yellow, green, two reds, ...) present
-# verbatim in every `ap01` palette observed (e.g. `bldg.cher.cbaz` and
-# `bldg.chi1.head`). Index 0 is the DirectDraw magenta colour-key and is
-# already transparent via the colour-match below; 1-7 are anti-aliasing/
-# edge-blend placeholder markers that were never replaced with real colours
-# -- rendering them produces the red/green pixel fringes and stripes seen on
-# extracted building sprites, so treat the whole 0-7 range as transparent.
-_PLACEHOLDER_RAMP_MAX_INDEX = 7
+# 8bpp pixel bytes 0-3 are not colours but codes of the original's blitter (EXE
+# 0x5867fc, jump table 0x5869e8):
+#   0  transparent
+#   1  halve what is underneath (shadows)
+#   2  lighten what is underneath halfway to white
+#   3  run: the next two bytes are (length - 4) and a mode, where mode 0/1/2
+#      means the codes above and anything else is a palette index. The run
+#      covers `length` pixels, clipped to the row; the rest of those bytes are
+#      never read.
+# Every other byte is one pixel of `colours[256 + p]`.
+_CODE_RGBA = ((0, 0, 0, 0), (0, 0, 0, 128), (255, 255, 255, 128))
+_RUN_CODE = 3
+_RUN_MIN_LENGTH = 4
 
 
-def _colorize_paletted(pixels: bytes, palette: list[int]) -> bytes:
+def _colorize_paletted(pixels: bytes, width: int, palette: list[int]) -> bytes:
+    colours = [(*_rgb565_to_rgb(c), 255) for c in palette[256:512]]
+    colours[:3] = _CODE_RGBA
+    table = [bytes(c) for c in colours]
     rgba = bytearray(len(pixels) * 4)
-    cache: dict[int, tuple[int, int, int, int]] = {}
-    for i, p in enumerate(pixels):
-        colour = cache.get(p)
-        if colour is None:
-            rgb = _rgb565_to_rgb(palette[256 + p])
-            transparent = p <= _PLACEHOLDER_RAMP_MAX_INDEX or rgb == _TRANSPARENT_KEY_RGB
-            colour = (*rgb, 0 if transparent else 255)
-            cache[p] = colour
-        rgba[i * 4:i * 4 + 4] = bytes(colour)
+    for row in range(0, len(pixels), width):
+        x = 0
+        while x < width:
+            i = row + x
+            p = pixels[i]
+            length = 1
+            if p == _RUN_CODE:
+                length = min(pixels[i + 1] + _RUN_MIN_LENGTH, width - x)
+                p = pixels[i + 2]
+            rgba[i * 4:(i + length) * 4] = table[p] * length
+            x += length
     return bytes(rgba)
 
 
@@ -196,7 +205,7 @@ def decode_sprite(data: bytes, leaf_off: int, leaf_size: int) -> DecodedSprite |
             # Fall back to a flat grayscale-as-RGBA rendering.
             rgba = b"".join(bytes((p, p, p, 255)) for p in pixels)
         else:
-            rgba = _colorize_paletted(pixels, palette)
+            rgba = _colorize_paletted(pixels, width, palette)
     elif bpp == 2:
         rgba = _colorize_16bpp(pixels, _pixel_format_from_str_rel(str_rel))
     else:

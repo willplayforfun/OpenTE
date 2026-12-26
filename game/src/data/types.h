@@ -65,6 +65,8 @@ struct Building {
     bool aqua = false;           // stands partly in water (defa.aqua)
     std::array<int, 3> color{};  // Region Map / map key RGB (defa redd/gree/blue)
     std::string dirt;            // ground a resource building lays: "bldg"/"reso"/"none"
+    // Where ownership flags stand, in pixels from the building's anchor point.
+    std::vector<std::array<int, 2>> flags;
 };
 
 inline void from_json(const nlohmann::json& j, Building& b) {
@@ -86,6 +88,7 @@ inline void from_json(const nlohmann::json& j, Building& b) {
     b.aqua = j.value("aqua", false);
     b.color = j.value("color", std::array<int, 3>{});
     b.dirt = json_string_or(j, "dirt", "");
+    b.flags = j.value("flags", std::vector<std::array<int, 2>>{});
     if (b.type == "mark") {
         try {
             const int tier = std::stoi(b.category);  // "1"→4, "2"→6, "3"→8, "4"→10

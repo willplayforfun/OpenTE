@@ -87,7 +87,11 @@ private:
     std::string signpost_region_name(const std::string& id) const;
     bool signpost_labels_ = true;  // Shift-S
     const AnchoredSprite* building_sprite(const std::string& building_id);
-    void draw_anchored(const AnchoredSprite& sprite, int tx, int ty) const;
+    /// `offset` is in map pixels from the tile's anchor point.
+    void draw_anchored(const AnchoredSprite& sprite, int tx, int ty,
+                       SDL_Point offset = {0, 0}) const;
+    /// The ownership flags of a headquarters or workshop.
+    void render_flags(const world::PlacedBuilding& building);
     /// Opens the window of the signpost on tile (tx, ty), if there is one and it
     /// has none open. `anchor` is its place on the UI canvas.
     bool open_signpost_window(int tx, int ty, SDL_Point anchor);

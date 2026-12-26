@@ -18,10 +18,12 @@ text has contained invented rules.
 see [game-flow-plan.md](game-flow-plan.md) for what remains.
 Game state lives in `sim::GameSession`; its `advance` is the tick loop.
 
-**Next: ownership flags** (animated, family-coloured, on headquarters and
-production buildings). Start from the RE project's `flags-re.md`.
+**Ownership flags** are in (headquarters and workshops, `GameplayScene::render_flags`;
+sources in the RE project's `flags-re.md`). `game_data` must be re-extracted.
+Workshop flags hang still until Stage 4 gives them production: they must wave
+while the workshop is producing.
 
-**After that: Stage 4** (economy simulation). Settle its open rules first (see Stage 4).
+**Next: Stage 4** (economy simulation). Settle its open rules first (see Stage 4).
 
 **Region Map and Episode Map** (keys 2 and 3, bottom-bar buttons) are
 implemented and checked by the owner; see [ui.md](../spec/ui.md) "Map views".

@@ -10,6 +10,8 @@ leaves inside that directory; frame 0 is used.
 """
 from __future__ import annotations
 
+import struct
+
 from ..containers.container import ChildEntry, DirNode, find_child
 
 _ROTATIONS = ("rot0", "rot1", "rot2", "rot3")
@@ -55,6 +57,64 @@ def find_signpost_sprite(bldg_root: DirNode, signpost_id: str, rotation: int) ->
             return None
         node = entry.dir
     return entry if entry is not None and entry.kind == "leaf" else None
+
+
+FLAG_COLOURS = 5  # `pla0` is unowned (white), `pla1`..`pla4` the families
+FLAG_FRAMES = 12  # frame 0 hangs still, the rest are the wave
+
+
+def find_flag_frame(bldg_root: DirNode, colour: int, frame: int) -> ChildEntry | None:
+    """Returns `flag/rot0/terr/pla<colour>/<frame>`, or None."""
+    node = bldg_root
+    for tag in ("flag", "rot0", "terr", f"pla{colour}"):
+        entry = find_child(node, tag)
+        if entry is None or entry.dir is None:
+            return None
+        node = entry.dir
+    # Frames are leaves tagged with their number.
+    tag = frame.to_bytes(4, "big").decode("latin1")
+    for child in node.children:
+        if child.tag == tag and child.kind == "leaf" and child.size > 16:
+            return child
+    return None
+
+
+_OFFSET_FLAG = 0x5A  # an (int16, int16) pair held in the entry itself
+
+
+def find_flag_offsets(bldg_root: DirNode, culture: str, building_id: str, building_type: str,
+                      look: str | None, shared_look: bool) -> list[list[int]]:
+    """Where ownership flags stand on a building, in screen pixels from the
+    building's own anchor point.
+
+    Headquarters-type buildings (`bdep`) have one flag per `off0`..`off3`
+    entry (0x42cd00). Workshops (`bpro`) have one at `spec`, taken from the
+    `terr/pla0` directory when there is one, and at (0, 0) without a `spec`
+    (0x4d3710). Nothing else flies a flag.
+    """
+    if building_type not in ("bdep", "bpro"):
+        return []
+    node = bldg_root
+    for tag in ("cher" if shared_look else culture, look or building_id, "rot0", "terr"):
+        entry = find_child(node, tag)
+        if entry is None or entry.dir is None:
+            return []
+        node = entry.dir
+
+    def offset(directory: DirNode, tag: str) -> list[int] | None:
+        for child in directory.children:  # the first of a repeated tag wins
+            if child.tag == tag and child.flag == _OFFSET_FLAG:
+                value = child.abs_off - directory.offset  # the entry's inline value
+                return list(struct.unpack("<hh", struct.pack("<i", value)))
+        return None
+
+    if building_type == "bdep":
+        return [o for i in range(4) if (o := offset(node, f"off{i}")) is not None]
+    for child in node.children:
+        if child.tag == "pla0" and child.dir is not None:
+            node = child.dir
+            break
+    return [offset(node, "spec") or [0, 0]]
 
 
 def find_building_sprite(bldg_root: DirNode, culture: str, building_id: str,

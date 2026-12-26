@@ -46,6 +46,15 @@ constexpr Rect colour_slot(int colour) {
 
 enum Align { kLeft, kCentre, kRight };
 
+/// Halves what is behind a panel (the original's `ADim`, 0x570980).
+void dim(SDL_Renderer* renderer, const Rect& box) {
+    const SDL_Rect rect = box.to_sdl();
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 128);
+    SDL_RenderFillRect(renderer, &rect);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+}
+
 }  // namespace
 
 NewGameScene::NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& registry)
@@ -248,7 +257,7 @@ void NewGameScene::render_episodes() {
 }
 
 void NewGameScene::render_info() {
-    draw_art("ui.a_ui.wmap.brik", kInfoPanel.x, kInfoPanel.y);
+    dim(renderer_, kInfoPanel);
     draw_art("ui.a_ui.wmap.fram", kInfoPanel.x, kInfoPanel.y);
 
     const std::string text = registry_->text(
@@ -292,6 +301,7 @@ void NewGameScene::render_family() {
                             family_label(i), i == family_ ? chosen : kWhite, false, 2);
     }
 
+    dim(renderer_, {kPicker.x, kPicker.y, 208, 73});
     draw_art("ui.a_ui.wmap.sfra", kPicker.x, kPicker.y);
     for (int colour = 1; colour <= kColours; ++colour) {
         const Rect slot = colour_slot(colour);

@@ -25,6 +25,7 @@ struct Player {
     std::string region;  // start region id
     int colour = 1;
     int money = 0;
+    int number = 0;  // 1-based `play` record; what a building's owner refers to
 };
 
 /// The human family's headquarters.
@@ -52,6 +53,11 @@ public:
     const Player& human() const { return players_[human_]; }
     const Home& home() const { return home_; }
     int money() const { return players_[human_].money; }
+    /// The flag colour of a building's owner: 1..4, or 0 (white) if unowned.
+    int colour_of(int owner) const;
+    /// The animation clock: real time that stops while paused and ignores the
+    /// speed setting.
+    double animation_ms() const { return animation_ms_; }
     void set_money(int money) { players_[human_].money = money; }
     /// Runs the clock for `real_ms` of real time.
     void advance(double real_ms);
@@ -68,7 +74,8 @@ private:
     void step();
     /// Finds the headquarters of `play` record `family` (0-based).
     void find_home(int family);
-    /// Puts each headquarters on its region's building list.
+    /// Puts each headquarters on its region's building list. Those that belong
+    /// to no family in the game are left out.
     void add_headquarters(const data::DataRegistry& registry);
 
     std::string episode_id_;
@@ -81,6 +88,7 @@ private:
     int year_ = 0;
     int ticks_per_year_ = 1;
     double pending_ms_ = 0.0;
+    double animation_ms_ = 0.0;
     int speed_ = kNormalSpeed;
     bool paused_ = false;
 };

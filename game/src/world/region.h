@@ -75,6 +75,7 @@ struct PlacedBuilding {
     int width = 1;
     int height = 1;
     int radius = 0;  // market radius shape (4/6/8/10); 0 = not a market
+    int owner = 0;   // the family's `play` record number (1-4); 0 = unowned
 };
 
 class Region {

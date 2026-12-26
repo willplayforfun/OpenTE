@@ -826,27 +826,59 @@ const GameplayScene::AnchoredSprite* GameplayScene::building_sprite(const std::s
     return it->second.texture.valid() ? &it->second : nullptr;
 }
 
-void GameplayScene::draw_anchored(const AnchoredSprite& sprite, int tx, int ty) const {
+void GameplayScene::draw_anchored(const AnchoredSprite& sprite, int tx, int ty,
+                                  SDL_Point offset) const {
     render::Vec2 at = render::tile_to_world(static_cast<float>(tx), static_cast<float>(ty));
     at.y -= active_terrain_renderer()->sample_height(tx, ty) * render::kPixelsPerAltiUnit;
     const render::Vec2 p = camera_.world_to_screen(at);
-    const SDL_FRect dest{p.x + sprite.anchor_x * camera_.zoom,
-                         p.y + sprite.anchor_y * camera_.zoom,
+    const SDL_FRect dest{p.x + (sprite.anchor_x + offset.x) * camera_.zoom,
+                         p.y + (sprite.anchor_y + offset.y) * camera_.zoom,
                          sprite.texture.width() * camera_.zoom,
                          sprite.texture.height() * camera_.zoom};
     SDL_RenderCopyF(renderer_, sprite.texture.handle(), nullptr, &dest);
+}
+
+namespace {
+// The original's flag script, `anim.bldg.flag`: a waving flag hangs still
+// (frame 0) for 2 s, then loops frames 1..11. The script says 50 ms a frame,
+// but the original visibly waves much slower; the owner chose half that rate.
+int waving_flag_frame(double ms) {
+    constexpr double kStartMs = 2000.0;
+    constexpr double kFrameMs = 100.0;
+    constexpr int kWaveFrames = 11;
+    if (ms < kStartMs) return 0;
+    return 1 + static_cast<int>(static_cast<long long>((ms - kStartMs) / kFrameMs) % kWaveFrames);
+}
+}  // namespace
+
+// A headquarters' flags always wave (0x42cd00). A workshop's waves only while it
+// is producing (0x4d6220/0x4d6480), which nothing does yet, so it hangs.
+void GameplayScene::render_flags(const world::PlacedBuilding& building) {
+    const auto type = registry_->buildings().find(building.id);
+    if (type == registry_->buildings().end() || type->second.flags.empty()) return;
+    const bool waving = type->second.type == "bdep";
+    const int frame = waving ? waving_flag_frame(session_->animation_ms()) : 0;
+    const AnchoredSprite* sprite = building_sprite(
+        "flag.pla" + std::to_string(session_->colour_of(building.owner)) + "." +
+        std::to_string(frame));
+    if (!sprite) return;
+    for (const std::array<int, 2>& at : type->second.flags)
+        draw_anchored(*sprite, building.x, building.y, {at[0], at[1]});
 }
 
 void GameplayScene::render_buildings() {
     const world::Region& reg = world_->region(active_region_index_);
 
     std::vector<world::PlacedBuilding> draws = reg.buildings();
+    constexpr int kNoFlags = -1;  // the pinned preview is not a building yet
     if (construction_mode_.phase() == ConstructionPhase::BuildingPinned) {
         const auto it = registry_->buildings().find(construction_mode_.selected_id());
-        if (it != registry_->buildings().end())
+        if (it != registry_->buildings().end()) {
             draws.push_back(world::make_placed(it->first, it->second,
                                                construction_mode_.pinned_tx(),
                                                construction_mode_.pinned_ty()));
+            draws.back().owner = kNoFlags;
+        }
     }
     // Signposts are one-tile buildings whose art is shared by all cultures
     // and picked by the way they face.
@@ -862,6 +894,7 @@ void GameplayScene::render_buildings() {
     for (const world::PlacedBuilding& b : draws) {
         if (const AnchoredSprite* sprite = building_sprite(b.id))
             draw_anchored(*sprite, b.x, b.y);
+        if (b.owner != kNoFlags) render_flags(b);
     }
 }
 
@@ -1115,7 +1148,8 @@ void GameplayScene::build(const std::string& building_id, int tx, int ty) {
     world::Region& reg = world_->region(active_region_index_);
     // The original checks again when the command runs and drops it silently.
     if (world::check_placement(reg, registry_->buildings(), type, tx, ty, session_->money())) return;
-    const world::PlacedBuilding placed = world::make_placed(building_id, type, tx, ty);
+    world::PlacedBuilding placed = world::make_placed(building_id, type, tx, ty);
+    placed.owner = session_->human().number;
 
     // Dwellings under the footprint are destroyed, and so is decoration.
     for (std::size_t i = reg.buildings().size(); i-- > 0;) {

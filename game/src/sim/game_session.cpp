@@ -26,7 +26,6 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
                   << "': " << e.what() << '\n';
         return nullptr;
     }
-    session->add_headquarters(registry);
     session->find_home(settings.family);
     session->year_ = episode.start_year;
     session->ticks_per_year_ = std::max(episode.ticks_per_year, 1);
@@ -43,8 +42,9 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
         if (chosen) colour = settings.colour;
         else if (colour == settings.colour) colour = own_colour;
         if (chosen) session->human_ = session->players_.size();
-        session->players_.push_back({record.family, record.region, colour, record.money});
+        session->players_.push_back({record.family, record.region, colour, record.money, i + 1});
     }
+    session->add_headquarters(registry);
     return session;
 }
 
@@ -56,10 +56,23 @@ void GameSession::add_headquarters(const data::DataRegistry& registry) {
         if (it == registry.buildings().end()) continue;
         for (const world::MapRegion& map_region : reg.regions()) {
             const world::Headquarters& hq = map_region.headquarters;
-            reg.add_building(world::make_placed(id, it->second, static_cast<int>(hq.x),
-                                                static_cast<int>(hq.y)));
+            // A map names each headquarters' family by `play` record, 0 for
+            // none. Only those of families in the game are there (seen in the
+            // original).
+            const int owner = map_region.starting_player;
+            if (colour_of(owner) == 0) continue;
+            world::PlacedBuilding placed = world::make_placed(
+                id, it->second, static_cast<int>(hq.x), static_cast<int>(hq.y));
+            placed.owner = owner;
+            reg.add_building(std::move(placed));
         }
     }
+}
+
+int GameSession::colour_of(int owner) const {
+    for (const Player& player : players_)
+        if (player.number == owner) return player.colour;
+    return 0;
 }
 
 void GameSession::find_home(int family) {
@@ -75,6 +88,7 @@ void GameSession::find_home(int family) {
 
 void GameSession::advance(double real_ms) {
     if (paused_) return;
+    animation_ms_ += real_ms;
     pending_ms_ += real_ms * speed_ / kNormalSpeed;
     // The original runs at most two ticks a frame.
     for (int i = 0; i < 2 && pending_ms_ >= kTickMs; ++i) {

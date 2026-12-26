@@ -16,6 +16,7 @@ from typing import Any
 
 from ..containers.container import DirNode, find_child
 from ..containers.record import parse_record
+from ..sprites.buildings import find_flag_offsets
 from .common import fv, iter_table_records
 
 # Culture/era sets that hold actual building definitions (excludes `defa`,
@@ -134,6 +135,12 @@ def extract_buildings(data: bytes, root: DirNode,
             else:
                 footprint = {"width": 1, "height": 1}
 
+            building_type = fv(base_fields, "type")
+            flags: list[list[int]] = []
+            if bldg_root is not None:
+                flags = find_flag_offsets(bldg_root, culture, tag, building_type,
+                                          look, bool(fv(fields, "cher", 0)))
+
             buildings[f"{culture}.{tag}"] = {
                 "name": fv(fields, "name") or fv(base_fields, "name") or "",
                 "desc": fv(fields, "desc") or fv(base_fields, "desc") or "",
@@ -143,7 +150,8 @@ def extract_buildings(data: bytes, root: DirNode,
                 "category": fv(base_fields, "cate"),
                 # Region Map tile and map-key colour (defa redd/gree/blue).
                 "color": [fv(base_fields, c, 0) for c in ("redd", "gree", "blue")],
-                "type": fv(base_fields, "type"),
+                "type": building_type,
+                "flags": flags,
                 "military": bool(fv(base_fields, "mili", 0)),
                 "religion": bool(fv(base_fields, "reli", 0)),
                 "look": look,

@@ -26,7 +26,7 @@ from .containers.container import DirNode, load, parse_tree
 from .game_directory import GameDirectory, find_game_directory
 from .manifest import Manifest, MapEntry, SpriteEntry, TableEntry, write_manifest
 from .maps.region import extract_map, get_map_culture
-from .sprites.buildings import (SIGNPOST_IDS, SIGNPOST_ROTATIONS, find_building_sprite,
+from .sprites.buildings import (FLAG_COLOURS, FLAG_FRAMES, SIGNPOST_IDS, SIGNPOST_ROTATIONS, find_building_sprite, find_flag_frame,
                                 find_signpost_sprite)
 from .sprites.decorations import extract_decoration_sprites
 from .sprites.font import extract_fonts
@@ -241,6 +241,19 @@ def _extract_maps(
 
     sprites_dir = output_dir / "sprites"
     sprites_dir.mkdir(parents=True, exist_ok=True)
+    for colour in range(FLAG_COLOURS):
+        for frame in range(FLAG_FRAMES):
+            leaf = find_flag_frame(bldg_root, colour, frame)
+            sprite = None if leaf is None else decode_sprite(bldg_data, leaf.abs_off, leaf.size)
+            if sprite is None:
+                print(f"  warning: no flag sprite pla{colour} frame {frame}")
+                continue
+            sprite_id = f"bldg.flag.pla{colour}.{frame}"
+            file = f"sprites/{sprite_id}.png"
+            write_png_rgba(output_dir / file, sprite.width, sprite.height, sprite.rgba)
+            sprite_entries[sprite_id] = SpriteEntry(
+                id=sprite_id, file=file, width=sprite.width, height=sprite.height,
+                anchor_x=sprite.anchor_x, anchor_y=sprite.anchor_y)
     for signpost_id in SIGNPOST_IDS:
         for rotation in SIGNPOST_ROTATIONS:
             leaf = find_signpost_sprite(bldg_root, signpost_id, rotation)
