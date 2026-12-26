@@ -16,7 +16,7 @@ namespace {
 
 constexpr std::array<const char*, 4> kPathTypes = {"trai", "road", "rail", "cana"};
 
-ui::SkinSprite skin_sprite(SpriteCache& sprites, const std::string& id) {
+ui::SkinSprite skin_sprite(render::SpriteCache& sprites, const std::string& id) {
     const render::Texture* texture = sprites.get(id);
     if (!texture) return {};
     const data::SpriteEntry& entry = *sprites.entry(id);
@@ -46,7 +46,8 @@ render::OverlayTileSet tile_overlay(int tx, int ty, bool valid) {
 
 ConstructionController::ConstructionController(SDL_Renderer* renderer,
                                                const data::DataRegistry& registry,
-                                               sim::GameSession& session, SpriteCache& sprites,
+                                               sim::GameSession& session,
+                                               render::SpriteCache& sprites,
                                                ui::UIManager& ui_manager, MessageStack& messages)
     : renderer_(renderer),
       registry_(&registry),
@@ -90,7 +91,7 @@ void ConstructionController::set_region(int region_index) {
 // Build menu
 // ---------------------------------------------------------------------------
 
-void ConstructionController::load_build_menu_skin(SpriteCache& sprites) {
+void ConstructionController::load_build_menu_skin(render::SpriteCache& sprites) {
     menu_skin_.background    = skin_sprite(sprites, "ui.a_ui.cons.back");
     menu_skin_.selection     = skin_sprite(sprites, "ui.a_ui.cons.sele");
     menu_skin_.row_selection = skin_sprite(sprites, "ui.a_ui.stdc.sele");

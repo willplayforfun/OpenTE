@@ -145,8 +145,7 @@ void App::show_main_menu() {
     scene_manager_.set_scene(nullptr);
     new_game_.reset();
     main_menu_.reset();
-    main_menu_ = std::make_unique<ui::MainMenuScene>(window_, renderer_, *registry_,
-                                                     session_ != nullptr);
+    main_menu_ = std::make_unique<ui::MainMenuScene>(renderer_, *registry_, session_ != nullptr);
     scene_manager_.set_scene(main_menu_.get());
 }
 

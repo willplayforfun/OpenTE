@@ -5,6 +5,7 @@
 
 #include "render/iso.h"
 #include "ui/scaling.h"
+#include "ui/text_layout.h"
 
 namespace opente::gameplay {
 namespace {
@@ -212,7 +213,7 @@ void RegionMapView::render_labels(SDL_Renderer* renderer, render::FontCache& fon
                                          static_cast<int>(sign.y));
         // The label is a child of the map view, so the view's own offset is
         // added again to the projected screen position.
-        draw_line(renderer, fonts.get("clea", 8), world.region(mate->region).name(),
+        ui::draw_line(renderer, fonts.get("clea", 8), world.region(mate->region).name(),
                   {at.x - 116, at.y - 40 + area.y, 233, 25}, kLabelColor, true, 1);
     }
 }
@@ -296,7 +297,7 @@ void RegionMapView::render_keys(SDL_Renderer* renderer, render::FontCache& fonts
             SDL_RenderCopy(renderer, mini->handle(), &src, &dst);
         }
         const KeyKind& kind = kKeys[key.corner];
-        draw_line(renderer, fonts.get("seri", 11),
+        ui::draw_line(renderer, fonts.get("seri", 11),
                   registry_->text(kind.label_key, kind.fallback),
                   {panel.x + kTitleX, panel.y + kTitleY, 209, 20}, kTitleColor, true, 1);
 
@@ -308,7 +309,7 @@ void RegionMapView::render_keys(SDL_Renderer* renderer, render::FontCache& fonts
             SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(rgb[0]),
                                    static_cast<Uint8>(rgb[1]), static_cast<Uint8>(rgb[2]), 255);
             SDL_RenderFillRect(renderer, &swatch);
-            draw_line(renderer, fonts.get("sans", 8),
+            ui::draw_line(renderer, fonts.get("sans", 8),
                       row.name + " (" + std::to_string(row.count) + ")",
                       {panel.x + 16 + 30, y, 163, 17}, kWhite, false, 1);
             y += kKeyRowHeight;

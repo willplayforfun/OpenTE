@@ -7,6 +7,7 @@
 
 #include "data/registry.h"
 #include "gameplay/signpost_window.h"
+#include "render/sprite_cache.h"
 #include "ui/manager.h"
 #include "world/world.h"
 
@@ -16,7 +17,7 @@ namespace opente::gameplay {
 class SignpostWindows {
 public:
     SignpostWindows(const data::DataRegistry& registry, const world::World& world,
-                    SpriteCache& sprites, ui::UIManager& ui_manager)
+                    render::SpriteCache& sprites, ui::UIManager& ui_manager)
         : registry_(&registry), world_(&world), sprites_(&sprites), ui_manager_(&ui_manager) {}
 
     /// Called when the player asks to go to a signpost's counterpart, with the
@@ -36,7 +37,7 @@ public:
 private:
     const data::DataRegistry* registry_;
     const world::World* world_;
-    SpriteCache* sprites_;
+    render::SpriteCache* sprites_;
     ui::UIManager* ui_manager_;
     std::vector<SignpostWindow*> windows_;  // owned by ui_manager_
 };

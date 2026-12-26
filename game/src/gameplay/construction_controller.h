@@ -11,10 +11,10 @@
 #include "data/registry.h"
 #include "gameplay/construction_mode.h"
 #include "gameplay/message_stack.h"
-#include "gameplay/view_common.h"
 #include "render/anchored_sprite.h"
 #include "render/area_overlay.h"
 #include "render/camera.h"
+#include "render/sprite_cache.h"
 #include "render/terrain_renderer.h"
 #include "ui/build_menu.h"
 #include "ui/manager.h"
@@ -32,7 +32,7 @@ namespace opente::gameplay {
 class ConstructionController {
 public:
     ConstructionController(SDL_Renderer* renderer, const data::DataRegistry& registry,
-                           sim::GameSession& session, SpriteCache& sprites,
+                           sim::GameSession& session, render::SpriteCache& sprites,
                            ui::UIManager& ui_manager, MessageStack& messages);
 
     // The menu holds callbacks to this object.
@@ -73,7 +73,7 @@ public:
 private:
     const world::Region& region() const;
 
-    void load_build_menu_skin(SpriteCache& sprites);
+    void load_build_menu_skin(render::SpriteCache& sprites);
     ui::BuildMenuData build_menu_data() const;
     ui::BuildMenuStrings build_menu_strings() const;
     /// Shows the state of the construction on the menu.

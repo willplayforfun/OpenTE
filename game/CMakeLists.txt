@@ -31,7 +31,6 @@ add_executable(opente
     src/gameplay/construction_controller.cpp
     src/gameplay/dev_tools.cpp
     src/gameplay/message_stack.cpp
-    src/gameplay/view_common.cpp
     src/gameplay/signpost_window.cpp
     src/gameplay/signpost_windows.cpp
     src/gameplay/episode_map_view.cpp
@@ -43,6 +42,7 @@ add_executable(opente
     src/render/font_cache.cpp
     src/render/anchored_sprite.cpp
     src/render/area_overlay.cpp
+    src/render/sprite_cache.cpp
     src/render/terrain_renderer.cpp
     src/render/terrain_tileset.cpp
     src/render/texture.cpp
@@ -57,6 +57,7 @@ add_executable(opente
     src/ui/main_menu_scene.cpp
     src/ui/confirm_dialog.cpp
     src/ui/new_game_scene.cpp
+    src/ui/text_layout.cpp
 )
 
 target_include_directories(opente PRIVATE src)

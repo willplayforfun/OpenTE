@@ -27,8 +27,7 @@ namespace opente::ui {
 ///   wants_quit()       → caller should exit
 class MainMenuScene : public core::Scene {
 public:
-    MainMenuScene(SDL_Window* window,
-                  SDL_Renderer* renderer,
+    MainMenuScene(SDL_Renderer* renderer,
                   const data::DataRegistry& registry,
                   bool game_active);
     ~MainMenuScene() override;
@@ -56,7 +55,6 @@ private:
     bool enabled(int idx) const;
     void confirm_quit();
 
-    SDL_Window*   window_   = nullptr;
     SDL_Renderer* renderer_ = nullptr;
 
     render::Texture lbak_;

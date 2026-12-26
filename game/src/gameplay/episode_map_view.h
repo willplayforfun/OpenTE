@@ -6,7 +6,10 @@
 
 #include <string>
 
-#include "gameplay/view_common.h"
+#include "data/registry.h"
+#include "render/font_cache.h"
+#include "render/sprite_cache.h"
+#include "ui/widget.h"
 
 namespace opente::gameplay {
 
@@ -14,7 +17,7 @@ namespace opente::gameplay {
 /// canvas the screen is centred.
 class EpisodeMapView {
 public:
-    EpisodeMapView(const data::DataRegistry& registry, SpriteCache& sprites)
+    EpisodeMapView(const data::DataRegistry& registry, render::SpriteCache& sprites)
         : registry_(&registry), sprites_(&sprites) {}
 
     void set_episode(const std::string& episode_id) { episode_id_ = episode_id; }
@@ -35,7 +38,7 @@ private:
     void render_scores(SDL_Renderer* renderer, render::FontCache& fonts);
 
     const data::DataRegistry* registry_;
-    SpriteCache* sprites_;
+    render::SpriteCache* sprites_;
     std::string episode_id_;
     int origin_x_ = 0;
     int origin_y_ = 0;

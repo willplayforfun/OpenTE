@@ -4,10 +4,10 @@
 #include <cctype>
 #include <string>
 
-#include "gameplay/view_common.h"
 #include "render/font.h"
 #include "render/font_cache.h"
 #include "ui/number_format.h"
+#include "ui/text_layout.h"
 
 namespace opente::ui {
 
@@ -416,7 +416,7 @@ void BuildMenu::render_info(SDL_Renderer* r, Font* name_font, Font* body_font) c
         y += 2;
     }
 
-    for (const std::string& line : gameplay::wrap_text(*body_font, sel->desc, kDescContentW))
+    for (const std::string& line : wrap_text(*body_font, sel->desc, kDescContentW))
         draw_c(line, kColWhite);
 }
 

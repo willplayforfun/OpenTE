@@ -18,6 +18,7 @@
 #include "gameplay/signpost_windows.h"
 #include "render/anchored_sprite.h"
 #include "render/camera.h"
+#include "render/sprite_cache.h"
 #include "render/terrain_renderer.h"
 #include "render/terrain_tileset.h"
 #include "ui/manager.h"
@@ -44,7 +45,6 @@ public:
     bool handle_event(const SDL_Event& event) override;
     void update(float dt) override;
     void render() override;
-    bool wants_quit()      const override { return wants_quit_; }
     bool wants_main_menu() const override { return wants_main_menu_; }
     /// Call on leaving for the main menu, so the game can be resumed.
     void suspend();
@@ -67,7 +67,7 @@ private:
     /// Centres the terrain view's camera on a tile.
     void center_on(int tx, int ty);
     void activate_region(int index);
-    render::TerrainRenderer* active_terrain_renderer() const;
+    render::TerrainRenderer& active_terrain_renderer() const;
     void load_sprites();
     void render_decorations();
     void render_bridges();
@@ -96,7 +96,7 @@ private:
     /// Says that the game is paused while something is being placed.
     void render_hud_overlay();
     /// The tile drawn at a screen position, allowing for its height.
-    bool pick_tile_from_mouse(int screen_x, int screen_y, int& out_tx, int& out_ty) const;
+    SDL_Point pick_tile_from_mouse(int screen_x, int screen_y) const;
 
     SDL_Window*   window_   = nullptr;
     SDL_Renderer* renderer_ = nullptr;
@@ -123,7 +123,7 @@ private:
 
     View view_ = View::Terrain;
     // The members below hold references to the ones above and to each other.
-    SpriteCache            view_sprites_;
+    render::SpriteCache            view_sprites_;
     RegionMapView          region_view_;
     EpisodeMapView         episode_view_;
     MessageStack           messages_;
@@ -136,7 +136,6 @@ private:
     bool pan_up_    = false;
     bool pan_down_  = false;
 
-    bool wants_quit_      = false;
     bool wants_main_menu_ = false;
 };
 

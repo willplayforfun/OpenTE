@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "ui/text_layout.h"
+
 namespace opente::gameplay {
 
 namespace {
@@ -45,7 +47,7 @@ std::vector<MessageStack::Layout> MessageStack::layout(const render::BitmapFont&
     std::vector<Layout> out;
     int y = kTop;
     for (const Message& m : messages_) {
-        out.push_back({y, wrap_text(font, m.text, wrap_width)});
+        out.push_back({y, ui::wrap_text(font, m.text, wrap_width)});
         const int text_height = static_cast<int>(out.back().lines.size()) * font.line_height();
         y += std::max(kIcon.y + kIcon.h, text_height);
     }

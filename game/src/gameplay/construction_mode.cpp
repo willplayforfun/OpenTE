@@ -53,7 +53,7 @@ std::optional<ConstructionResult> ConstructionMode::confirm() {
     if (!awaiting_confirm()) return std::nullopt;
     ConstructionResult result{selected_id_,
                               phase_ == ConstructionPhase::TrailConfirm,
-                              pinned_tx_, pinned_ty_, trail_markers_};
+                              pinned_tx_, pinned_ty_};
     if (result.is_path) {
         // Stay in build mode, ready for the next path of the same type.
         trail_markers_.clear();

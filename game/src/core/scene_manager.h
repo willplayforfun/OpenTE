@@ -12,8 +12,6 @@ class SceneManager {
 public:
     void set_scene(Scene* scene) { scene_ = scene; }
 
-    bool has_scene() const { return scene_ != nullptr; }
-
     bool handle_event(const SDL_Event& event);
     void update(float dt);
     void render();

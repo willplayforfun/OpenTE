@@ -1,7 +1,5 @@
 #include "gameplay/gameplay_scene.h"
 
-#include "sim/game_session.h"
-
 #include <imgui.h>
 
 #include <algorithm>
@@ -11,9 +9,11 @@
 #include <utility>
 
 #include "render/iso.h"
+#include "sim/game_session.h"
 #include "ui/hud.h"
 #include "ui/number_format.h"
 #include "ui/scaling.h"
+#include "ui/text_layout.h"
 
 namespace opente::gameplay {
 
@@ -88,7 +88,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
     };
     // Top-bar Region dropdown: switch the active region.
     hud->on_region_selected = [this](int index) {
-        if (world_ && index >= 0 && index < world_->region_count())
+        if (index >= 0 && index < world_->region_count())
             activate_region(index);
     };
     ui_manager_.set_hud(std::move(hud), ui_w_, ui_h_);
@@ -102,11 +102,10 @@ void GameplayScene::suspend() {
 }
 
 void GameplayScene::update_hud_state() {
-    if (!hud_ptr_) return;
     const int year = session_->year();
     std::string date = year < 0 ? registry_->text("uist.misc.dat0", "[1] BC")
                                 : registry_->text("uist.misc.dat1", "[1] AD");
-    replace_token(date, "[1]", std::to_string(year < 0 ? -year : year));
+    ui::replace_token(date, "[1]", std::to_string(year < 0 ? -year : year));
     hud_ptr_->set_date(std::move(date));
 
     // The speed field: "x 1", "x 1/2", or the Paused string.
@@ -134,10 +133,8 @@ void GameplayScene::set_view(View view) {
     }
     if (view == View::Region && view_ != View::Region) region_view_.reset();
     view_ = view;
-    if (hud_ptr_) {
-        hud_ptr_->set_view(view == View::Region ? "regi" : view == View::Episode ? "worl" : "terr");
-        hud_ptr_->set_tooltip("");
-    }
+    hud_ptr_->set_view(view == View::Region ? "regi" : view == View::Episode ? "worl" : "terr");
+    hud_ptr_->set_tooltip("");
 }
 
 ui::Rect GameplayScene::region_map_area() const {
@@ -149,8 +146,7 @@ ui::Rect GameplayScene::region_map_area() const {
 
 void GameplayScene::center_on(int tx, int ty) {
     render::Vec2 at = render::tile_to_world(tx + 0.5f, ty + 0.5f);
-    if (const render::TerrainRenderer* tr = active_terrain_renderer())
-        at.y -= tr->sample_height(tx, ty) * render::kPixelsPerAltiUnit;
+    at.y -= active_terrain_renderer().sample_height(tx, ty) * render::kPixelsPerAltiUnit;
     int win_w = 0, win_h = 0;
     SDL_GetWindowSize(window_, &win_w, &win_h);
     camera_.world_pixel_offset = {at.x - win_w / (2.0f * camera_.zoom),
@@ -192,16 +188,16 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
     if (consumed) return true;
     const world::Region& reg = world_->region(active_region_index_);
     const ui::Rect area = region_map_area();
-    if (motion && hud_ptr_)
+    if (motion)
         hud_ptr_->set_tooltip(region_view_.hint(reg, area, ui_event.motion.x, ui_event.motion.y));
     if (click) {
         const bool right = event.button.button == SDL_BUTTON_RIGHT;
         const int x = ui_event.button.x, y = ui_event.button.y;
         if (!region_view_.click_keys(reg, area, x, y, right) &&
             !(SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL))) {
-            const auto tile = region_view_.tile_at(reg, *active_terrain_renderer(), area, x, y);
+            const auto tile = region_view_.tile_at(reg, active_terrain_renderer(), area, x, y);
             if (tile && right) {
-                const SDL_Point at = region_view_.position_of(reg, *active_terrain_renderer(),
+                const SDL_Point at = region_view_.position_of(reg, active_terrain_renderer(),
                                                                area, tile->x, tile->y);
                 signpost_windows_.open(reg, tile->x, tile->y, at, {ui_w_, ui_h_});
             } else if (tile) {
@@ -214,11 +210,6 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
 }
 
 void GameplayScene::build_world_views() {
-    set_view(View::Terrain);
-    construction_.cancel();
-    signpost_windows_.close_all();
-    messages_.clear();
-
     episode_view_.set_episode(session_->episode_id());
 
     // Build one tileset + renderer per region. unique_ptr ownership ensures
@@ -251,15 +242,13 @@ void GameplayScene::activate_region(int index) {
               << ", culture: " << (culture.empty() ? "unknown" : culture)
               << ", " << reg.width() << "x" << reg.height() << ")\n";
 
-    if (hud_ptr_) {
-        hud_ptr_->set_region_name(reg.name());
-        // Feed the top-bar Region dropdown the episode's region list + current.
-        std::vector<std::string> names;
-        names.reserve(world_->region_count());
-        for (int i = 0; i < world_->region_count(); ++i)
-            names.push_back(world_->region(i).name());
-        hud_ptr_->set_regions(std::move(names), active_region_index_);
-    }
+    hud_ptr_->set_region_name(reg.name());
+    // Feed the top-bar Region dropdown the episode's region list + current.
+    std::vector<std::string> names;
+    names.reserve(world_->region_count());
+    for (int i = 0; i < world_->region_count(); ++i)
+        names.push_back(world_->region(i).name());
+    hud_ptr_->set_regions(std::move(names), active_region_index_);
 
     if (!reg.regions().empty()) {
         const world::Headquarters& hq = reg.regions().front().headquarters;
@@ -267,9 +256,8 @@ void GameplayScene::activate_region(int index) {
     }
 }
 
-render::TerrainRenderer* GameplayScene::active_terrain_renderer() const {
-    if (terrain_renderers_.empty()) return nullptr;
-    return terrain_renderers_[active_region_index_].get();
+render::TerrainRenderer& GameplayScene::active_terrain_renderer() const {
+    return *terrain_renderers_[active_region_index_];
 }
 
 GameplayScene::~GameplayScene() {
@@ -359,7 +347,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
     if (io.WantCaptureMouse && event.type == SDL_MOUSEWHEEL)
         return false;
 
-    if (event.type == SDL_KEYDOWN && world_) {
+    if (event.type == SDL_KEYDOWN) {
         switch (event.key.keysym.sym) {
             case SDLK_1: set_view(View::Terrain); return true;
             case SDLK_2: set_view(View::Region);  return true;
@@ -367,7 +355,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
             default: break;
         }
     }
-    if (view_ != View::Terrain && world_) {
+    if (view_ != View::Terrain) {
         if (io.WantCaptureMouse &&
             (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP))
             return false;
@@ -427,9 +415,8 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
 
         case SDL_MOUSEMOTION:
             if (construction_.is_active()) {
-                int tx = 0, ty = 0;
-                if (pick_tile_from_mouse(event.motion.x, event.motion.y, tx, ty))
-                    construction_.on_mouse_move(tx, ty);
+                const SDL_Point tile = pick_tile_from_mouse(event.motion.x, event.motion.y);
+                construction_.on_mouse_move(tile.x, tile.y);
             }
             return false;  // don't consume — let camera hover work
 
@@ -441,9 +428,8 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                     return true;
                 break;
             }
-            int tx = 0, ty = 0;
-            if (!pick_tile_from_mouse(event.button.x, event.button.y, tx, ty)) break;
-            construction_.on_mouse_move(tx, ty);
+            const SDL_Point tile = pick_tile_from_mouse(event.button.x, event.button.y);
+            construction_.on_mouse_move(tile.x, tile.y);
             if (event.button.button == SDL_BUTTON_LEFT) construction_.on_left_click();
             else if (event.button.button == SDL_BUTTON_RIGHT) construction_.on_right_click();
             return true;
@@ -478,11 +464,11 @@ void GameplayScene::render() {
     SDL_SetRenderDrawColor(renderer_, 10, 15, 25, 255);
     SDL_RenderClear(renderer_);
 
-    if (world_ && view_ == View::Terrain) {
-        active_terrain_renderer()->render(camera_);
+    if (view_ == View::Terrain) {
+        active_terrain_renderer().render(camera_);
         SDL_Point window_size{};
         SDL_GetWindowSize(window_, &window_size.x, &window_size.y);
-        construction_.render(camera_, *active_terrain_renderer(), window_size);
+        construction_.render(camera_, active_terrain_renderer(), window_size);
         render_bridges();
         render_decorations();
         render_buildings();
@@ -501,7 +487,7 @@ void GameplayScene::render() {
             break;
         case View::Region:
             region_view_.render(renderer_, ui_manager_.fonts(), *world_, active_region_index_,
-                                 *active_terrain_renderer(), region_map_area());
+                                 active_terrain_renderer(), region_map_area());
             ui_manager_.render();
             messages_.render(renderer_, ui_manager_.fonts(), construction_.build_menu_right(), ui_w_);
             break;
@@ -518,7 +504,7 @@ void GameplayScene::render() {
 
     dev_tools_.render(renderer_, ui_manager_.fonts(),
                       {*registry_, *world_, session_->episode_id(), active_region_index_,
-                       *active_terrain_renderer(), camera_.zoom, ui_w_, ui_h_, ui_scale_});
+                       active_terrain_renderer(), camera_.zoom, ui_w_, ui_h_, ui_scale_});
 }
 
 // ---------------------------------------------------------------------------
@@ -529,7 +515,7 @@ void GameplayScene::draw_on_terrain(const render::AnchoredSprite& sprite, double
                                     SDL_Point offset) const {
     render::draw_anchored(renderer_, camera_, sprite, static_cast<float>(tx),
                           static_cast<float>(ty),
-                          active_terrain_renderer()->sample_height(tx, ty), offset);
+                          active_terrain_renderer().sample_height(tx, ty), offset);
 }
 
 void GameplayScene::render_decorations() {
@@ -662,7 +648,7 @@ void GameplayScene::render_signpost_labels() {
         const int ty = static_cast<int>(point.y);
         const render::Vec2 p = camera_.tile_to_screen(
             static_cast<float>(tx), static_cast<float>(ty),
-            active_terrain_renderer()->sample_height(tx, ty));
+            active_terrain_renderer().sample_height(tx, ty));
         float rise = kRise;
         if (const render::AnchoredSprite* sprite = building_sprite(
                 "cher." + point.kind + ".rot" + std::to_string(point.rotation)))
@@ -684,7 +670,7 @@ bool GameplayScene::open_signpost_window_at(int screen_x, int screen_y) {
         const int tx = static_cast<int>(point.x);
         const int ty = static_cast<int>(point.y);
         // Undo the signpost's own height to test whether its tile was clicked.
-        const float altitude = active_terrain_renderer()->sample_height(tx, ty);
+        const float altitude = active_terrain_renderer().sample_height(tx, ty);
         const render::Vec2 tile =
             render::world_to_tile(wx, wy + altitude * render::kPixelsPerAltiUnit);
         if (static_cast<int>(std::floor(tile.x)) != tx ||
@@ -729,9 +715,7 @@ void GameplayScene::render_hud_overlay() {
                              kTextColor, kTextShadow);
 }
 
-bool GameplayScene::pick_tile_from_mouse(int screen_x, int screen_y,
-                                          int& out_tx, int& out_ty) const {
-    if (!world_) return false;
+SDL_Point GameplayScene::pick_tile_from_mouse(int screen_x, int screen_y) const {
     // screen → world (inverse camera projection). Only world-Y carries the
     // terrain-height displacement — the mesh shifts each vertex up by
     // height·kPixelsPerAltiUnit before zoom (see terrain_renderer.cpp /
@@ -748,24 +732,20 @@ bool GameplayScene::pick_tile_from_mouse(int screen_x, int screen_y,
     // height was subtracted, so its own world-Y is `wy + height·k`. Pick again
     // with that until the tile stops changing, which takes 1-2 steps on smooth
     // terrain.
-    if (const render::TerrainRenderer* tr = active_terrain_renderer()) {
-        for (int i = 0; i < 3; ++i) {
-            const int stx = static_cast<int>(std::floor(tile.x));
-            const int sty = static_cast<int>(std::floor(tile.y));
-            const float h = tr->sample_height(
-                static_cast<double>(stx) + 0.5, static_cast<double>(sty) + 0.5);
-            const render::Vec2 next = render::world_to_tile(
-                wx, wy + h * render::kPixelsPerAltiUnit);
-            const bool stable = static_cast<int>(std::floor(next.x)) == stx &&
-                                static_cast<int>(std::floor(next.y)) == sty;
-            tile = next;
-            if (stable) break;
-        }
+    for (int i = 0; i < 3; ++i) {
+        const int stx = static_cast<int>(std::floor(tile.x));
+        const int sty = static_cast<int>(std::floor(tile.y));
+        const float h = active_terrain_renderer().sample_height(
+            static_cast<double>(stx) + 0.5, static_cast<double>(sty) + 0.5);
+        const render::Vec2 next = render::world_to_tile(
+            wx, wy + h * render::kPixelsPerAltiUnit);
+        const bool stable = static_cast<int>(std::floor(next.x)) == stx &&
+                            static_cast<int>(std::floor(next.y)) == sty;
+        tile = next;
+        if (stable) break;
     }
 
-    out_tx = static_cast<int>(std::floor(tile.x));
-    out_ty = static_cast<int>(std::floor(tile.y));
-    return true;
+    return {static_cast<int>(std::floor(tile.x)), static_cast<int>(std::floor(tile.y))};
 }
 
 }  // namespace opente::gameplay

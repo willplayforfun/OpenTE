@@ -26,7 +26,6 @@ struct ConstructionResult {
     bool                     is_path = false;
     int                      tx = 0;   // building anchor tile
     int                      ty = 0;
-    std::vector<TrailMarker> waypoints;  // path only
 };
 
 /// Tracks the active construction-mode state and cursor position.

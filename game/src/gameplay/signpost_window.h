@@ -4,7 +4,8 @@
 
 #include <string>
 
-#include "gameplay/view_common.h"
+#include "render/font_cache.h"
+#include "render/sprite_cache.h"
 #include "ui/widget.h"
 
 namespace opente::gameplay {
@@ -23,7 +24,7 @@ public:
 
     /// `anchor` is the signpost's place on the UI canvas; the window opens
     /// centred on it.
-    SignpostWindow(SpriteCache& sprites, Content content, SDL_Point anchor);
+    SignpostWindow(render::SpriteCache& sprites, Content content, SDL_Point anchor);
 
     void layout(ui::Rect canvas) override;  // keeps the window on the canvas
     void render(SDL_Renderer* renderer, ui::FontCache& fonts) const override;
@@ -46,7 +47,7 @@ private:
     void draw_frame(SDL_Renderer* renderer, const std::string& sprite,
                     const ui::Rect& box, int frame) const;
 
-    SpriteCache* sprites_;
+    render::SpriteCache* sprites_;
     Content content_;
     SDL_Point position_;  // top-left
     ui::Rect canvas_;

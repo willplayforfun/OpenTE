@@ -1,5 +1,3 @@
-#include <cstdlib>
-
 #include "world/region.h"
 
 #include <nlohmann/json.hpp>

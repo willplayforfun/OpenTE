@@ -30,12 +30,10 @@ const MainMenuScene::Button MainMenuScene::kButtons[] = {
 const int MainMenuScene::kButtonCount =
     static_cast<int>(sizeof(kButtons) / sizeof(kButtons[0]));
 
-MainMenuScene::MainMenuScene(SDL_Window* window,
-                              SDL_Renderer* renderer,
+MainMenuScene::MainMenuScene(SDL_Renderer* renderer,
                               const data::DataRegistry& registry,
                               bool game_active)
-    : window_(window),
-      renderer_(renderer),
+    : renderer_(renderer),
       registry_(&registry),
       confirm_(renderer, registry),
       game_active_(game_active)

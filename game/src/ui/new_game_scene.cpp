@@ -4,6 +4,7 @@
 
 #include "render/font.h"
 #include "ui/scaling.h"
+#include "ui/text_layout.h"
 
 namespace opente::ui {
 
@@ -69,7 +70,7 @@ Rect NewGameScene::family_label(int index) const {
     render::BitmapFont* font = fonts_.get("seri", 12);
     if (!font) return {};
     const int w = font->measure_text(player.family.c_str());
-    const int h = gameplay::cell_height(*font);
+    const int h = cell_height(*font);
     // Centred on the record's point, kept on screen.
     return {std::clamp(player.x - w / 2, 0, kBaseW - w),
             std::clamp(player.y - h / 2, 0, kBaseH - h), w, h};
@@ -178,7 +179,7 @@ void NewGameScene::render_button(const std::string& label, const Rect& box, int 
         ++line.y;
     }
     const bool lit = hovered_.part == part || pressed_.part == part;
-    gameplay::draw_line(renderer_, font, label, line, lit ? kWhite : kGold, false, 2);
+    draw_line(renderer_, font, label, line, lit ? kWhite : kGold, false, 2);
 }
 
 void NewGameScene::render() {
@@ -214,9 +215,9 @@ void NewGameScene::render_episodes() {
                 SDL_RenderDrawRect(renderer_, &edge);
             }
         }
-        gameplay::draw_line(renderer_, fonts_.get("seri", 14), episode.name,
+        draw_line(renderer_, fonts_.get("seri", 14), episode.name,
                             {kList.x + 8, y + 9, 337, 20}, kGold, true, 2);
-        gameplay::draw_line(renderer_, fonts_.get("sans", 10), episode.desc,
+        draw_line(renderer_, fonts_.get("sans", 10), episode.desc,
                             {kList.x + 8, y + 30, 337, 20}, kGold, true, 2);
     }
 
@@ -241,14 +242,14 @@ void NewGameScene::render_episodes() {
 }
 
 void NewGameScene::render_info() {
-    gameplay::dim(renderer_, kInfoPanel);
+    dim(renderer_, kInfoPanel);
     draw_art("ui.a_ui.wmap.fram", kInfoPanel.x, kInfoPanel.y);
 
     const std::string text = registry_->text(
         "epis.blur." + episodes_[static_cast<std::size_t>(selected_)] + ".blur",
         "missing episode blurb");
-    render::BitmapFont* font = gameplay::fit_font(fonts_, text, kInfoText.w, kInfoText.h);
-    gameplay::draw_paragraph(renderer_, font, text, kInfoText, kWhite, 2);
+    render::BitmapFont* font = fit_font(fonts_, text, kInfoText.w, kInfoText.h);
+    draw_paragraph(renderer_, font, text, kInfoText, kWhite, 2);
 }
 
 void NewGameScene::render_family() {
@@ -258,10 +259,10 @@ void NewGameScene::render_family() {
 
     render::BitmapFont* region_font = fonts_.get("sans", 24);
     if (region_font) {
-        const int h = gameplay::cell_height(*region_font);
+        const int h = cell_height(*region_font);
         for (const data::EpisodeRegion& region : episode.regions) {
             const int w = region_font->measure_text(region.name.c_str());
-            gameplay::draw_line(renderer_, region_font, region.name,
+            draw_line(renderer_, region_font, region.name,
                                 {std::clamp(region.x - w / 2, 0, kBaseW - w),
                                  std::clamp(region.y - h / 2, 0, kBaseH - h), w, h},
                                 kWhite, false, 2);
@@ -272,12 +273,12 @@ void NewGameScene::render_family() {
     const SDL_Color chosen{static_cast<Uint8>(rgb[0]), static_cast<Uint8>(rgb[1]),
                            static_cast<Uint8>(rgb[2]), 255};
     for (int i = 0; i < static_cast<int>(episode.players.size()); ++i) {
-        gameplay::draw_line(renderer_, fonts_.get("seri", 12),
+        draw_line(renderer_, fonts_.get("seri", 12),
                             episode.players[static_cast<std::size_t>(i)].family,
                             family_label(i), i == family_ ? chosen : kWhite, false, 2);
     }
 
-    gameplay::dim(renderer_, {kPicker.x, kPicker.y, 208, 73});
+    dim(renderer_, {kPicker.x, kPicker.y, 208, 73});
     draw_art("ui.a_ui.wmap.sfra", kPicker.x, kPicker.y);
     for (int colour = 1; colour <= kColours; ++colour) {
         const Rect slot = colour_slot(colour);
@@ -293,10 +294,10 @@ void NewGameScene::render_family() {
         }
     }
 
-    gameplay::draw_line(renderer_, fonts_.get("sans", 18),
+    draw_line(renderer_, fonts_.get("sans", 18),
                         registry_->text("newg.labl.inst", "Select Family Name and Color"),
                         kInstruction, kGold, true, 2);
-    gameplay::draw_line(renderer_, fonts_.get("sans", 18),
+    draw_line(renderer_, fonts_.get("sans", 18),
                         registry_->text("epis.blur." + id + ".titl", episode.name), kTitle,
                         kGold, false, 2);
     render_button(registry_->text("newg.labl.exit", "Cancel"), kCancelFamily, kLeft,

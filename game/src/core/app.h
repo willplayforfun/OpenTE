@@ -54,7 +54,6 @@ private:
     std::unique_ptr<ui::NewGameScene>        new_game_;
 
     SceneManager scene_manager_;  // points at one of the scenes
-    core::Scene* current_ = nullptr;
 
     bool running_ = false;
 };

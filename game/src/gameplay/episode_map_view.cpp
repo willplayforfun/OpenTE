@@ -2,6 +2,7 @@
 
 #include "ui/number_format.h"
 #include "ui/scaling.h"
+#include "ui/text_layout.h"
 
 namespace opente::gameplay {
 namespace {
@@ -56,17 +57,17 @@ void EpisodeMapView::render(SDL_Renderer* renderer, render::FontCache& fonts,
     } else {
         SDL_SetRenderDrawColor(renderer, 0x88, 0x88, 0x88, 255);
         SDL_RenderFillRect(renderer, &full);
-        draw_line(renderer, fonts.get("clea", 12), "No map art yet for this episode",
+        ui::draw_line(renderer, fonts.get("clea", 12), "No map art yet for this episode",
                   screen(48, 33, 369, 25), kWhite, false, 1);
     }
 
-    draw_line(renderer, fonts.get("sans", 18),
+    ui::draw_line(renderer, fonts.get("sans", 18),
               registry_->text("epis.blur." + episode_id_ + ".titl", episode.name),
               screen(156, 0, 713, 28), kCaptionColor, true, 2);
 
     const int hovered = region_at(mouse_x_, mouse_y_);
     for (std::size_t i = 0; i < episode.regions.size(); ++i) {
-        draw_line(renderer, fonts.get("seri", 18), episode.regions[i].name,
+        ui::draw_line(renderer, fonts.get("seri", 18), episode.regions[i].name,
                   region_button(episode.regions[i]),
                   hovered == static_cast<int>(i) ? kWhite : kRegionColor, true, 3);
     }
@@ -77,9 +78,9 @@ void EpisodeMapView::render(SDL_Renderer* renderer, render::FontCache& fonts,
                                     kVictoryButton.w, kVictoryButton.h);
     const bool on_scores = scores.contains(mouse_x_, mouse_y_);
     const bool on_victory = victory.contains(mouse_x_, mouse_y_);
-    draw_line(renderer, fonts.get("seri", 14), "Scores", scores,
+    ui::draw_line(renderer, fonts.get("seri", 14), "Scores", scores,
               on_scores ? kWhite : kCaptionColor, true, 2);
-    draw_line(renderer, fonts.get("seri", 14),
+    ui::draw_line(renderer, fonts.get("seri", 14),
               registry_->text("worl.labl.tips", "Victory Conditions"), victory,
               on_victory ? kWhite : kCaptionColor, true, 2);
 
@@ -90,7 +91,7 @@ void EpisodeMapView::render(SDL_Renderer* renderer, render::FontCache& fonts,
 /// The default "transparency" panel style: the map at half brightness under
 /// the frame art.
 void EpisodeMapView::render_panel(SDL_Renderer* renderer, const ui::Rect& panel) {
-    dim(renderer, panel);
+    ui::dim(renderer, panel);
     const SDL_Rect r = panel.to_sdl();
     if (const render::Texture* frame = sprites_->get("ui.a_ui.wmap.fram"))
         SDL_RenderCopy(renderer, frame->handle(), nullptr, &r);
@@ -104,7 +105,8 @@ void EpisodeMapView::render_victory(SDL_Renderer* renderer, render::FontCache& f
     const std::string blurb = registry_->text("epis.blur." + episode_id_ + ".blur",
                                               "missing episode blurb");
     const ui::Rect box = {panel.x + 14, panel.y + 10, 512, 550};
-    draw_paragraph(renderer, fit_font(fonts, blurb, box.w, panel.h - 2 * 20), blurb, box, kWhite, 2);
+    render::BitmapFont* font = ui::fit_font(fonts, blurb, box.w, panel.h - 2 * 20);
+    ui::draw_paragraph(renderer, font, blurb, box, kWhite, 2);
 }
 
 /// Only the fixed texts so far. The date and every family's wealth, special and
@@ -115,17 +117,17 @@ void EpisodeMapView::render_scores(SDL_Renderer* renderer, render::FontCache& fo
     render_panel(renderer, panel);
     render::BitmapFont* font = fonts.get("clea", 11);
 
-    draw_paragraph(renderer, font, registry_->text("worl.labl.wsco"),
+    ui::draw_paragraph(renderer, font, registry_->text("worl.labl.wsco"),
                    {panel.x + 328, panel.y + 95, 198, 185}, kWhite, 2);
-    draw_paragraph(renderer, font,
+    ui::draw_paragraph(renderer, font,
                    registry_->text("epis.blur." + episode_id_ + ".spec"),
                    {panel.x + 328, panel.y + 296, 198, 232}, kWhite, 2);
 
     const auto it = registry_->episodes().find(episode_id_);
     if (it == registry_->episodes().end()) return;
     std::string rank = registry_->text("worl.labl.rank");
-    replace_token(rank, "[1 score]", ui::format_number(it->second.rank * 100));
-    draw_line(renderer, font, rank, {panel.x + 22, panel.y + 528, 505, 25}, kWhite, true, 2);
+    ui::replace_token(rank, "[1 score]", ui::format_number(it->second.rank * 100));
+    ui::draw_line(renderer, font, rank, {panel.x + 22, panel.y + 528, 505, 25}, kWhite, true, 2);
 }
 
 }  // namespace opente::gameplay

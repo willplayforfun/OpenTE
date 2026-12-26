@@ -4,6 +4,8 @@
 #include <string>
 #include <utility>
 
+#include "ui/text_layout.h"
+
 namespace opente::gameplay {
 
 bool SignpostWindows::open(const world::Region& region, int tx, int ty, SDL_Point anchor,
@@ -27,13 +29,13 @@ bool SignpostWindows::open(const world::Region& region, int tx, int ty, SDL_Poin
         content.mate_id = sign->second.mate;
         content.title = sign->second.name;
         content.desc = registry_->text("sign.labl.desc");
-        replace_token(content.desc, "[1:signpost type]",
+        ui::replace_token(content.desc, "[1:signpost type]",
                       type != registry_->buildings().end() ? type->second.name : "");
-        replace_token(content.desc, "[2:region name]", region.name());
-        replace_token(content.desc, "[3:region name]", destination);
+        ui::replace_token(content.desc, "[2:region name]", region.name());
+        ui::replace_token(content.desc, "[3:region name]", destination);
         content.combat = registry_->text("sign.labl.disa");  // there is no combat yet
         content.button = registry_->text("sign.labl.swit");
-        replace_token(content.button, "[1:region name]", destination);
+        ui::replace_token(content.button, "[1:region name]", destination);
 
         auto window = std::make_unique<SignpostWindow>(*sprites_, std::move(content), anchor);
         windows_.push_back(window.get());

@@ -3,9 +3,9 @@
 #include <utility>
 #include <vector>
 
-#include "gameplay/view_common.h"
 #include "render/font.h"
 #include "ui/scaling.h"
+#include "ui/text_layout.h"
 
 namespace opente::ui {
 
@@ -71,7 +71,7 @@ void ConfirmDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) con
     if (back_.valid()) SDL_RenderCopy(renderer, back_.handle(), nullptr, &kDialog);
 
     render::BitmapFont* font = fonts.get("seri", 11);
-    const int cell = font ? gameplay::cell_height(*font) : 0;
+    const int cell = font ? cell_height(*font) : 0;
     const auto line = [&](const std::string& text, int y, const SDL_Rect& box, int press) {
         const int x = box.x + (box.w - font->measure_text(text.c_str())) / 2;
         font->draw_text_shadowed(renderer, text.c_str(), x, y + font->ascender() + press,
@@ -90,7 +90,7 @@ void ConfirmDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) con
 
     line(title_, kTitle.y + (kTitle.h - cell) / 2, kTitle, 0);
 
-    const std::vector<std::string> lines = gameplay::wrap_text(*font, body_, kBody.w);
+    const std::vector<std::string> lines = wrap_text(*font, body_, kBody.w);
     int y = kBody.y + (kBody.h - cell * static_cast<int>(lines.size())) / 2;
     for (const std::string& text : lines) {
         line(text, y, kBody, 0);

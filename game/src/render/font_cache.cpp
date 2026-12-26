@@ -1,8 +1,8 @@
 #include "render/font_cache.h"
 
-#include <cstdlib>
-
 #include <SDL_log.h>
+
+#include <cstdlib>
 
 namespace opente::render {
 

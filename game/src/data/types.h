@@ -11,9 +11,9 @@
 // `episodes.json`'s `commodities` and `demand` maps stay raw `nlohmann::json`
 // until the economy simulation needs them.
 
-#include <array>
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <map>
 #include <optional>
 #include <string>

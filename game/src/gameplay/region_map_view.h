@@ -10,8 +10,11 @@
 #include <string>
 #include <vector>
 
-#include "gameplay/view_common.h"
+#include "data/registry.h"
+#include "render/font_cache.h"
+#include "render/sprite_cache.h"
 #include "render/terrain_renderer.h"
+#include "ui/widget.h"
 #include "world/world.h"
 
 namespace opente::gameplay {
@@ -23,7 +26,7 @@ public:
         int y = 0;
     };
 
-    RegionMapView(const data::DataRegistry& registry, SpriteCache& sprites)
+    RegionMapView(const data::DataRegistry& registry, render::SpriteCache& sprites)
         : registry_(&registry), sprites_(&sprites) {}
 
     /// Restores every key to its opening state. Call when the map is opened.
@@ -86,7 +89,7 @@ private:
     void focus(const world::Region& region, const std::set<std::string>& shown);
 
     const data::DataRegistry* registry_;
-    SpriteCache* sprites_;
+    render::SpriteCache* sprites_;
     std::set<std::string> hidden_;  // building ids switched off in the keys
     bool collapsed_ = false;
     bool labels_visible_ = true;

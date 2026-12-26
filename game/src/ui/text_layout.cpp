@@ -1,37 +1,15 @@
-#include "gameplay/view_common.h"
+#include "ui/text_layout.h"
 
 #include <sstream>
 
-namespace opente::gameplay {
-
-SpriteCache::SpriteCache(SDL_Renderer* renderer, const data::DataRegistry& registry)
-    : renderer_(renderer), registry_(&registry) {
-    for (const data::SpriteEntry& s : registry.manifest().sprites)
-        if (s.id.rfind("ui.", 0) == 0) entries_[s.id] = &s;
-}
-
-const data::SpriteEntry* SpriteCache::entry(const std::string& id) const {
-    const auto it = entries_.find(id);
-    return it != entries_.end() ? it->second : nullptr;
-}
-
-const render::Texture* SpriteCache::get(const std::string& id) {
-    auto it = textures_.find(id);
-    if (it == textures_.end()) {
-        const data::SpriteEntry* sprite = entry(id);
-        if (!sprite) return nullptr;
-        it = textures_.emplace(id, render::Texture::load(
-                 renderer_, registry_->game_data_dir() / sprite->file)).first;
-    }
-    return it->second.valid() ? &it->second : nullptr;
-}
+namespace opente::ui {
 
 int cell_height(const render::BitmapFont& font) {
     return font.ascender() + font.descender() + 1;
 }
 
 void draw_line(SDL_Renderer* renderer, render::BitmapFont* font,
-               const std::string& text, const ui::Rect& box, SDL_Color color,
+               const std::string& text, const Rect& box, SDL_Color color,
                bool center, int shadow) {
     if (!font || text.empty()) return;
     const int x = center ? box.x + (box.w - font->measure_rich_text(text.c_str())) / 2
@@ -65,7 +43,7 @@ std::vector<std::string> wrap_text(const render::BitmapFont& font,
 }
 
 void draw_paragraph(SDL_Renderer* renderer, render::BitmapFont* font,
-                    const std::string& text, const ui::Rect& box, SDL_Color color,
+                    const std::string& text, const Rect& box, SDL_Color color,
                     int shadow) {
     if (!font) return;
     int baseline = box.y + font->ascender();
@@ -88,7 +66,7 @@ render::BitmapFont* fit_font(render::FontCache& fonts, const std::string& text,
     return font;
 }
 
-void dim(SDL_Renderer* renderer, const ui::Rect& box) {
+void dim(SDL_Renderer* renderer, const Rect& box) {
     const SDL_Rect rect = box.to_sdl();
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 128);
@@ -102,4 +80,4 @@ void replace_token(std::string& text, const std::string& token,
     if (at != std::string::npos) text.replace(at, token.size(), value);
 }
 
-}  // namespace opente::gameplay
+}  // namespace opente::ui

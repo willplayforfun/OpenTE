@@ -9,15 +9,16 @@
 
 #include "core/scene.h"
 #include "data/registry.h"
-#include "gameplay/view_common.h"
 #include "render/font_cache.h"
+#include "render/sprite_cache.h"
 #include "sim/game_session.h"
 #include "ui/widget.h"
 
 namespace opente::ui {
 
-/// The two New Game screens: the episode list, then family name and colour. Like the main menu it draws on a
-/// 1024x768 logical canvas, and App polls its outcome between frames.
+/// The two New Game screens: the episode list, then family name and colour. Like
+/// the main menu it draws on a 1024x768 logical canvas, and App polls its outcome
+/// between frames.
 class NewGameScene : public core::Scene {
 public:
     NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& registry);
@@ -54,7 +55,7 @@ private:
 
     SDL_Renderer* renderer_;
     const data::DataRegistry* registry_;
-    gameplay::SpriteCache sprites_;
+    render::SpriteCache sprites_;
     mutable render::FontCache fonts_;
 
     std::vector<std::string> episodes_;  // ids, in list order

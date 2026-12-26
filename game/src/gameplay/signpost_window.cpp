@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "render/font_cache.h"
+#include "ui/text_layout.h"
 
 namespace opente::gameplay {
 
@@ -22,13 +23,13 @@ void draw_centered(SDL_Renderer* renderer, render::BitmapFont* font,
                    SDL_Color shadow, int dy = 0) {
     if (!font || text.empty()) return;
     const int x = box.x + (box.w - font->measure_rich_text(text.c_str())) / 2;
-    const int baseline = box.y + (box.h - cell_height(*font)) / 2 + font->ascender() + dy;
+    const int baseline = box.y + (box.h - ui::cell_height(*font)) / 2 + font->ascender() + dy;
     font->draw_rich_text_shadowed(renderer, text.c_str(), x, baseline, color, shadow, 1, 1);
 }
 
 }  // namespace
 
-SignpostWindow::SignpostWindow(SpriteCache& sprites, Content content, SDL_Point anchor)
+SignpostWindow::SignpostWindow(render::SpriteCache& sprites, Content content, SDL_Point anchor)
     : sprites_(&sprites),
       content_(std::move(content)),
       position_{anchor.x - kWidth / 2, anchor.y - kHeight / 2} {}
@@ -72,8 +73,8 @@ void SignpostWindow::render(SDL_Renderer* renderer, ui::FontCache& fonts) const 
 
     if (render::BitmapFont* font = fonts.get("sans", 9)) {
         const ui::Rect box = at(7, 45, 249, 44);
-        const std::vector<std::string> lines = wrap_text(*font, content_.desc, box.w);
-        const int cell = cell_height(*font);
+        const std::vector<std::string> lines = ui::wrap_text(*font, content_.desc, box.w);
+        const int cell = ui::cell_height(*font);
         int y = box.y + (box.h - cell * static_cast<int>(lines.size())) / 2;
         for (const std::string& line : lines) {
             draw_centered(renderer, font, line, {box.x, y, box.w, cell}, kWhite, kDarkShadow);

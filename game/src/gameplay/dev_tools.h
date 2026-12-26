@@ -55,17 +55,15 @@ private:
     bool show_font_test_    = false;
     bool show_zoom_overlay_ = false;
 
-    /// The rendering settings as they were when the game opened.
-    struct RenderDefaults {
+    /// The lighting settings as they were when the game opened.
+    struct LightingDefaults {
         float slope_gradient_scale;
         float ambient_r;
         float ambient_g;
         float ambient_b;
         float vertex_color_scale;
-        float alti_scale_factor;
-        float pixels_per_world_height_unit;
     };
-    RenderDefaults defaults_;
+    LightingDefaults defaults_;
 };
 
 }  // namespace opente::gameplay

@@ -16,9 +16,7 @@ DevTools::DevTools()
                 render::kAmbientR,
                 render::kAmbientG,
                 render::kAmbientB,
-                render::kVertexColorScale,
-                render::kAltiScaleFactor,
-                render::kPixelsPerWorldHeightUnit} {}
+                render::kVertexColorScale} {}
 
 void DevTools::render(SDL_Renderer* renderer, render::FontCache& fonts, const State& state) {
     if (show_font_test_) render_font_test(renderer, fonts);
