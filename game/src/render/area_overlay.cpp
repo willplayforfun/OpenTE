@@ -1,37 +1,9 @@
 #include "render/area_overlay.h"
 
 #include "render/iso.h"
+#include "world/radius_shapes.h"
 
 namespace opente::render {
-
-// ---------------------------------------------------------------------------
-// RE-confirmed shape tables. Row r of shape_id N covers dy = r - N
-// (i.e. dy ranges from -N to N-1 across 2N rows).
-// ---------------------------------------------------------------------------
-const AreaOverlayRenderer::DiamondExtent AreaOverlayRenderer::kShapeExtents[4][20] = {
-    // shape_id 4 — 8 rows, dy in [-4, +3]
-    {{-2,+1},{-3,+2},{-4,+3},{-4,+3},{-4,+3},{-4,+3},{-3,+2},{-2,+1}},
-    // shape_id 6 — 12 rows, dy in [-6, +5]
-    {{-2,+1},{-4,+3},{-5,+4},{-5,+4},{-6,+5},{-6,+5},
-     {-6,+5},{-6,+5},{-5,+4},{-5,+4},{-4,+3},{-2,+1}},
-    // shape_id 8 — 16 rows, dy in [-8, +7]
-    {{-3,+2},{-5,+4},{-6,+5},{-7,+6},{-7,+6},{-8,+7},{-8,+7},{-8,+7},
-     {-8,+7},{-8,+7},{-8,+7},{-7,+6},{-7,+6},{-6,+5},{-5,+4},{-3,+2}},
-    // shape_id 10 — 20 rows, dy in [-10, +9]
-    {{-3,+2},{-5,+4},{-7,+6},{-8,+7},{-8,+7},{-9,+8},{-9,+8},{-10,+9},
-     {-10,+9},{-10,+9},{-10,+9},{-10,+9},{-10,+9},{-9,+8},{-9,+8},{-8,+7},
-     {-8,+7},{-7,+6},{-5,+4},{-3,+2}},
-};
-
-const int AreaOverlayRenderer::kShapeHalfHeights[4] = {4, 6, 8, 10};
-
-int AreaOverlayRenderer::shape_index(int shape_id) {
-    if (shape_id == 4)  return 0;
-    if (shape_id == 6)  return 1;
-    if (shape_id == 8)  return 2;
-    if (shape_id == 10) return 3;
-    return -1;
-}
 
 // ---------------------------------------------------------------------------
 // render_tile_quad — one colored isometric tile quad with height displacement.
@@ -70,24 +42,21 @@ void AreaOverlayRenderer::render(SDL_Renderer* renderer,
                                  const TerrainRenderer& terrain,
                                  const std::vector<OverlayTileSet>& overlays) {
     for (const OverlayTileSet& ots : overlays) {
-        // 1. Exclusion diamond (drawn first so the footprint renders on top).
-        //    Center = anchor + half footprint, so for 1×1 market buildings = anchor.
-        const int ex_cx = ots.anchor_tx + ots.footprint_w / 2;
-        const int ex_cy = ots.anchor_ty + ots.footprint_h / 2;
-        const int si = shape_index(ots.exclusion_shape_id);
-        if (si >= 0) {
-            const int half   = kShapeHalfHeights[si];
-            const int n_rows = half * 2;
-            for (int r = 0; r < n_rows; ++r) {
-                const int dy = r - half;
-                const DiamondExtent& ext = kShapeExtents[si][r];
-                for (int dx = ext.min_dx; dx <= ext.max_dx; ++dx) {
+        // 1. Market radius (drawn first so the footprint renders on top),
+        //    centred on the middle of the footprint.
+        const int shape = ots.exclusion_shape_id;
+        if (const world::RowExtent* rows = world::radius_rows(shape)) {
+            const int cx = ots.anchor_tx + ots.footprint_w / 2;
+            const int cy = ots.anchor_ty + ots.footprint_h / 2;
+            for (int r = 0; r < 2 * shape; ++r)
+                for (int dx = rows[r].min_dx; dx <= rows[r].max_dx; ++dx)
                     render_tile_quad(renderer, camera, terrain,
-                                     ex_cx + dx, ex_cy + dy,
-                                     kOverlayExclusion);
-                }
-            }
+                                     cx + dx, cy + r - shape,
+                                     ots.radius_color.a > 0 ? ots.radius_color
+                                                            : kOverlayExclusion);
         }
+
+        if (!ots.show_footprint) continue;
 
         // 2. Footprint rectangle on top (anchor = top-left corner).
         const SDL_Color fp_color = (ots.color_override.a > 0)

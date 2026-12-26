@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -58,13 +59,34 @@ private:
     void render_decorations();
     void render_bridges();
     void render_buildings();
+    const AnchoredSprite* building_sprite(const std::string& building_id);
+    void draw_anchored(const AnchoredSprite& sprite, int tx, int ty) const;
+    /// Puts each headquarters on its region's building list.
+    void add_headquarters();
+    void build(const std::string& building_id, int tx, int ty);
+    void set_money(int money);
+    /// Shows the original's `uist.mess.<code>` text.
+    void show_message(const char* code, const char* icon = "uerr");
+    struct Message {
+        std::string text;
+        std::string icon;  // d_ui/bcmi leaf
+        float seconds_left;
+    };
+    struct MessageLayout {
+        int y = 0;
+        std::vector<std::string> lines;
+    };
+    int message_left() const;
+    std::vector<MessageLayout> layout_messages();
+    void render_messages();
+    bool click_message(int x, int y);
     // Pathway construction.
     void start_path_plan(const std::string& path_type);
     void cancel_construction();                    // leaves mode, drops the plan
     void sync_path_plan();                         // after any construction input
     const world::PathwayPlan* preview_plan();
     void update_cursor_plan();  // tries the path through the tile under the cursor      // plan + stretch to the cursor
-    std::vector<bool> blocked_tiles() const;                     // under buildings
+    std::vector<bool> blocked_tiles(const std::string& path_type) const;                     // under buildings
 
     void apply_construction(const ConstructionResult& result);
     void toggle_build_menu();
@@ -96,7 +118,8 @@ private:
     int         selected_episode_index_ = 0;
     int         active_region_index_    = 0;
 
-    AnchoredSprite                         hq_sprite_;
+    /// Loaded sprites of placed buildings, by building id.
+    std::map<std::string, AnchoredSprite>  building_sprites_;
     std::map<std::string, AnchoredSprite>  decoration_sprites_;
     std::map<std::string, AnchoredSprite>  bridge_sprites_;  // "terrain.brid.<v>" / "terrain.rbrd.<v>"
     AnchoredSprite                         path_marker_;     // "ui.m_ui.cons.endp"
@@ -128,6 +151,9 @@ private:
     int preview_tx_ = -1;
     int preview_ty_ = -1;
     ConstructionMode        construction_mode_;
+    int   money_ = 0;
+    std::vector<Message> messages_;
+    std::set<std::string> shown_tips_;
     render::AreaOverlayRenderer overlay_renderer_;
     ui::BuildMenuData       build_menu_data_;
     bool                    build_menu_data_built_ = false;

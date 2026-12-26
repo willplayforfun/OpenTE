@@ -37,6 +37,13 @@ public:
     /// stretch may stop short of the click), or nothing to refuse it.
     std::function<std::optional<TrailMarker>(int tx, int ty)> accept_waypoint;
 
+    /// Vets the click that pins a building; false leaves it following the
+    /// cursor.
+    std::function<bool(int tx, int ty)> accept_building;
+
+    /// Vets the click that completes a path; false keeps placing points.
+    std::function<bool()> accept_path;
+
     ConstructionPhase phase()       const noexcept { return phase_; }
     const std::string& selected_id() const noexcept { return selected_id_; }
     bool is_active()                const noexcept { return phase_ != ConstructionPhase::None; }

@@ -102,6 +102,15 @@ def _extract_regions(data: bytes, regi_dir: DirNode) -> list[dict[str, Any]]:
     return regions
 
 
+def _extract_starting_money(data: bytes, play_dir: DirNode) -> dict[str, int]:
+    """`play.<player>`'s `easy`/`medi`/`hard`: starting money per difficulty
+    (confirmed by the project owner). The first player record is the human."""
+    for _tag, fields in iter_table_records(data, play_dir):
+        return {name: fv(fields, key, 0)
+                for name, key in (("easy", "easy"), ("medium", "medi"), ("hard", "hard"))}
+    return {}
+
+
 def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
     """Returns `{episode_id: {...}, ...}` for every episode in `epis`."""
     epis_entry = find_child(root, "epis")
@@ -123,6 +132,7 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
         dmnd_entry = find_child(ep_dir, "dmnd")
         path_entry = find_child(ep_dir, "path")
         regi_entry = find_child(ep_dir, "regi")
+        play_entry = find_child(ep_dir, "play")
 
         technologies = []
         if tech_entry is not None and tech_entry.dir is not None:
@@ -136,6 +146,7 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
             "merchants": _extract_merchants(data, merc_entry.dir) if merc_entry and merc_entry.dir else [],
             "technologies": technologies,
             "demand": _extract_demand(data, dmnd_entry.dir) if dmnd_entry and dmnd_entry.dir else {},
+            "starting_money": _extract_starting_money(data, play_entry.dir) if play_entry and play_entry.dir else {},
             "movement_costs": _extract_movement_costs(data, path_entry.dir) if path_entry and path_entry.dir else {},
         }
 

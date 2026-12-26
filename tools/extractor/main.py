@@ -26,10 +26,10 @@ from .containers.container import DirNode, load, parse_tree
 from .game_directory import GameDirectory, find_game_directory
 from .manifest import Manifest, MapEntry, SpriteEntry, TableEntry, write_manifest
 from .maps.region import extract_map, get_map_culture
-from .sprites.buildings import find_building_sprite_path
+from .sprites.buildings import find_building_sprite
 from .sprites.decorations import extract_decoration_sprites
 from .sprites.font import extract_fonts
-from .sprites.sprite import decode_sprite, find_leaf, write_png_rgba
+from .sprites.sprite import decode_sprite, write_png_rgba
 from .sprites.terrain import (extract_bridge_sprites, extract_marker_sprites,
                               extract_terrain_textures_all_cultures)
 from .sprites.ui import extract_ui_sprites, extract_main_menu_sprites
@@ -114,11 +114,8 @@ def _extract_building_sprite(bldg_data: bytes, bldg_root: DirNode, buildings: di
     if building is None:
         return None
 
-    path = find_building_sprite_path(bldg_root, culture, building_id, building.get("look"))
-    if path is None:
-        return None
-
-    leaf = find_leaf(bldg_root, path)
+    leaf = find_building_sprite(bldg_root, culture, building_id,
+                                building.get("look"), building.get("shared_look", False))
     if leaf is None:
         return None
 
@@ -228,6 +225,17 @@ def _extract_maps(
                                                        _HQ_BUILDING_ID, output_dir)
             if sprite_entry is not None:
                 sprite_entries[sprite_id] = sprite_entry
+
+    # Every building that can be placed, in every culture set.
+    for key in sorted(buildings):
+        sprite_id = f"bldg.{key}"
+        if sprite_id in sprite_entries:
+            continue
+        culture, building_id = key.split(".", 1)
+        sprite_entry = _extract_building_sprite(bldg_data, bldg_root, buildings, culture,
+                                                building_id, output_dir)
+        if sprite_entry is not None:
+            sprite_entries[sprite_id] = sprite_entry
 
     return map_entries, list(sprite_entries.values())
 

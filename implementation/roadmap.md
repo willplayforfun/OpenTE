@@ -7,41 +7,30 @@ directory. Update this doc as stages complete; it's the shared
 session-to-session handoff for "what's next" on the OpenTE side (parallel
 to the RE-side roadmap for context).
 
-## Handoff (2026-12-24)
+## Handoff (2026-12-26)
 
 **Rule (project owner):** never assume how a feature works. OpenTE must match
 the original 100%. Get behaviour from data, disassembly, game text or the
 owner, and ask before implementing anything not established. Existing spec
 text has contained invented rules.
 
-**Current work: Stages 2 and 3** (building and pathway placement).
+**Stages 2 and 3** (building and pathway placement) are implemented:
+legality, confirm flow, spawning, ground change, costs and starting money.
+Pathway rules were confirmed by the owner, who has also tested building
+placement and its messages in game.
 
-Done this session:
-- Pathway controls follow the original (`spec/input.md` "Pathway
-  construction"), and confirming writes the path into the region's
-  connectivity grid (`Region::add_path`, sharing `rasterize_path` with the
-  preview).
-- One deliberate deviation: build mode stays active after building a pathway
-  (`spec-deviations.md`).
+Deliberate deviations: build mode stays active after a pathway; the building
+footprint turns red on illegal spots.
 
-Verification: it compiles and was still running 6 seconds after launch.
-**No click-test result has been reported.** The code is committed (`1c26c49`,
-not pushed at time of writing); the handoff doc edits are uncommitted.
+Not done: build menu gating by technology, difficulty choice (medium is used),
+signposts, sounds, 11 buildings without a sprite (`mon1`/`mon2` markets and
+caravansary, `eur3`/`eur4` school).
 
-Update (same day, later): pathway route, price, legality and auto-bridging were
-decoded from the EXE and ported for trail, road and rail
-(`world/pathway.cpp`); maps need re-extracting (`terrain_raw`). Not yet
-click-tested by the owner.
+Game data must be re-extracted (`shared_look`, `aqua`, `dirt`,
+`starting_money`, building sprites).
 
-Not right yet:
-- No treasury: pathway prices are shown, not charged.
-- A one-point path cannot be confirmed (our assumption; ask the owner).
-- Confirming a building only logs it: no entity is spawned, the pinned preview
-  does not show the building sprite, placement is always "valid", nothing is
-  charged, and dwellings are not destroyed.
-
-Build and run: VS Code tasks in `.vscode/tasks.json` (git-ignored; recreated
-this session from VS Code local history). `VCPKG_ROOT` is `C:/vcpkg`.
+Build and run: VS Code tasks in `.vscode/tasks.json` (git-ignored).
+`VCPKG_ROOT` is `C:/vcpkg`.
 
 ## Status
 

@@ -8,11 +8,13 @@
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <sstream>
 #include <utility>
 
 #include "render/iso.h"
 #include "ui/build_menu.h"
 #include "ui/hud.h"
+#include "world/placement.h"
 
 namespace opente::gameplay {
 
@@ -34,6 +36,8 @@ constexpr const char* kConsSpriteIds[] = {
     "ui.a_ui.cons.conf",
     "ui.a_ui.cons.canc",
     "ui.a_ui.stdc.vscr",   // shared vertical scrollbar (up/down arrows)
+    "ui.d_ui.bcmi.uerr",   // message icons
+    "ui.d_ui.bcmi.tips",
 };
 
 // Path-type preview sprites shown in the build-menu preview pane (228×88 each).
@@ -59,6 +63,21 @@ GameplayScene::GameplayScene(SDL_Window* window,
         if (!path_plan_ || !path_plan_->add_point(tx, ty)) return std::nullopt;
         const auto [x, y] = path_plan_->last_point();
         return TrailMarker{x, y};
+    };
+
+    construction_mode_.accept_building = [this](int tx, int ty) {
+        const auto it = registry_->buildings().find(construction_mode_.selected_id());
+        if (it == registry_->buildings().end()) return false;
+        const char* why = world::check_placement(world_->region(active_region_index_),
+                                                 registry_->buildings(), it->second,
+                                                 tx, ty, money_);
+        if (why) show_message(why);
+        return why == nullptr;
+    };
+    construction_mode_.accept_path = [this]() {
+        if (!path_plan_ || path_plan_->price() <= money_) return true;
+        show_message("path");
+        return false;
     };
 
     if (!ui_manager_.init(renderer_, registry.game_data_dir())) {
@@ -128,13 +147,15 @@ GameplayScene::GameplayScene(SDL_Window* window,
 
 void GameplayScene::load_episode(const std::string& episode_id) {
     cancel_construction();  // the plan refers to the region being destroyed
+    messages_.clear();
+    shown_tips_.clear();
 
     // Tear down previous episode state (release GPU resources before reallocating).
     for (auto& tr : terrain_renderers_) tr->set_tileset(nullptr);
     terrain_renderers_.clear();
     terrain_tilesets_.clear();
     world_.reset();
-    hq_sprite_ = {};
+    building_sprites_.clear();
 
     try {
         world_ = std::make_unique<world::World>(
@@ -167,6 +188,12 @@ void GameplayScene::load_episode(const std::string& episode_id) {
         ++idx;
     }
 
+    add_headquarters();
+    // No difficulty choice yet, so every game starts on medium.
+    const auto episode = registry_->episodes().find(current_episode_id_);
+    set_money(episode != registry_->episodes().end() && episode->second.starting_money.is_object()
+                  ? episode->second.starting_money.value("medium", 0)
+                  : 0);
     activate_region(0);
 }
 
@@ -189,19 +216,6 @@ void GameplayScene::activate_region(int index) {
         for (int i = 0; i < world_->region_count(); ++i)
             names.push_back(world_->region(i).name());
         hud_ptr_->set_regions(std::move(names), active_region_index_);
-    }
-
-    // Load the HQ building sprite for this region's culture.
-    hq_sprite_ = {};
-    const std::string hq_sprite_id = "bldg." + culture + ".head";
-    for (const data::SpriteEntry& sprite : registry_->manifest().sprites) {
-        if (sprite.id == hq_sprite_id) {
-            hq_sprite_.texture = render::Texture::load(
-                renderer_, registry_->game_data_dir() / sprite.file);
-            hq_sprite_.anchor_x = static_cast<float>(sprite.anchor_x);
-            hq_sprite_.anchor_y = static_cast<float>(sprite.anchor_y);
-            break;
-        }
     }
 
     // Center the camera on the first player's starting headquarters.
@@ -343,6 +357,10 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
     if (io.WantCaptureMouse && event.type == SDL_MOUSEWHEEL)
         return false;
 
+    if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
+        !io.WantCaptureMouse && click_message(event.button.x, event.button.y))
+        return true;
+
     // UI widget layer gets priority over game input.
     if (ui_manager_.handle_event(event))
         return true;
@@ -451,6 +469,8 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
 }
 
 void GameplayScene::update(float dt) {
+    for (Message& m : messages_) m.seconds_left -= dt;
+    std::erase_if(messages_, [](const Message& m) { return m.seconds_left <= 0.0f; });
     const float distance = kPanSpeed * dt / camera_.zoom;
     if (pan_left_)  camera_.world_pixel_offset.x -= distance;
     if (pan_right_) camera_.world_pixel_offset.x += distance;
@@ -473,6 +493,7 @@ void GameplayScene::render() {
     render_hud_overlay();  // before UI widgets so they draw on top
     render_zoom_overlay();
     ui_manager_.render();
+    render_messages();
 
     if (show_font_test_)       render_font_test();
     if (show_dev_gui_)         render_dev_gui();
@@ -580,26 +601,205 @@ void GameplayScene::render_bridges() {
     }
 }
 
-void GameplayScene::render_buildings() {
-    if (!hq_sprite_.texture.valid()) return;
-
-    const world::Region& reg = world_->region(active_region_index_);
-    render::TerrainRenderer* tr = active_terrain_renderer();
-    for (const world::MapRegion& map_region : reg.regions()) {
-        const world::Headquarters& hq = map_region.headquarters;
-        render::Vec2 world_pos = render::tile_to_world(
-            static_cast<float>(hq.x), static_cast<float>(hq.y));
-        world_pos.y -= tr->sample_height(hq.x, hq.y)
-                       * render::kPixelsPerAltiUnit;
-        const render::Vec2 screen_pos = camera_.world_to_screen(world_pos);
-
-        const float w = hq_sprite_.texture.width()  * camera_.zoom;
-        const float h = hq_sprite_.texture.height() * camera_.zoom;
-        const SDL_FRect dest{
-            screen_pos.x + hq_sprite_.anchor_x * camera_.zoom,
-            screen_pos.y + hq_sprite_.anchor_y * camera_.zoom, w, h};
-        SDL_RenderCopyF(renderer_, hq_sprite_.texture.handle(), nullptr, &dest);
+const GameplayScene::AnchoredSprite* GameplayScene::building_sprite(const std::string& building_id) {
+    auto it = building_sprites_.find(building_id);
+    if (it == building_sprites_.end()) {
+        it = building_sprites_.emplace(building_id, AnchoredSprite{}).first;
+        const std::string sprite_id = "bldg." + building_id;
+        for (const data::SpriteEntry& sprite : registry_->manifest().sprites) {
+            if (sprite.id != sprite_id) continue;
+            it->second.texture = render::Texture::load(
+                renderer_, registry_->game_data_dir() / sprite.file);
+            it->second.anchor_x = static_cast<float>(sprite.anchor_x);
+            it->second.anchor_y = static_cast<float>(sprite.anchor_y);
+            break;
+        }
     }
+    return it->second.texture.valid() ? &it->second : nullptr;
+}
+
+void GameplayScene::draw_anchored(const AnchoredSprite& sprite, int tx, int ty) const {
+    render::Vec2 at = render::tile_to_world(static_cast<float>(tx), static_cast<float>(ty));
+    at.y -= active_terrain_renderer()->sample_height(tx, ty) * render::kPixelsPerAltiUnit;
+    const render::Vec2 p = camera_.world_to_screen(at);
+    const SDL_FRect dest{p.x + sprite.anchor_x * camera_.zoom,
+                         p.y + sprite.anchor_y * camera_.zoom,
+                         sprite.texture.width() * camera_.zoom,
+                         sprite.texture.height() * camera_.zoom};
+    SDL_RenderCopyF(renderer_, sprite.texture.handle(), nullptr, &dest);
+}
+
+void GameplayScene::render_buildings() {
+    const world::Region& reg = world_->region(active_region_index_);
+
+    // Back to front by the footprint's nearest corner.
+    std::vector<world::PlacedBuilding> draws = reg.buildings();
+    if (construction_mode_.phase() == ConstructionPhase::BuildingPinned) {
+        const auto it = registry_->buildings().find(construction_mode_.selected_id());
+        if (it != registry_->buildings().end())
+            draws.push_back(world::make_placed(it->first, it->second,
+                                               construction_mode_.pinned_tx(),
+                                               construction_mode_.pinned_ty()));
+    }
+    std::stable_sort(draws.begin(), draws.end(),
+                     [](const world::PlacedBuilding& a, const world::PlacedBuilding& b) {
+                         return a.x + a.y + a.width + a.height < b.x + b.y + b.width + b.height;
+                     });
+    for (const world::PlacedBuilding& b : draws) {
+        if (const AnchoredSprite* sprite = building_sprite(b.id))
+            draw_anchored(*sprite, b.x, b.y);
+    }
+}
+
+void GameplayScene::add_headquarters() {
+    for (int i = 0; i < world_->region_count(); ++i) {
+        world::Region& reg = world_->region(i);
+        const std::string id = reg.culture_set() + ".head";
+        const auto it = registry_->buildings().find(id);
+        if (it == registry_->buildings().end()) continue;
+        for (const world::MapRegion& map_region : reg.regions()) {
+            const world::Headquarters& hq = map_region.headquarters;
+            reg.add_building(world::make_placed(id, it->second, static_cast<int>(hq.x),
+                                                static_cast<int>(hq.y)));
+        }
+    }
+}
+
+void GameplayScene::set_money(int money) {
+    money_ = money;
+    if (hud_ptr_) hud_ptr_->set_treasury(std::to_string(money_));
+}
+
+// Message stack under the top bar (0x543a40, item view 0x543510): 10 px in from
+// the left at y=24, each item a 32x32 icon at (3,4) with white, black-outlined
+// seri/12 text from x=46. A message lasts 15 s (0x543700); clicking its icon
+// dismisses it, shift-click dismisses all (0x5437a0).
+namespace {
+constexpr int kMessageX = 10;
+constexpr int kMessageY = 24;
+constexpr int kMessageTextX = 46;
+constexpr SDL_Rect kMessageIcon = {3, 4, 32, 32};
+constexpr float kMessageSeconds = 15.0f;
+}  // namespace
+
+void GameplayScene::show_message(const char* code, const char* icon) {
+    const std::string key = std::string("uist.mess.") + code;
+    messages_.push_back({registry_->text(key, key), icon, kMessageSeconds});
+}
+
+// Messages start to the right of the side menu while it is open.
+int GameplayScene::message_left() const {
+    const int menu_right = build_menu_ptr_
+        ? build_menu_ptr_->bounds().x + build_menu_ptr_->bounds().w
+        : 0;
+    return menu_right + kMessageX;
+}
+
+std::vector<GameplayScene::MessageLayout> GameplayScene::layout_messages() {
+    std::vector<MessageLayout> out;
+    render::BitmapFont* font = ui_manager_.fonts().get("seri", 12);
+    if (!font) return out;
+    int win_w = 0, win_h = 0;
+    SDL_GetWindowSize(window_, &win_w, &win_h);
+    const int wrap_w = win_w - message_left() - kMessageX - (kMessageTextX + 1);
+
+    int y = kMessageY;
+    for (const Message& m : messages_) {
+        MessageLayout item;
+        std::string line, word;
+        std::istringstream words(m.text);
+        while (words >> word) {
+            const std::string longer = line.empty() ? word : line + " " + word;
+            if (!line.empty() && font->measure_text(longer.c_str()) > wrap_w) {
+                item.lines.push_back(line);
+                line = word;
+            } else {
+                line = longer;
+            }
+        }
+        if (!line.empty()) item.lines.push_back(line);
+        item.y = y;
+        y += std::max(kMessageIcon.y + kMessageIcon.h,
+                      static_cast<int>(item.lines.size()) * font->line_height());
+        out.push_back(std::move(item));
+    }
+    return out;
+}
+
+void GameplayScene::render_messages() {
+    if (messages_.empty()) return;
+    render::BitmapFont* font = ui_manager_.fonts().get("seri", 12);
+    const std::vector<MessageLayout> layout = layout_messages();
+
+    for (std::size_t i = 0; i < layout.size(); ++i) {
+        const auto tex = ui_textures_.find("ui.d_ui.bcmi." + messages_[i].icon);
+        if (tex != ui_textures_.end() && tex->second.valid()) {
+            const SDL_Rect dst = {message_left() + kMessageIcon.x, layout[i].y + kMessageIcon.y,
+                                  kMessageIcon.w, kMessageIcon.h};
+            SDL_RenderCopy(renderer_, tex->second.handle(), nullptr, &dst);
+        }
+        int baseline = layout[i].y + font->ascender();
+        if (layout[i].lines.size() == 1)  // a single line is centred on the icon
+            baseline += kMessageIcon.y + (kMessageIcon.h - font->line_height()) / 2;
+        for (const std::string& text : layout[i].lines) {
+            const int x = message_left() + kMessageTextX;
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx)
+                    if (dx || dy)
+                        font->draw_text(renderer_, text.c_str(), x + dx, baseline + dy,
+                                        {0, 0, 0, 255});
+            font->draw_text(renderer_, text.c_str(), x, baseline, {255, 255, 255, 255});
+            baseline += font->line_height();
+        }
+    }
+}
+
+bool GameplayScene::click_message(int x, int y) {
+    const std::vector<MessageLayout> layout = layout_messages();
+    for (std::size_t i = 0; i < layout.size(); ++i) {
+        const SDL_Point p = {x - message_left(), y - layout[i].y};
+        if (!SDL_PointInRect(&p, &kMessageIcon)) continue;
+        if (SDL_GetModState() & KMOD_SHIFT)
+            messages_.clear();
+        else
+            messages_.erase(messages_.begin() + static_cast<std::ptrdiff_t>(i));
+        return true;
+    }
+    return false;
+}
+
+void GameplayScene::build(const std::string& building_id, int tx, int ty) {
+    const auto it = registry_->buildings().find(building_id);
+    if (it == registry_->buildings().end()) return;
+    const data::Building& type = it->second;
+    world::Region& reg = world_->region(active_region_index_);
+    // The original checks again when the command runs and drops it silently.
+    if (world::check_placement(reg, registry_->buildings(), type, tx, ty, money_)) return;
+    const world::PlacedBuilding placed = world::make_placed(building_id, type, tx, ty);
+
+    // Dwellings under the footprint are destroyed, and so is decoration.
+    for (std::size_t i = reg.buildings().size(); i-- > 0;) {
+        const world::PlacedBuilding& b = reg.buildings()[i];
+        if (b.x < tx + placed.width && tx < b.x + b.width &&
+            b.y < ty + placed.height && ty < b.y + b.height)
+            reg.remove_building(i);
+    }
+    std::unordered_map<int, world::TileConnectivity> cleared;
+    for (int y = ty; y < ty + placed.height; ++y) {
+        for (int x = tx; x < tx + placed.width; ++x) {
+            cleared.emplace(y * reg.width() + x, world::TileConnectivity{});
+
+            // The ground under a building changes (0x4dea80): page 9 for most,
+            // a resource building lays what its `dirt` says.
+            const int page = reg.terr_at(x, y) & 0x0f;
+            if (page == 1 || page == 2 || page == 9 || page == 10) continue;
+            if (type.type != "bres" || type.dirt == "bldg") reg.set_ground(x, y, 9);
+            else if (type.dirt == "reso") reg.set_ground(x, y, 10);
+        }
+    }
+    reg.clear_decorations(cleared);
+    reg.add_building(placed);
+    set_money(money_ - type.build_cost);
 }
 
 void GameplayScene::toggle_build_menu() {
@@ -667,39 +867,41 @@ void GameplayScene::toggle_build_menu() {
 
 void GameplayScene::apply_construction(const ConstructionResult& result) {
     if (!result.is_path) {
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Placement confirmed: '%s' at tile (%d, %d)",
-                    result.id.c_str(), result.tx, result.ty);
-        // TODO Stage 2: spawn the placed building.
+        build(result.id, result.tx, result.ty);
         return;
     }
     if (!path_plan_) return;
-    // TODO: charge path_plan_->price() once there is a treasury.
+    if (path_plan_->price() > money_) {
+        show_message("path");
+        return;
+    }
+    set_money(money_ - path_plan_->price());
     world::Region& region = world_->region(active_region_index_);
     region.set_connectivity(path_plan_->tiles());
     // A canal digs through trees and the like (0x4a4250); other paths do not.
     if (result.id == "cana") region.clear_decorations(path_plan_->tiles());
 }
 
-std::vector<bool> GameplayScene::blocked_tiles() const {
+std::vector<bool> GameplayScene::blocked_tiles(const std::string& path_type) const {
     const world::Region& reg = world_->region(active_region_index_);
     std::vector<bool> blocked(static_cast<std::size_t>(reg.width()) * reg.height(), false);
 
     // Every building blocks, except dwellings (removed by the path) and depots
-    // of the matching kind. Headquarters are the only buildings placed so far,
-    // and their depot kind ('none') lets nothing through.
-    for (const world::MapRegion& map_region : reg.regions()) {
-        const world::Headquarters& hq = map_region.headquarters;
-        const auto it = registry_->buildings().find(reg.culture_set() + ".head");
-        if (it == registry_->buildings().end()) continue;
-        for (int dy = 0; dy < it->second.footprint.height; ++dy) {
-            for (int dx = 0; dx < it->second.footprint.width; ++dx) {
-                const int x = static_cast<int>(hq.x) + dx;
-                const int y = static_cast<int>(hq.y) + dy;
+    // of the matching kind (road depots also let trails through).
+    for (const world::PlacedBuilding& b : reg.buildings()) {
+        const auto it = registry_->buildings().find(b.id);
+        if (it != registry_->buildings().end()) {
+            const data::Building& type = it->second;
+            if (type.category == "dwel") continue;
+            if (type.type == "bdep" &&
+                (type.category == path_type ||
+                 (type.category == "road" && path_type == "trai")))
+                continue;
+        }
+        for (int y = b.y; y < b.y + b.height; ++y)
+            for (int x = b.x; x < b.x + b.width; ++x)
                 if (x >= 0 && y >= 0 && x < reg.width() && y < reg.height())
                     blocked[static_cast<std::size_t>(y) * reg.width() + x] = true;
-            }
-        }
     }
     return blocked;
 }
@@ -721,7 +923,7 @@ void GameplayScene::start_path_plan(const std::string& path_type) {
         }
     }
     path_plan_.emplace(world_->region(active_region_index_), path_type, prices,
-                       blocked_tiles());
+                       blocked_tiles(path_type));
     preview_plan_.reset();
     preview_tx_ = preview_ty_ = -1;
 }
@@ -818,6 +1020,13 @@ void GameplayScene::on_build_menu_item_selected(const std::string& id) {
         path_plan_.reset();
         preview_plan_.reset();
         construction_mode_.enter_building(id);
+
+        // First-time tips, once per game (0x542ac0).
+        const auto it = registry_->buildings().find(id);
+        const char* tip = nullptr;
+        if (it != registry_->buildings().end() && it->second.type == "mark") tip = "bmar";
+        if (id == "dock") tip = "rivp";
+        if (tip && shown_tips_.insert(tip).second) show_message(tip, "tips");
     }
     sim_paused_ = true;
     if (build_menu_ptr_) {
@@ -833,6 +1042,7 @@ void GameplayScene::render_construction_overlays() {
     if (!construction_mode_.is_active() || !tr) return;
 
     std::vector<render::OverlayTileSet> overlays;
+    std::vector<render::OverlayTileSet> lit_buildings;  // drawn over the radius
 
     const ConstructionPhase ph = construction_mode_.phase();
 
@@ -854,8 +1064,51 @@ void GameplayScene::render_construction_overlays() {
             ots.footprint_w        = bldg.footprint.width;
             ots.footprint_h        = bldg.footprint.height;
             ots.exclusion_shape_id = bldg.exclusion_shape_id;
-            ots.is_valid           = true;  // TODO Stage 3+: run actual placement check
+            // Red where a click would be refused. The original keeps one colour;
+            // this is a deliberate OpenTE addition.
+            ots.is_valid = ph == ConstructionPhase::BuildingPinned ||
+                           !world::check_placement(world_->region(active_region_index_),
+                                                   registry_->buildings(), bldg, ptx, pty, money_);
+
+            // A market being placed lights up the buildings in its radius (0x54de20).
+            if (bldg.exclusion_shape_id != 0) {
+                const int cx = ptx + bldg.footprint.width / 2;
+                const int cy = pty + bldg.footprint.height / 2;
+                for (const world::PlacedBuilding& other :
+                     world_->region(active_region_index_).buildings()) {
+                    bool inside = false;
+                    for (int y = other.y; y < other.y + other.height; ++y)
+                        for (int x = other.x; x < other.x + other.width; ++x)
+                            inside = inside || world::in_radius(bldg.exclusion_shape_id, cx, cy, x, y);
+                    if (!inside) continue;
+                    render::OverlayTileSet lit;
+                    lit.anchor_tx = other.x;
+                    lit.anchor_ty = other.y;
+                    lit.footprint_w = other.width;
+                    lit.footprint_h = other.height;
+                    lit.color_override = render::kOverlayInRadius;
+                    lit_buildings.push_back(lit);
+                }
+            }
+            // Every existing market shows its radius while any building is being
+            // placed (0x542ac0 calls 0x54d8f0).
+            for (const world::PlacedBuilding& market :
+                 world_->region(active_region_index_).buildings()) {
+                if (market.radius == 0) continue;
+                render::OverlayTileSet circle;
+                circle.anchor_tx = market.x;
+                circle.anchor_ty = market.y;
+                circle.footprint_w = market.width;
+                circle.footprint_h = market.height;
+                circle.exclusion_shape_id = market.radius;
+                circle.show_footprint = false;
+                circle.radius_color = render::kOverlayMarketRadius;
+                overlays.push_back(circle);
+            }
             overlays.push_back(ots);
+            // Once pinned, the building's sprite replaces the footprint.
+            overlays.back().show_footprint = ph != ConstructionPhase::BuildingPinned;
+            overlays.insert(overlays.end(), lit_buildings.begin(), lit_buildings.end());
         }
     } else if (ph == ConstructionPhase::TrailPlacing ||
                ph == ConstructionPhase::TrailConfirm) {

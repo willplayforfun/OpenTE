@@ -61,6 +61,8 @@ struct Building {
     std::optional<std::string> look;
     std::string default_sprite;  // sprites.default
     int exclusion_shape_id = 0;  // 0=none; 4/6/8/10 for market tiers 1-4
+    bool aqua = false;           // stands partly in water (defa.aqua)
+    std::string dirt;            // ground a resource building lays: "bldg"/"reso"/"none"
 };
 
 inline void from_json(const nlohmann::json& j, Building& b) {
@@ -79,6 +81,8 @@ inline void from_json(const nlohmann::json& j, Building& b) {
         b.look = j.at("look").get<std::string>();
     }
     b.default_sprite = j.at("sprites").value("default", "");
+    b.aqua = j.value("aqua", false);
+    b.dirt = json_string_or(j, "dirt", "");
     if (b.type == "mark") {
         try {
             const int tier = std::stoi(b.category);  // "1"→4, "2"→6, "3"→8, "4"→10
@@ -278,6 +282,7 @@ struct Episode {
     nlohmann::json commodities;
     nlohmann::json demand;
     nlohmann::json movement_costs;
+    nlohmann::json starting_money;  // {"easy","medium","hard"}
 };
 
 inline void from_json(const nlohmann::json& j, Episode& e) {
@@ -289,6 +294,7 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
     e.commodities = j.value("commodities", nlohmann::json::object());
     e.demand = j.value("demand", nlohmann::json::object());
     e.movement_costs = j.value("movement_costs", nlohmann::json::object());
+    e.starting_money = j.value("starting_money", nlohmann::json::object());
 }
 
 // --- events.json -----------------------------------------------------------------

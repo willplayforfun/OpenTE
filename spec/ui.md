@@ -240,12 +240,21 @@ Per market building ([entities.md](entities.md)'s `MarketGood` list):
 - Name, ability ([entities.md](entities.md)'s `MerchantState.ability`),
   current order/destination, cargo manifest.
 
-### Placement-error tooltip
+### Placement-error message
 
-Maps each [input.md](input.md) `PlacementError` to a short player-facing
-string (e.g. `TooCloseToSameType` -> "Too close to another building of this
-type"). Keep this mapping in one table (`ui::placement_error_text(...)`) so
-adding a new `PlacementError` value is a one-line addition.
+A refused building or pathway click shows the original's own text,
+`uist.mess.<code>` from the string table (codes in [input.md](input.md) /
+the RE project's `building-placement-re.md`).
+
+Messages stack under the top bar at (10, 24), 10 px right of the side menu when
+it is open (owner confirmed): icon `d_ui` `bcmi.uerr` or
+`bcmi.tips` (32x32 at item offset 3,4), then white `seri`/12 text with a black
+outline from x=46. A single line is centred on the icon. Each lasts 15 seconds; clicking the icon dismisses it,
+shift-click dismisses all. Selecting a market or `dock` for the first time
+shows the tip `uist.mess.bmar` / `rivp`.
+
+While a building is being placed, every existing market's radius is drawn in
+yellow; the pending market's own radius is orange.
 
 ### Tech/advance dialog
 

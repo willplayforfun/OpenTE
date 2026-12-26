@@ -1,22 +1,12 @@
-"""Resolves a `bldg.{}` sprite path for a building defined in `data.{}`.
+"""Resolves a building's placed sprite in `bldg.{}`.
 
-`bldg.{}` (the sprite container) has 18 top-level culture/era sets matching
-`data.{}`'s `bldg` table (`chi1`, `chi2`, `eur1`-`eur5`, `ind1`-`ind3`,
-`mon1`/`mon2`, `per1`-`per3`) plus a few extra sets (`cher`, `defa`, `flag`,
-`regi`, `tbaz`).
-
-For most culture sets (`eur1`, `per1`, `ind1`, ...), each building's sprites
-live directly under `<culture>/<building_id>/`. For China (`chi1`/`chi2`),
-production buildings instead live under `cher/<look>/` where `look` is the
-building's `look` field from `data.{}` (e.g. `chi1.baza` has `look=cbaz`,
-sprites live at `cher/cbaz/`) -- `chi1`/`chi2` themselves only contain
-infrastructure (`dwel`, `dock`, `head`, ...) keyed by building id directly.
-
-Each building sprite directory has one subdirectory per rotation (`rot0`-
-`rot3`), and each rotation has a `terr` (ground-level) and/or `regi`
-sub-directory containing a `pla0` leaf -- the static placed-building sprite.
-This is a direct generalization of the path used by the toolchain spike
-(`["cher", "cbaz", "rot0", "terr", "pla0"]`).
+The EXE's rule (placement code, 0x4ac9f5): the set is `cher` when the
+building's `data.{}` record has the `cher` flag, else its culture set; the
+directory is the record's `look`, else the building id. Under it,
+`rot0/terr/pla0` (or `regi`) holds the image. A directory may also hold a
+*directory* named `pla0` (sprite metadata), so the image leaf is picked by
+kind. Buildings with several frames (farms, mines) keep them as numbered
+leaves inside that directory; frame 0 is used.
 """
 from __future__ import annotations
 
@@ -26,7 +16,7 @@ _ROTATIONS = ("rot0", "rot1", "rot2", "rot3")
 _LAYERS = ("terr", "regi")
 
 
-def _find_pla0(building_dir: DirNode) -> list[str] | None:
+def _find_pla0(building_dir: DirNode) -> list | None:
     for rot in _ROTATIONS:
         rot_entry = find_child(building_dir, rot)
         if rot_entry is None or rot_entry.dir is None:
@@ -35,35 +25,27 @@ def _find_pla0(building_dir: DirNode) -> list[str] | None:
             layer_entry = find_child(rot_entry.dir, layer)
             if layer_entry is None or layer_entry.dir is None:
                 continue
-            pla0 = find_child(layer_entry.dir, "pla0")
-            if pla0 is not None and pla0.kind == "leaf":
-                return [rot, layer, "pla0"]
+            entries = [c for c in layer_entry.dir.children if c.tag == "pla0"]
+            for c in entries:
+                if c.kind == "leaf" and c.size > 16:
+                    return [rot, layer, "pla0"], c
+            for c in entries:
+                if c.dir is None:
+                    continue
+                for frame in c.dir.children:
+                    if frame.tag == "\x00\x00\x00\x00" and frame.kind == "leaf":
+                        return [rot, layer, "pla0", "0"], frame
     return None
 
 
-def find_building_sprite_path(bldg_root: DirNode, culture: str, building_id: str,
-                                look: str | None) -> list[str] | None:
-    """Returns the path (list of tags, relative to `bldg_root`) to the
-    building's static placed-building sprite leaf, or None if not found.
-
-    Tries `<culture>/<building_id>/...` first, then falls back to
-    `cher/<look>/...` (China's indirection via the `look` field).
-    """
-    culture_entry = find_child(bldg_root, culture)
-    if culture_entry is not None and culture_entry.dir is not None:
-        building_entry = find_child(culture_entry.dir, building_id)
-        if building_entry is not None and building_entry.dir is not None:
-            tail = _find_pla0(building_entry.dir)
-            if tail is not None:
-                return [culture, building_id] + tail
-
-    if look:
-        cher_entry = find_child(bldg_root, "cher")
-        if cher_entry is not None and cher_entry.dir is not None:
-            look_entry = find_child(cher_entry.dir, look)
-            if look_entry is not None and look_entry.dir is not None:
-                tail = _find_pla0(look_entry.dir)
-                if tail is not None:
-                    return ["cher", look] + tail
-
-    return None
+def find_building_sprite(bldg_root: DirNode, culture: str, building_id: str,
+                          look: str | None, shared_look: bool) -> ChildEntry | None:
+    """Returns the leaf of the building's placed sprite, or None."""
+    set_entry = find_child(bldg_root, "cher" if shared_look else culture)
+    if set_entry is None or set_entry.dir is None:
+        return None
+    building_entry = find_child(set_entry.dir, look or building_id)
+    if building_entry is None or building_entry.dir is None:
+        return None
+    found = _find_pla0(building_entry.dir)
+    return found[1] if found else None

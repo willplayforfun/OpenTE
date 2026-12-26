@@ -25,6 +25,7 @@ std::optional<ConstructionResult> ConstructionMode::on_left_click() {
                                 trail_markers_.back().ty == cursor_ty_;
     switch (phase_) {
         case ConstructionPhase::BuildingAiming:
+            if (accept_building && !accept_building(cursor_tx_, cursor_ty_)) break;
             pinned_tx_ = cursor_tx_;
             pinned_ty_ = cursor_ty_;
             phase_     = ConstructionPhase::BuildingPinned;
@@ -37,7 +38,7 @@ std::optional<ConstructionResult> ConstructionMode::on_left_click() {
                     trail_markers_.push_back({cursor_tx_, cursor_ty_});
                 else if (const auto marker = accept_waypoint(cursor_tx_, cursor_ty_))
                     trail_markers_.push_back(*marker);
-            } else if (trail_markers_.size() > 1)
+            } else if (trail_markers_.size() > 1 && (!accept_path || accept_path()))
                 phase_ = ConstructionPhase::TrailConfirm;
             break;
         case ConstructionPhase::TrailConfirm:

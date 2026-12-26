@@ -73,125 +73,33 @@ needed at this scale.
 
 1. Player selects a building type from the build menu ([ui.md](ui.md)) ->
    `InputMode::PlacingBuilding`, with the selected `building_id`.
-2. Each frame, `pick_tile()` gives the hovered tile; compute the
-   building's footprint rect `{tx, ty, tx+w, ty+h}` (from
-   `buildings.json[building_id].footprint`).
-3. Run the **placement legality check** (below) against the current world
-   state. Render the highlight overlay ([rendering.md](rendering.md)):
-   blue/valid or red/invalid per tile in the footprint.
-4. Left-click pins the building and enters **confirm mode**: the building
-   sprite replaces the green footprint.
-5. In confirm mode, left-click confirms (issue a `PlaceBuildingCommand`:
-   deduct cost, spawn the entity — see [entities.md](entities.md)) and
-   **exits build mode**. Right-click goes back to placing the same building.
+2. Each frame, `pick_tile()` gives the hovered tile; the footprint follows it.
+   A market also shows its radius and lights up the buildings inside.
+3. The footprint turns red where the check below would refuse it. **This is an
+   OpenTE addition**: the original keeps one colour and only checks on click.
+4. Left-click runs the check. On failure the original's `uist.mess.*` text is
+   shown; on success the building is pinned and its sprite replaces the
+   footprint.
+5. In confirm mode, left-click confirms (checked again, cost deducted, building
+   spawned) and **exits build mode**. Right-click goes back to placing.
 
 Steps 4-5 are confirmed from play of the original.
 
-### Placement legality check (ported algorithm)
+### Placement legality
 
-This reproduces the original's decoded placement-legality checks (fully
-derived from RE analysis), restated as a clean function returning a typed
-reason instead of a magic int written to a global field:
+Implemented in `game/src/world/placement.cpp`; the full decoded rules, reason
+codes and commit effects are in the RE project's `building-placement-re.md`.
+In short: enough money; every tile on buildable ground (nibble 4, 5, 6, 9, 10,
+plus open sea for water buildings), clear of other buildings (dwellings
+excepted); only depots touch pathways, and road/trail depots need their path
+under every tile; ports need the right mix of land and water; market radii may
+not overlap; every other building needs a market radius, with one of each depot
+or demand building per market.
 
-```cpp
-enum class PlacementError {
-    Ok,
-    NoRailConnectivity,        // rail buildings need a rail connectivity bit
-    CapacityExceeded,          // recipe input exceeds building capacity
-    OverlapsBlockingEntity,    // tile occupied by a non-overlap-allowing entity
-    TooManyBlockedNeighbors,   // too many impassable/occupied neighbor tiles
-    CanalNotAdjacentToWater,   // canal buildings need adjacent navigable water
-    OverlapsExistingFootprint, // AABB overlap with another entity's footprint
-    SpecialAdjacencyFailed,    // building-category adjacency requirement not met
-    TooCloseToSameType,        // minimum-spacing rule vs. same building type
-    InvalidTerrain,            // tile's terrain/connectivity mask disallows this building
-};
-
-PlacementError check_placement(const World& world, const Building& b,
-                                glm::ivec2 origin, int player_id);
-```
-
-High-level algorithm (per footprint tile `(tx,ty)` in
-`[origin.x, origin.x+w) x [origin.y, origin.y+h)`), returning the **first**
-failing check (matching the original's "return false with reason code"
-short-circuit behavior):
-
-1. **Terrain** (`InvalidTerrain`): the tile's connectivity mask must allow
-   this building's terrain category, and pathway placements may only extend
-   a network the tile already has a connectivity bit for (byte0=Trail,
-   byte1=Road, byte2=Rail — see [world-and-maps.md](world-and-maps.md)'s
-   connectivity mask). The clone derives this from `buildings.json.terrain`
-   and the tile's terrain type.
-2. **Entity overlap** (`OverlapsBlockingEntity` / `OverlapsExistingFootprint`):
-   the tile must not fall inside another entity's footprint, unless that
-   entity explicitly allows co-location. The clone gives each entity kind an
-   `allows_overlap` flag, defaulting to `false`. **Dwellings are the
-   exception**: a building may be placed over a dwelling, which destroys the
-   dwelling at no extra cost (confirmed from play of the original; the game's
-   `uist.mess.over` reads "Can't build on top of existing structures (except
-   dwellings).").
-3. **Rail connectivity** (`NoRailConnectivity`, rail buildings only): at
-   least one footprint tile must have a rail connectivity bit set
-   ([world-and-maps.md](world-and-maps.md)'s `rail` mask).
-4. **Canal water adjacency** (`CanalNotAdjacentToWater`, canal-type
-   buildings only): at least one footprint tile must be adjacent to a
-   navigable-water tile.
-5. **Blocked-neighbor count** (`TooManyBlockedNeighbors`): the original's
-   primary blocked-neighbor check works as follows: across all footprint
-   tiles, count tiles whose "primary direction" neighbor has
-   connectivity-mask byte0 (Trail) `& 0xf == 2`; reject if that count is
-   **> 1**. The clone's "at most one footprint-edge tile adjacent to a
-   category-2 trail/road tile" check is a direct port of this part. **Gap**:
-   there are *additional* fallback rejections (a second "diagonal-blocked"
-   tile counter plus per-tile "corner flags", each compared against small
-   constants) that could not be fully isolated arithmetically — the
-   original's full `TooManyBlockedNeighbors` predicate is confirmed to be
-   **stricter** than the primary check above, but the exact diagonal/corner
-   thresholds are not known. See Open questions.
-6. **Capacity check** (`CapacityExceeded`, recipe-producing buildings): the
-   numerator is `data.bldg.<episode>.<recipe_id>.cost` (already extracted,
-   known field). **Gap**: the denominator (a virtual call on an unidentified
-   runtime object — likely a per-building or per-player "capacity" accessor)
-   was not resolved, so the comparison `cost > capacity` cannot be ported.
-   Until the denominator's source is found, this check has **no original
-   behavior to replicate** for the clone — see Open questions.
-7. **Footprint overlap with other entities** (`OverlapsExistingFootprint`):
-   AABB-overlap test of the new footprint against existing entities' rects.
-8. **Special-type adjacency** (`SpecialAdjacencyFailed`): RE analysis
-   resolved that the original looks up `data.bldg.defa.<id>.type` and
-   **every one of the 153 buildings** falls into one of four categories
-   (`bpro`/`bdem`/`bdep`/`bres`) — this is a type-category branch that
-   applies to *all* buildings, not a small ports/temples allowlist as
-   earlier speculated. **Gap**: what each category-branch actually *checks*
-   (the adjacency rule itself — e.g. what tile/entity a `bpro` building
-   must be adjacent to) was not decoded; two type-tag globals that the
-   dispatcher reads are zero-initialized and set at runtime, so dynamic
-   analysis would be needed to pin them down. The clone can populate
-   `buildings.json[id].type` (`bpro`/`bdem`/`bdep`/`bres`) from
-   already-decoded data now, but `requires_adjacent_type`'s per-category
-   *rule* remains undesigned pending that RE work — see Open questions.
-9. **Minimum-spacing rule** (`TooCloseToSameType`): no footprint tile may be
-   within Chebyshev distance 1 of an existing entity of the **same building
-   type** (and, per the original, same area/region scope). This prevents
-   e.g. two markets from being built adjacent to each other.
-
-[ui.md](ui.md) maps each `PlacementError` to a player-facing tooltip string.
-
-### Footprint "shape" (exclusion radius)
-
-The original's hover-time check additionally supports **non-rectangular
-"shapes"** for occupancy/exclusion-radius tests (a `shape_id` selects a
-per-row horizontal-extent table — e.g. "no other market within N tiles in a
-diamond pattern"). RE analysis extracted the 4 underlying
-`(min_dx, max_dx)`-per-row tables (`shape_id` 4/6/8/10; `shape_id`
-5/7/9/other = "no shape" = footprint-only), each following `(-(r), r-1)` per
-row for an increasing per-row radius `r` (a diamond/circle, larger
-`shape_id` = larger radius) — this part is concrete, real game data.
-
-**Mapping** (from the RE recorded in
-[construction-mode-plan.md](../implementation/construction-mode-plan.md)): only
-markets have an exclusion shape. Trading Post = 4, Market = 6, Bazaar = 8,
-Emporium = 10; every other building has none. The game code implements this.
+On confirm the ground under the building changes (page 9, or 10 for some
+resource sites), dwellings and decoration under it are removed, and the cost is
+paid. Starting money is the episode's `play` record; with no difficulty choice
+yet, OpenTE uses medium.
 
 ## Pathway construction
 
@@ -253,26 +161,6 @@ the local human player's transactions (matches the original's behavior).
 
 ## Open questions / RE gaps
 
-Most placement-legality internals are resolved at the RE level. The items
-below are the **specific remaining RE gaps** (not design decisions) that
-block a full port of `check_placement`; each is tracked in
-[`implementation/spec-deviations.md`](../implementation/spec-deviations.md):
-
-- **OPEN — `CapacityExceeded` denominator** (spec-deviations item 6): the
-  numerator (`data.bldg.<episode>.<recipe_id>.cost`) is known, but the
-  denominator is a virtual call on an unidentified runtime object. Without
-  it, there is no original comparison to port — confirm via dynamic analysis
-  whether this check ever actually fires in practice before deciding the
-  clone's behavior (no-op vs. designing a "capacity" mechanic around `cost`).
-- **OPEN — `TooManyBlockedNeighbors` additional checks**
-  (spec-deviations item 1): the primary blocked-neighbor check is fully
-  ported (step 5 above), but the original's full predicate also folds in a
-  second "diagonal-blocked" counter and per-tile corner flags whose exact
-  thresholds weren't isolated — the original is confirmed **stricter** than
-  the primary-only port.
-- **OPEN — `SpecialAdjacencyFailed` per-category rules**
-  (spec-deviations item 7): `defa.type` ∈ {`bpro`,`bdem`,`bdep`,`bres`} is
-  known for all 153 buildings, but what each category's adjacency check
-  actually *requires* (the dispatch branches' effects, plus two
-  runtime-initialized type-tag values) wasn't decoded —
-  `requires_adjacent_type` has no rule to populate yet.
+Listed at the end of `building-placement-re.md`: market membership, availability
+by technology (the build menu currently lists every building of the culture),
+sprite rotations and signposts.

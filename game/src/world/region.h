@@ -67,6 +67,16 @@ enum class TerrainType : std::uint8_t {
     Impassable   = 3,
 };
 
+/// A building standing on the map.
+struct PlacedBuilding {
+    std::string id;  // key into the buildings table, "<culture>.<id>"
+    int x = 0;       // top tile of the footprint
+    int y = 0;
+    int width = 1;
+    int height = 1;
+    int radius = 0;  // market radius shape (4/6/8/10); 0 = not a market
+};
+
 class Region {
 public:
     /// Loads and decodes `path` (a `maps/<id>.json` file).
@@ -115,6 +125,20 @@ public:
     /// Removes the decorations standing on the given tiles (keyed `ty * width + tx`).
     void clear_decorations(const std::unordered_map<int, TileConnectivity>& tiles);
 
+    const std::vector<PlacedBuilding>& buildings() const { return buildings_; }
+    void add_building(PlacedBuilding building) { buildings_.push_back(std::move(building)); }
+    /// Removes the buildings listed by index in `buildings()`, highest first.
+    void remove_building(std::size_t index) {
+        buildings_.erase(buildings_.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+
+    /// Changes the terrain page (low nibble of `terr`) of a tile.
+    void set_ground(int tx, int ty, int page) {
+        const std::size_t i = static_cast<std::size_t>(ty) * width_ + tx;
+        terr_[i] = static_cast<std::uint8_t>((terr_[i] & 0xf0) | page);
+        texture_index_[i] = static_cast<std::uint8_t>(page);
+    }
+
     const std::vector<MapRegion>& regions() const { return regions_; }
     const std::vector<Decoration>& decorations() const { return decorations_; }
     const std::vector<City>& cities() const { return cities_; }
@@ -135,6 +159,7 @@ private:
     std::uint8_t sea_level_ = 0;
     std::vector<MapRegion> regions_;
     std::vector<Decoration> decorations_;
+    std::vector<PlacedBuilding> buildings_;
     std::vector<City> cities_;
     std::vector<SpecialPoint> special_points_;
 };

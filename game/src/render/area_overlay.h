@@ -18,6 +18,13 @@ inline constexpr SDL_Color kOverlayExclusion = {255, 192,   0, 102};  // orange-
 inline constexpr SDL_Color kOverlayValid     = {  0, 210,   0,  51};  // green at 20%
 inline constexpr SDL_Color kOverlayInvalid   = {255,   0,   0,  51};  // red   at 20%
 
+// Buildings inside the radius of a market being placed.
+inline constexpr SDL_Color kOverlayInRadius  = {255, 187,  52, 102};
+
+// Radius of every existing market while a building is being placed (0x54d8f0,
+// EXE colour 0xff00ffff).
+inline constexpr SDL_Color kOverlayMarketRadius = {255, 255,   0,  51};
+
 /// Description of one colored tile region to overlay on the terrain surface.
 struct OverlayTileSet {
     // Top-left corner of the building footprint (cursor tile = placement anchor).
@@ -31,6 +38,8 @@ struct OverlayTileSet {
     //   true  → kOverlayValid   (cyan, A=51)   — RE-confirmed HiliteSquare valid path
     //   false → kOverlayInvalid (red,  A=51)   — RE-confirmed HiliteSquare blocked path
     bool is_valid = true;
+    bool show_footprint = true;  // false = radius only
+    SDL_Color radius_color = {0, 0, 0, 0};  // .a > 0 overrides kOverlayExclusion
 
     // Optional explicit footprint color. When .a > 0, overrides the is_valid color.
     // Use for trail-marker tiles or other non-validity-based highlights.
@@ -48,16 +57,6 @@ public:
                 const std::vector<OverlayTileSet>& overlays);
 
 private:
-    struct DiamondExtent { int min_dx, max_dx; };
-
-    // RE-confirmed shape tables (EXE VA 0x632ab4..0x632bd4).
-    // kShapeExtents[i] is indexed by shape_id_index = (shape_id - 4) / 2.
-    static const DiamondExtent kShapeExtents[4][20];
-    static const int           kShapeHalfHeights[4];  // {4, 6, 8, 10}
-
-    // Returns the table index (0-3) for shape_id 4/6/8/10, or -1 otherwise.
-    static int shape_index(int shape_id);
-
     // Draws one isometric tile quad with height displacement, no texture.
     void render_tile_quad(SDL_Renderer* renderer,
                           const Camera& camera,

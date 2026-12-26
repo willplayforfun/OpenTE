@@ -145,6 +145,9 @@ def extract_buildings(data: bytes, root: DirNode,
                 "military": bool(fv(base_fields, "mili", 0)),
                 "religion": bool(fv(base_fields, "reli", 0)),
                 "look": look,
+                "shared_look": bool(fv(fields, "cher", 0)),
+                "aqua": bool(fv(base_fields, "aqua", 0)),
+                "dirt": fv(base_fields, "dirt"),
                 "sprites": {"default": f"bldg.{culture}.{tag}"},
             }
 

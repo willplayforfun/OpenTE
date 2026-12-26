@@ -29,24 +29,11 @@ For each open item, decide one of:
 These are the highest-priority items: the original's behavior is partially
 characterized, but the spec uses a looser stand-in.
 
-### 1. Blocked-neighbor placement rule (additional diagonal checks)
+### 1. Red footprint while hovering (deliberate)
 
-- **Spec**: [input.md](../spec/input.md) step 5 of the placement-legality
-  algorithm
-- **What the spec says**: The "at most one footprint-edge tile adjacent to a
-  category-2 trail/road tile" rule is a direct, confirmed port. However, the
-  original has **two additional** diagonal-blocked-neighbor checks that make
-  placement *stricter* than the spec's current rule. These additional checks
-  use a second diagonal-blocked counter plus per-tile corner flags, with
-  thresholds that haven't been arithmetically isolated.
-- **What's needed**: The exact counter comparisons and threshold constants for
-  the two additional rejection reasons. This would be a straightforward RE
-  task (tracing two specific code paths).
-- **Impact**: Some placements the clone allows would be rejected by the
-  original. Visible during gameplay as "I could build here in OpenTE but not
-  in the original" — a fidelity issue for tight map layouts.
-- **Status**: **Open** — partially resolved (main rule ported), additional
-  strictness pending.
+- The original draws one colour and only checks on click. OpenTE turns the
+  footprint red on illegal spots, at the project owner's request.
+- **Status**: **Accepted**.
 
 ### 2. Exclusion-radius shapes (building → shape mapping)
 
@@ -69,9 +56,7 @@ characterized, but the spec uses a looser stand-in.
 - **Spec**: [input.md](../spec/input.md) "Pathway construction"
 - **Done**: confirmed by the owner against the original (2026-12-26),
   along with road, rail and diagonal bridges and costs.
-- **Related gap**: no treasury exists yet, so no pathway price is charged and
-  the "can't afford" message (`uist.mess.path`) is not shown.
-- **Status**: **Open**.
+- **Status**: **Resolved** — prices are charged and `uist.mess.path` is shown.
 
 ### 4. Price-update formula inputs (`trend` / `N_i` / `RATIO`)
 
@@ -116,35 +101,12 @@ a clone-side design decision. Lower priority than Tier 1 (there's no known
 algorithm being skipped), but still worth attention since some are core
 "can I build here?" checks.
 
-### 6. Capacity check denominator
+### 6. / 7. Capacity and adjacency checks — resolved
 
-- **Spec**: [input.md](../spec/input.md) step 6 of the placement-legality
-  algorithm
-- **What the spec says**: The numerator (a per-building `cost` field) is
-  known and extracted. The denominator (a value returned by a virtual call on
-  an unidentified runtime object) is **completely unresolved** — the capacity
-  check literally cannot be ported yet.
-- **What's needed**: Identification of the runtime object and what its
-  virtual method returns (likely a max-capacity or budget value). Needs
-  dynamic analysis (breakpoint in a save where the check fires).
-- **Impact**: The clone currently skips this check entirely. This could allow
-  placements the original would reject as over-capacity.
-- **Status**: **Open**.
-
-### 7. Special-type adjacency rules
-
-- **Spec**: [input.md](../spec/input.md) step 8 of the placement-legality
-  algorithm
-- **What the spec says**: Every building has one of 4 categories (`bpro`,
-  `bdem`, `bdep`, `bres`) — confirmed for all 153 buildings. **What each
-  category's adjacency rule actually checks** is undecoded. The clone has
-  no rule to populate the `requires_adjacent_type` field yet.
-- **What's needed**: Decode each of the 4 category dispatch branches to
-  understand what tile conditions they enforce. Two runtime-initialized
-  globals also need identification (likely via dynamic analysis).
-- **Impact**: A known placement-legality check from the original with no
-  clone-side rule at all yet.
-- **Status**: **Open**.
+They were the money check and the market rules; see the RE project's
+`building-placement-re.md`. Still missing from messages: their sounds, and
+the original narrows them for the minimap. Still approximated: market membership (for "one per
+market") counts any footprint tile in the radius.
 
 ### 8. Terrain band → terrain-type mapping
 

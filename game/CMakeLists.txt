@@ -37,6 +37,7 @@ add_executable(opente
     src/render/texture.cpp
     src/world/region.cpp
     src/world/pathway.cpp
+    src/world/placement.cpp
     src/world/world.cpp
     src/ui/panel.cpp
     src/ui/manager.cpp
