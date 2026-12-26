@@ -230,6 +230,17 @@ void RegionMapView::render_labels(SDL_Renderer* renderer, render::FontCache& fon
     }
 }
 
+SDL_Point RegionMapView::position_of(const world::Region& region,
+                                     const render::TerrainRenderer& terrain,
+                                     const ui::Rect& area, int col, int row) const {
+    const Projection p = projection(region, area);
+    const render::Vec2 v = render::tile_to_world(static_cast<float>(col),
+                                                 static_cast<float>(row));
+    const float lift = terrain.sample_height(col, row) * render::kPixelsPerAltiUnit;
+    return {static_cast<int>(std::lround(p.x + v.x * p.zoom)),
+            static_cast<int>(std::lround(p.y + (v.y - lift) * p.zoom))};
+}
+
 std::vector<RegionMapView::Key> RegionMapView::layout_keys(const world::Region& region,
                                                            const ui::Rect& area) const {
     std::vector<Key> keys;

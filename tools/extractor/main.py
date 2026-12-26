@@ -26,7 +26,8 @@ from .containers.container import DirNode, load, parse_tree
 from .game_directory import GameDirectory, find_game_directory
 from .manifest import Manifest, MapEntry, SpriteEntry, TableEntry, write_manifest
 from .maps.region import extract_map, get_map_culture
-from .sprites.buildings import find_building_sprite
+from .sprites.buildings import (SIGNPOST_IDS, SIGNPOST_ROTATIONS, find_building_sprite,
+                                find_signpost_sprite)
 from .sprites.decorations import extract_decoration_sprites
 from .sprites.font import extract_fonts
 from .sprites.sprite import decode_sprite, write_png_rgba
@@ -237,6 +238,22 @@ def _extract_maps(
                                                 building_id, output_dir)
         if sprite_entry is not None:
             sprite_entries[sprite_id] = sprite_entry
+
+    sprites_dir = output_dir / "sprites"
+    sprites_dir.mkdir(parents=True, exist_ok=True)
+    for signpost_id in SIGNPOST_IDS:
+        for rotation in SIGNPOST_ROTATIONS:
+            leaf = find_signpost_sprite(bldg_root, signpost_id, rotation)
+            sprite = None if leaf is None else decode_sprite(bldg_data, leaf.abs_off, leaf.size)
+            if sprite is None:
+                print(f"  warning: no signpost sprite {signpost_id} rot{rotation}")
+                continue
+            sprite_id = f"bldg.cher.{signpost_id}.rot{rotation}"
+            file = f"sprites/{sprite_id}.png"
+            write_png_rgba(output_dir / file, sprite.width, sprite.height, sprite.rgba)
+            sprite_entries[sprite_id] = SpriteEntry(
+                id=sprite_id, file=file, width=sprite.width, height=sprite.height,
+                anchor_x=sprite.anchor_x, anchor_y=sprite.anchor_y)
 
     return map_entries, list(sprite_entries.values())
 

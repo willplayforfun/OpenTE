@@ -163,4 +163,4 @@ the local human player's transactions (matches the original's behavior).
 
 Listed at the end of `building-placement-re.md`: market membership, availability
 by technology (the build menu currently lists every building of the culture),
-sprite rotations and signposts.
+sprite rotations and the placing of episode-start signposts.

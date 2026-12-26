@@ -1,6 +1,8 @@
 #include "ui/main_menu_scene.h"
 
+#include <sstream>
 #include <string>
+#include <vector>
 
 #include "render/font.h"
 
@@ -14,6 +16,15 @@ static constexpr SDL_Color kWhite  = {255, 255, 255, 255};
 static constexpr SDL_Color kDim    = {100,  75,  19, 160};
 // Drop shadow behind all button text.
 static constexpr SDL_Color kShadow = {  0,   0,   0, 255};
+// Confirmation dialog text: COLORREF 0x75bfde.
+static constexpr SDL_Color kDialogText = {222, 191, 117, 255};
+
+// Its rects, from the constructor (0x484780), centred on the 1024x768 canvas.
+static constexpr SDL_Rect kDialog = {(1024 - 389) / 2, (768 - 165) / 2, 389, 165};
+static constexpr SDL_Rect kDialogTitle = {kDialog.x + 56, kDialog.y + 12, 277, 21};
+static constexpr SDL_Rect kDialogBody = {kDialog.x + 46, kDialog.y + 51, 304, 73};
+static constexpr SDL_Rect kOkay = {kDialog.x + 91, kDialog.y + 132, 81, 23};
+static constexpr SDL_Rect kCancel = {kDialog.x + 219, kDialog.y + 132, 81, 23};
 
 // See documentation/main-menu-re.md "Widget rectangles".
 const MainMenuScene::Button MainMenuScene::kButtons[] = {
@@ -45,6 +56,15 @@ MainMenuScene::MainMenuScene(SDL_Window* window,
     lbak_ = render::Texture::load(renderer_, ui_dir / "lbak.png");
 
     fonts_.init(renderer_, fonts_dir);
+
+    const auto art_dir = registry.game_data_dir() / "sprites" / "ui" / "a_ui";
+    confirm_back_ = render::Texture::load(renderer_, art_dir / "cdlg" / "back.png");
+    confirm_button_ = render::Texture::load(renderer_, art_dir / "stdc" / "wbut.png");
+    confirm_title_ = registry.text("uist.misc.quti", "Quit Game Confirmation");
+    confirm_text_ = registry.text("uist.misc.qume",
+                                  "The current game will be lost. Are you sure you wish to quit?");
+    okay_label_ = registry.text("uist.misc.okay", "Okay");
+    cancel_label_ = registry.text("uist.misc.canc", "Cancel");
 }
 
 MainMenuScene::~MainMenuScene() {
@@ -53,6 +73,10 @@ MainMenuScene::~MainMenuScene() {
 }
 
 bool MainMenuScene::handle_event(const SDL_Event& event) {
+    if (confirming_) {
+        handle_confirm_event(event);
+        return false;
+    }
     switch (event.type) {
     case SDL_MOUSEMOTION:
         hovered_ = hit_button(event.motion.x, event.motion.y);
@@ -76,8 +100,10 @@ bool MainMenuScene::handle_event(const SDL_Event& event) {
         break;
 
     case SDL_KEYDOWN:
-        if (event.key.keysym.sym == SDLK_ESCAPE)
-            wants_quit_ = true;
+        if (event.key.keysym.sym == SDLK_ESCAPE && !event.key.repeat) {
+            confirming_ = true;
+            hovered_ = pressed_ = -1;
+        }
         break;
 
     default:
@@ -93,6 +119,7 @@ void MainMenuScene::render() {
     SDL_RenderClear(renderer_);
     render_background();
     render_buttons();
+    if (confirming_) render_confirm();
 }
 
 void MainMenuScene::render_background() {
@@ -131,6 +158,71 @@ void MainMenuScene::render_buttons() {
     }
 }
 
+MainMenuScene::Choice MainMenuScene::confirm_hit(int mx, int my) {
+    const SDL_Point p{mx, my};
+    if (SDL_PointInRect(&p, &kOkay)) return Choice::Okay;
+    if (SDL_PointInRect(&p, &kCancel)) return Choice::Cancel;
+    return Choice::None;
+}
+
+void MainMenuScene::handle_confirm_event(const SDL_Event& event) {
+    if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE &&
+        !event.key.repeat) {
+        confirming_ = false;
+        confirm_pressed_ = Choice::None;
+    } else if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
+        confirm_pressed_ = confirm_hit(event.button.x, event.button.y);
+    } else if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
+        const Choice choice = confirm_hit(event.button.x, event.button.y);
+        if (choice != Choice::None && choice == confirm_pressed_) {
+            if (choice == Choice::Okay) wants_quit_ = true;
+            confirming_ = false;
+        }
+        confirm_pressed_ = Choice::None;
+    }
+}
+
+void MainMenuScene::render_confirm() {
+    if (confirm_back_.valid())
+        SDL_RenderCopy(renderer_, confirm_back_.handle(), nullptr, &kDialog);
+
+    render::BitmapFont* font = fonts_.get("seri", 11);
+    const int cell = font ? font->ascender() + font->descender() + 1 : 0;
+    const auto line = [&](const std::string& text, int y, const SDL_Rect& box, int press) {
+        const int x = box.x + (box.w - font->measure_text(text.c_str())) / 2;
+        font->draw_text_shadowed(renderer_, text.c_str(), x, y + font->ascender() + press,
+                                 kDialogText, kShadow);
+    };
+    const auto button = [&](Choice choice, const SDL_Rect& box, const std::string& label) {
+        const bool down = confirm_pressed_ == choice;
+        // The art holds the normal and pressed frames side by side.
+        const SDL_Rect src{down ? box.w : 0, 0, box.w, box.h};
+        if (confirm_button_.valid())
+            SDL_RenderCopy(renderer_, confirm_button_.handle(), &src, &box);
+        if (font) line(label, box.y + (box.h - cell) / 2, box, down ? 1 : 0);
+    };
+    button(Choice::Okay, kOkay, okay_label_);
+    button(Choice::Cancel, kCancel, cancel_label_);
+    if (!font) return;
+
+    line(confirm_title_, kDialogTitle.y + (kDialogTitle.h - cell) / 2, kDialogTitle, 0);
+
+    std::vector<std::string> lines(1);
+    std::istringstream words(confirm_text_);
+    for (std::string word; words >> word;) {
+        const std::string longer = lines.back().empty() ? word : lines.back() + " " + word;
+        if (!lines.back().empty() && font->measure_text(longer.c_str()) > kDialogBody.w)
+            lines.push_back(word);
+        else
+            lines.back() = longer;
+    }
+    int y = kDialogBody.y + (kDialogBody.h - cell * static_cast<int>(lines.size())) / 2;
+    for (const std::string& text : lines) {
+        line(text, y, kDialogBody, 0);
+        y += cell;
+    }
+}
+
 int MainMenuScene::hit_button(int mx, int my) const {
     for (int i = 0; i < kButtonCount; ++i) {
         const SDL_Rect& r = kButtons[i].rect;
@@ -142,8 +234,10 @@ int MainMenuScene::hit_button(int mx, int my) const {
 
 void MainMenuScene::activate(int idx) {
     const char* id = kButtons[idx].id;
-    if (std::string(id) == "quit")
-        wants_quit_ = true;
+    if (std::string(id) == "quit") {
+        confirming_ = true;
+        hovered_ = -1;
+    }
     else if (std::string(id) == "game")
         wants_start_game_ = true;
     // load, tuto, high, opts, cred: not yet implemented.

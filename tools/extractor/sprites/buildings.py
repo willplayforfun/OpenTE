@@ -38,6 +38,25 @@ def _find_pla0(building_dir: DirNode) -> list | None:
     return None
 
 
+SIGNPOST_IDS = ("sptr", "spro", "spra", "spca", "spde")
+SIGNPOST_ROTATIONS = (1, 3, 5, 7)
+
+
+def find_signpost_sprite(bldg_root: DirNode, signpost_id: str, rotation: int) -> ChildEntry | None:
+    """Returns `cher/<id>/rot<rotation>/terr/pla0` (0x51dc00). Signposts
+    are shared by all cultures and use only the odd rotations."""
+    entry = None
+    node = bldg_root
+    for tag in ("cher", signpost_id, f"rot{rotation}", "terr", "pla0"):
+        if node is None:
+            return None
+        entry = find_child(node, tag)
+        if entry is None:
+            return None
+        node = entry.dir
+    return entry if entry is not None and entry.kind == "leaf" else None
+
+
 def find_building_sprite(bldg_root: DirNode, culture: str, building_id: str,
                           look: str | None, shared_look: bool) -> ChildEntry | None:
     """Returns the leaf of the building's placed sprite, or None."""

@@ -134,12 +134,11 @@ generated/consumed.
 
 ### Signposts, Beacons, Special Resources
 
-- **Signposts** (`Signpost` in the original) mark waypoints/decision points
-  on the pathway network for AI route-finding — in the clone, these can be
-  implicit (any tile junction in the connectivity graph) rather than
-  separate entities, **unless** playtesting shows AI routing needs explicit
-  named waypoints for performance/legibility. Start without a separate
-  `Signpost` entity kind; revisit if needed.
+- **Signposts** link two regions: each names a `mate` signpost in the other.
+  They are one-tile solid objects, drawn with the destination's name above, and
+  right-clicking one opens a window that can switch to that region. Pathways
+  cross a signpost only on its own network, and markets and depots keep a tile
+  clear of it. See `map-views-re.md` in the RE project.
 - **Beacons** (city-name labels) are part of [world-and-maps.md](world-and-maps.md)'s
   `cities` and don't need a separate runtime entity beyond the market
   building they label.

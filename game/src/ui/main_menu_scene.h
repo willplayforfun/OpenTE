@@ -2,6 +2,8 @@
 
 #include <SDL.h>
 
+#include <string>
+
 #include "core/scene.h"
 #include "data/registry.h"
 #include "render/font_cache.h"
@@ -47,6 +49,12 @@ private:
     static constexpr int kLogicalW = 1024;
     static constexpr int kLogicalH = 768;
 
+    /// The quit confirmation's two buttons.
+    enum class Choice { None, Okay, Cancel };
+
+    void render_confirm();
+    void handle_confirm_event(const SDL_Event& event);
+    static Choice confirm_hit(int mx, int my);
     void render_background();
     void render_buttons();
     int  hit_button(int mx, int my) const;
@@ -56,6 +64,14 @@ private:
     SDL_Renderer* renderer_ = nullptr;
 
     render::Texture lbak_;
+    render::Texture confirm_back_;
+    render::Texture confirm_button_;
+    std::string confirm_title_;
+    std::string confirm_text_;
+    std::string okay_label_;
+    std::string cancel_label_;
+    bool confirming_ = false;
+    Choice confirm_pressed_ = Choice::None;
 
     render::FontCache fonts_;
 

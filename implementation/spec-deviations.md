@@ -258,12 +258,34 @@ Choices made by the project owner; do not "fix" these.
 
 ---
 
+## Escape and windows
+
+Choices made by the project owner; do not "fix" these.
+
+- Escape, one step per press. Terrain view: leaves construction placement, then
+  closes the side menu, then the newest signpost window, then returns to the
+  main menu. Region and Episode Map: closes a signpost window, else returns to
+  the terrain view. Main menu: opens the quit confirmation; Escape cancels it.
+- The quit confirmation is always shown (Escape and the Quit button). The
+  original skips it when no game would be lost.
+- Signpost windows close when the view or region changes. In the original they
+  stay up until closed.
+
+---
+
 ## Gaps in the Region Map and Episode Map
 
 See `documentation/map-views-re.md` in the RE project. Missing because the
 systems behind them don't exist yet: the Episode Map's score rows and
-"Scores as of [date]" line; market name labels; the right-click detail window;
-the two view sounds. Added by OpenTE: Escape does nothing in them.
+"Scores as of [date]" line; market name labels; the right-click building windows;
+the two view sounds. For Escape in them, see "Escape and windows".
+
+---
+
+## Signpost labels and zoom
+
+The original terrain view does not zoom. OpenTE keeps the gap between a
+signpost's name and the top of its sprite the same at every camera zoom.
 
 ---
 

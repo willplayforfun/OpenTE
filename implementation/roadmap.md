@@ -22,10 +22,22 @@ Left to do, each waiting on a feature that doesn't exist yet or on decoding:
 
 - Market name labels (markets have no names yet).
 - Scores list and "Scores as of [date]" (needs opponents, scoring, calendar).
-- Right-click detail window for buildings and signposts. The terrain view
-  doesn't draw signposts yet either; the RE project's `map-views-re.md` has
-  the owner's screenshot of the signpost window written up.
+- Right-click detail windows for buildings.
 - Pressed-state text offset on the Episode Map's region names.
+
+**Signposts** are drawn in the terrain view, and right-clicking one (there or
+on the Region Map) opens its window (`gameplay/signpost_window.*`; layout in the
+RE project's `map-views-re.md`). The window can be dragged by anything but its buttons (the original's grab area
+is not established). Escape and the quit confirmation are described in
+`spec-deviations.md`. Returning to
+the main menu discards the game, as there is no Resume yet.
+Placement refuses any building on a signpost (`over`) and a market or depot
+beside one (`cbns`), and pathways only cross a signpost of their own network
+(`0x521650`, the same rule as depots). The destination's name is drawn over each
+signpost; Shift-S hides it. The owner has checked the names (position, zoom,
+hiding) in game; the window, Escape handling and the signpost placement and
+pathway rules are not yet confirmed. Still to do: the bandit presence and force
+lines (no combat yet) and event icons.
 
 **Stages 2 and 3** (building and pathway placement) are implemented:
 legality, confirm flow, spawning, ground change, costs and starting money.
@@ -36,13 +48,13 @@ Deliberate deviations: build mode stays active after a pathway; the building
 footprint turns red on illegal spots.
 
 Not done: build menu gating by technology, difficulty choice (medium is used),
-signposts in the terrain view, sounds, 11 buildings without a sprite (`mon1`/`mon2` markets and
+sounds, 11 buildings without a sprite (`mon1`/`mon2` markets and
 caravansary, `eur3`/`eur4` school).
 
 Game data must be re-extracted (`shared_look`, `aqua`, `dirt`,
 `starting_money`, building sprites, and for the map views: building colours,
 `map_colors`, episode `map_art`/`rank`/`signs`, signposts filed in `grou`,
-and a string-table fix).
+a string-table fix, and signposts' `rotation` and sprites).
 
 Build and run: VS Code tasks in `.vscode/tasks.json` (git-ignored).
 `VCPKG_ROOT` is `C:/vcpkg`.
@@ -128,7 +140,7 @@ in [input.md](../spec/input.md) and the RE project's
 `building-placement-re.md`; the owner has tested it in game.
 
 Carried forward: build menu gating by technology (Stage 6), difficulty choice,
-signposts, sounds (Stage 8), the 11 missing sprites.
+sounds (Stage 8), the 11 missing sprites.
 
 ## Stage 3 — Pathways & connectivity — DONE
 

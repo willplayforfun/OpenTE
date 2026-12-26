@@ -48,6 +48,10 @@ public:
                                 const render::TerrainRenderer& terrain,
                                 const ui::Rect& area, int x, int y) const;
 
+    /// Where a tile's top corner is drawn, on the UI canvas.
+    SDL_Point position_of(const world::Region& region, const render::TerrainRenderer& terrain,
+                          const ui::Rect& area, int col, int row) const;
+
 private:
     struct Row {
         std::string id;  // building id

@@ -50,11 +50,16 @@ bool UIManager::handle_event(const SDL_Event& e) {
     const bool hud_priority = hud_ && hud_->wants_event_priority();
     if (hud_priority && hud_->handle_event(e)) return true;
 
-    // Dialogs are above the HUD in z-order, so they get next crack at events.
-    if (!stack_.empty()) {
-        Entry& top = stack_.back();
-        const bool consumed = top.widget->handle_event(e);
-        if (top.modal) return true;
+    // A dialog in the middle of something (a drag) comes before the others.
+    for (const Entry& entry : stack_)
+        if (entry.widget->wants_event_priority() && entry.widget->handle_event(e))
+            return true;
+
+    // Dialogs are above the HUD in z-order, so they get next crack at events,
+    // topmost first.
+    for (auto it = stack_.rbegin(); it != stack_.rend(); ++it) {
+        const bool consumed = it->widget->handle_event(e);
+        if (it->modal) return true;
         if (consumed)  return true;
     }
     // HUD buttons receive events only when no dialog consumed them (and only if

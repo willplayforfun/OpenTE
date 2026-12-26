@@ -29,6 +29,7 @@ add_executable(opente
     src/gameplay/gameplay_scene.cpp
     src/gameplay/construction_mode.cpp
     src/gameplay/view_common.cpp
+    src/gameplay/signpost_window.cpp
     src/gameplay/episode_map_view.cpp
     src/gameplay/region_map_view.cpp
     src/data/registry.cpp

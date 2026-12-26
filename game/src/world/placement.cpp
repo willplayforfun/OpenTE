@@ -33,6 +33,20 @@ std::string depot_kind(const data::Building& b) {
     return b.type == "bdep" && b.category != "none" ? b.category : std::string();
 }
 
+bool signpost_on(const Region& r, int x, int y) {
+    for (const SpecialPoint& sign : r.special_points())
+        if (static_cast<int>(sign.x) == x && static_cast<int>(sign.y) == y) return true;
+    return false;
+}
+
+/// Whether a signpost is on the footprint or touches it, corners included.
+bool signpost_beside(const Region& r, const PlacedBuilding& b) {
+    for (int y = b.y - 1; y <= b.y + b.height; ++y)
+        for (int x = b.x - 1; x <= b.x + b.width; ++x)
+            if (signpost_on(r, x, y)) return true;
+    return false;
+}
+
 /// 0x4640c0: one tile of the footprint.
 const char* check_tile(const Region& r, const data::Building& b, int x, int y) {
     if (!in_map(r, x, y)) return "ille";
@@ -147,7 +161,8 @@ const char* check_placement(const Region& region, const BuildingTable& table,
             const int tx = x + dx, ty = y + dy;
             if (const char* why = check_tile(region, type, tx, ty)) return why;
 
-            // Only dwellings may be built over (0x4a4250).
+            // Only dwellings may be built over (0x4a4250); a signpost is solid.
+            if (signpost_on(region, tx, ty)) return "over";
             for (const PlacedBuilding& other : region.buildings()) {
                 const auto it = table.find(other.id);
                 if (covers(other, tx, ty) &&
@@ -194,8 +209,6 @@ const char* check_placement(const Region& region, const BuildingTable& table,
     if (type.type == "mark") {
         for (const PlacedBuilding& other : region.buildings())
             if (is_market(other) && radii_overlap(placed, other)) return "mkts";
-        // The original also refuses a market or depot next to a signpost
-        // ("cbns"); OpenTE has no signposts yet.
     } else {
         const PlacedBuilding* market = nullptr;
         for (const PlacedBuilding& other : region.buildings()) {
@@ -215,6 +228,10 @@ const char* check_placement(const Region& region, const BuildingTable& table,
         if (!market) return "outs";
         if (kind == "rail" && !type.aqua && !rail_under) return "miss";
     }
+    // Markets and depots must keep a tile clear of signposts (0x4acf53), the
+    // last test.
+    if ((type.type == "mark" || type.type == "bdep") && signpost_beside(region, placed))
+        return "cbns";
     return nullptr;
 }
 

@@ -150,6 +150,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
 }
 
 void GameplayScene::set_view(View view) {
+    if (view != view_) close_signpost_windows();
     if (view != View::Terrain) {
         cancel_construction();
         if (build_menu_ptr_) {
@@ -185,11 +186,14 @@ void GameplayScene::center_on(int tx, int ty) {
 bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Event& ui_event) {
     if (event.type == SDL_KEYDOWN) {
         const SDL_Keycode key = event.key.keysym.sym;
+        if (key == SDLK_ESCAPE && !event.key.repeat) {
+            if (!close_top_signpost_window()) set_view(View::Terrain);
+        }
         if (view_ == View::Episode && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
             set_view(View::Terrain);
         if (view_ == View::Region && key == SDLK_s && (event.key.keysym.mod & KMOD_SHIFT))
             region_view_->toggle_labels();
-        return true;  // no construction, panning or quitting from a map view
+        return true;  // no construction or panning from a map view
     }
     const bool motion = event.type == SDL_MOUSEMOTION;
     const bool click = event.type == SDL_MOUSEBUTTONDOWN &&
@@ -219,10 +223,14 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
     if (click) {
         const bool right = event.button.button == SDL_BUTTON_RIGHT;
         const int x = ui_event.button.x, y = ui_event.button.y;
-        if (!region_view_->click_keys(reg, area, x, y, right) && !right &&
+        if (!region_view_->click_keys(reg, area, x, y, right) &&
             !(SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL))) {
             const auto tile = region_view_->tile_at(reg, *active_terrain_renderer(), area, x, y);
-            if (tile) {
+            if (tile && right) {
+                const SDL_Point at = region_view_->position_of(reg, *active_terrain_renderer(),
+                                                               area, tile->x, tile->y);
+                open_signpost_window(tile->x, tile->y, at);
+            } else if (tile) {
                 center_on(tile->x, tile->y);
                 set_view(View::Terrain);
             }
@@ -234,6 +242,7 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
 void GameplayScene::load_episode(const std::string& episode_id) {
     set_view(View::Terrain);
     cancel_construction();  // the plan refers to the region being destroyed
+    close_signpost_windows();
     messages_.clear();
     shown_tips_.clear();
 
@@ -287,6 +296,7 @@ void GameplayScene::load_episode(const std::string& episode_id) {
 
 void GameplayScene::activate_region(int index) {
     cancel_construction();
+    close_signpost_windows();
     active_region_index_ = index;
     const world::Region& reg = world_->region(index);
 
@@ -525,7 +535,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
             const bool down = (event.type == SDL_KEYDOWN);
             switch (event.key.keysym.sym) {
                 case SDLK_ESCAPE:
-                    if (down) {
+                    if (down && !event.key.repeat) {
                         if (construction_mode_.is_active()) {
                             // Exit construction mode, keep build menu open.
                             cancel_construction();
@@ -535,14 +545,12 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                                 m->set_confirm_visible(false);
                                 m->clear_selection();
                             }
-                        } else if (ui_manager_.has_open_dialogs()) {
-                            if (build_menu_ptr_) {
-                                ui_manager_.close(build_menu_ptr_);
-                                build_menu_ptr_ = nullptr;
-                                if (hud_ptr_) hud_ptr_->set_active_mode("");
-                            }
-                        } else {
-                            wants_quit_ = true;
+                        } else if (build_menu_ptr_) {
+                            ui_manager_.close(build_menu_ptr_);
+                            build_menu_ptr_ = nullptr;
+                            if (hud_ptr_) hud_ptr_->set_active_mode("");
+                        } else if (!close_top_signpost_window()) {
+                            wants_main_menu_ = true;
                         }
                     }
                     return true;
@@ -564,7 +572,13 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                 case SDLK_LEFT:  case SDLK_a: pan_left_  = down; return true;
                 case SDLK_RIGHT: case SDLK_d: pan_right_ = down; return true;
                 case SDLK_UP:    case SDLK_w: pan_up_    = down; return true;
-                case SDLK_DOWN:  case SDLK_s: pan_down_  = down; return true;
+                case SDLK_DOWN:  case SDLK_s:
+                    if (down && event.key.keysym.sym == SDLK_s && (event.key.keysym.mod & KMOD_SHIFT)) {
+                        if (!event.key.repeat) signpost_labels_ = !signpost_labels_;
+                        return true;
+                    }
+                    pan_down_ = down;
+                    return true;
                 default: break;
             }
             break;
@@ -579,7 +593,13 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
             return false;  // don't consume — let camera hover work
 
         case SDL_MOUSEBUTTONDOWN: {
-            if (!construction_mode_.is_active()) break;
+            if (!construction_mode_.is_active()) {
+                if (event.button.button == SDL_BUTTON_RIGHT && !io.WantCaptureMouse &&
+                    !(SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL)) &&
+                    open_signpost_window_at(event.button.x, event.button.y))
+                    return true;
+                break;
+            }
             int tx = 0, ty = 0;
             if (pick_tile_from_mouse(event.button.x, event.button.y, tx, ty))
                 construction_mode_.on_mouse_move(tx, ty);
@@ -623,6 +643,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
 }
 
 void GameplayScene::update(float dt) {
+    sweep_signpost_windows();
     for (Message& m : messages_) m.seconds_left -= dt;
     std::erase_if(messages_, [](const Message& m) { return m.seconds_left <= 0.0f; });
     const float distance = kPanSpeed * dt / camera_.zoom;
@@ -649,6 +670,7 @@ void GameplayScene::render() {
     SDL_RenderSetScale(renderer_, scale, scale);
     switch (view_) {
         case View::Terrain:
+            render_signpost_labels();  // part of the map, under the HUD
             render_hud_overlay();  // before UI widgets so they draw on top
             render_zoom_overlay();
             ui_manager_.render();
@@ -808,7 +830,6 @@ void GameplayScene::draw_anchored(const AnchoredSprite& sprite, int tx, int ty) 
 void GameplayScene::render_buildings() {
     const world::Region& reg = world_->region(active_region_index_);
 
-    // Back to front by the footprint's nearest corner.
     std::vector<world::PlacedBuilding> draws = reg.buildings();
     if (construction_mode_.phase() == ConstructionPhase::BuildingPinned) {
         const auto it = registry_->buildings().find(construction_mode_.selected_id());
@@ -817,6 +838,13 @@ void GameplayScene::render_buildings() {
                                                construction_mode_.pinned_tx(),
                                                construction_mode_.pinned_ty()));
     }
+    // Signposts are one-tile buildings whose art is shared by all cultures
+    // and picked by the way they face.
+    for (const world::SpecialPoint& sign : reg.special_points()) {
+        const std::string id = "cher." + sign.kind + ".rot" + std::to_string(sign.rotation);
+        draws.push_back({id, static_cast<int>(sign.x), static_cast<int>(sign.y), 1, 1});
+    }
+    // Back to front by the footprint's nearest corner.
     std::stable_sort(draws.begin(), draws.end(),
                      [](const world::PlacedBuilding& a, const world::PlacedBuilding& b) {
                          return a.x + a.y + a.width + a.height < b.x + b.y + b.width + b.height;
@@ -824,6 +852,52 @@ void GameplayScene::render_buildings() {
     for (const world::PlacedBuilding& b : draws) {
         if (const AnchoredSprite* sprite = building_sprite(b.id))
             draw_anchored(*sprite, b.x, b.y);
+    }
+}
+
+std::string GameplayScene::signpost_region_name(const std::string& id) const {
+    for (int i = 0; i < world_->region_count(); ++i)
+        for (const world::SpecialPoint& point : world_->region(i).special_points())
+            if (point.id == id) return world_->region(i).name();
+    return {};
+}
+
+// 0x54e470: white clea/14 with a black copy a pixel to each side, centred in a
+// 233x25 box. The box is placed 40 px above the signpost's screen position, but
+// as a child of the map view, so the view's top (20) is added a second time and
+// it ends up 20 px above. The 31 px line (the font's whole glyph box) is centred
+// on the box. The original does not zoom; here the text stays where it is at 1:1
+// relative to the top of the sprite, whatever the camera zoom.
+void GameplayScene::render_signpost_labels() {
+    constexpr int kBoxH = 25;
+    constexpr int kRise = 40 - 20;
+    constexpr int kLineH = 31;  // ascender 22 + descender 8 + 1
+    render::BitmapFont* font = ui_manager_.fonts().get("clea", 14);
+    const auto episode = registry_->episodes().find(current_episode_id_);
+    if (!signpost_labels_ || !font || episode == registry_->episodes().end()) return;
+
+    const float scale = view_scale();
+    for (const world::SpecialPoint& point : world_->region(active_region_index_).special_points()) {
+        const auto sign = episode->second.signs.find(point.id);
+        if (sign == episode->second.signs.end()) continue;
+        const std::string name = signpost_region_name(sign->second.mate);
+        if (name.empty()) continue;
+
+        const int tx = static_cast<int>(point.x);
+        const int ty = static_cast<int>(point.y);
+        render::Vec2 at = render::tile_to_world(static_cast<float>(tx), static_cast<float>(ty));
+        at.y -= active_terrain_renderer()->sample_height(tx, ty) * render::kPixelsPerAltiUnit;
+        const render::Vec2 p = camera_.world_to_screen(at);
+        float rise = kRise;
+        if (const AnchoredSprite* sprite = building_sprite(
+                "cher." + point.kind + ".rot" + std::to_string(point.rotation)))
+            rise -= sprite->anchor_y * (camera_.zoom / scale - 1.0f);
+        const int x = static_cast<int>(p.x / scale) - font->measure_text(name.c_str()) / 2;
+        const int baseline = static_cast<int>(p.y / scale - rise) +
+                             (kBoxH - kLineH) / 2 + font->ascender();
+        for (int dx : {-1, 1})
+            font->draw_text(renderer_, name.c_str(), x + dx, baseline, {0, 0, 0, 255});
+        font->draw_text(renderer_, name.c_str(), x, baseline, {255, 255, 255, 255});
     }
 }
 
@@ -940,6 +1014,102 @@ bool GameplayScene::click_message(int x, int y) {
         return true;
     }
     return false;
+}
+
+bool GameplayScene::open_signpost_window(int tx, int ty, SDL_Point anchor) {
+    const world::Region& reg = world_->region(active_region_index_);
+    const auto episode = registry_->episodes().find(current_episode_id_);
+    if (episode == registry_->episodes().end()) return false;
+    for (const world::SpecialPoint& point : reg.special_points()) {
+        if (static_cast<int>(point.x) != tx || static_cast<int>(point.y) != ty) continue;
+        for (const SignpostWindow* open : signpost_windows_)
+            if (open->content().sign_id == point.id) return true;
+
+        const auto sign = episode->second.signs.find(point.id);
+        if (sign == episode->second.signs.end()) return false;
+        const std::string destination = signpost_region_name(sign->second.mate);
+        if (destination.empty()) return false;
+        const auto type = registry_->buildings().find(reg.culture_set() + "." + point.kind);
+
+        SignpostWindow::Content content;
+        content.sign_id = point.id;
+        content.mate_id = sign->second.mate;
+        content.title = sign->second.name;
+        content.desc = registry_->text("sign.labl.desc");
+        replace_token(content.desc, "[1:signpost type]",
+                      type != registry_->buildings().end() ? type->second.name : "");
+        replace_token(content.desc, "[2:region name]", reg.name());
+        replace_token(content.desc, "[3:region name]", destination);
+        // The original shows bandit presence and force here when combat is on;
+        // OpenTE has no combat.
+        content.combat = registry_->text("sign.labl.disa");
+        content.button = registry_->text("sign.labl.swit");
+        replace_token(content.button, "[1:region name]", destination);
+
+        auto window = std::make_unique<SignpostWindow>(*view_sprites_, std::move(content), anchor);
+        signpost_windows_.push_back(window.get());
+        ui_manager_.open(std::move(window), ui_w_, ui_h_);
+        return true;
+    }
+    return false;
+}
+
+bool GameplayScene::open_signpost_window_at(int screen_x, int screen_y) {
+    const world::Region& reg = world_->region(active_region_index_);
+    const float wx = screen_x / camera_.zoom + camera_.world_pixel_offset.x;
+    const float wy = screen_y / camera_.zoom + camera_.world_pixel_offset.y;
+    for (const world::SpecialPoint& point : reg.special_points()) {
+        const int tx = static_cast<int>(point.x);
+        const int ty = static_cast<int>(point.y);
+        // Undo the signpost's own height to test whether its tile was clicked.
+        const float lift =
+            active_terrain_renderer()->sample_height(tx, ty) * render::kPixelsPerAltiUnit;
+        const render::Vec2 tile = render::world_to_tile(wx, wy + lift);
+        if (static_cast<int>(std::floor(tile.x)) != tx ||
+            static_cast<int>(std::floor(tile.y)) != ty)
+            continue;
+        render::Vec2 at = render::tile_to_world(static_cast<float>(tx), static_cast<float>(ty));
+        at.y -= lift;
+        const render::Vec2 p = camera_.world_to_screen(at);
+        const float scale = view_scale();
+        return open_signpost_window(tx, ty, {static_cast<int>(p.x / scale),
+                                             static_cast<int>(p.y / scale)});
+    }
+    return false;
+}
+
+void GameplayScene::sweep_signpost_windows() {
+    for (std::size_t i = signpost_windows_.size(); i-- > 0;) {
+        SignpostWindow* window = signpost_windows_[i];
+        if (!window->close_requested()) continue;
+        const bool go = window->switch_requested();
+        const std::string mate = window->content().mate_id;
+        ui_manager_.close(window);
+        signpost_windows_.erase(signpost_windows_.begin() + static_cast<std::ptrdiff_t>(i));
+        if (!go) continue;
+        // Always to the terrain view of the other region, at the counterpart.
+        for (int r = 0; r < world_->region_count(); ++r) {
+            for (const world::SpecialPoint& point : world_->region(r).special_points()) {
+                if (point.id != mate) continue;
+                set_view(View::Terrain);
+                activate_region(r);
+                center_on(static_cast<int>(point.x), static_cast<int>(point.y));
+                return;  // the other windows are closed now
+            }
+        }
+    }
+}
+
+bool GameplayScene::close_top_signpost_window() {
+    if (signpost_windows_.empty()) return false;
+    ui_manager_.close(signpost_windows_.back());
+    signpost_windows_.pop_back();
+    return true;
+}
+
+void GameplayScene::close_signpost_windows() {
+    for (SignpostWindow* window : signpost_windows_) ui_manager_.close(window);
+    signpost_windows_.clear();
 }
 
 void GameplayScene::build(const std::string& building_id, int tx, int ty) {
@@ -1073,6 +1243,19 @@ std::vector<bool> GameplayScene::blocked_tiles(const std::string& path_type) con
             for (int x = b.x; x < b.x + b.width; ++x)
                 if (x >= 0 && y >= 0 && x < reg.width() && y < reg.height())
                     blocked[static_cast<std::size_t>(y) * reg.width() + x] = true;
+    }
+    // Signposts are solid too, open only to their own network (0x521650): the
+    // same rule as depots, with the category fixed per kind. An Ocean
+    // Lighthouse (`spde`) lets nothing through.
+    for (const world::SpecialPoint& sign : reg.special_points()) {
+        const bool open = (sign.kind == "sptr" && path_type == "trai") ||
+                          (sign.kind == "spro" && (path_type == "road" || path_type == "trai")) ||
+                          (sign.kind == "spra" && path_type == "rail") ||
+                          (sign.kind == "spca" && path_type == "cana");
+        const int x = static_cast<int>(sign.x);
+        const int y = static_cast<int>(sign.y);
+        if (!open && x >= 0 && y >= 0 && x < reg.width() && y < reg.height())
+            blocked[static_cast<std::size_t>(y) * reg.width() + x] = true;
     }
     return blocked;
 }

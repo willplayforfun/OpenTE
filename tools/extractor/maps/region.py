@@ -123,6 +123,8 @@ def _special_point(fields: dict[str, Any], x: float | None,
         "id": getattr(fields.get("suid"), "value", None) or "",
         "kind": getattr(fields.get("spec"), "value", None) or "",
         "culture": getattr(fields.get("cult"), "value", None) or "",
+        # Which way it faces: odd values 1-7, picking the sprite's `rotN`.
+        "rotation": getattr(fields.get("rota"), "value", None) or 0,
         "x": x or 0.0,
         "y": y or 0.0,
     }

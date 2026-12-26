@@ -77,6 +77,7 @@ struct SpecialPoint {
     double x = 0;
     double y = 0;
     std::string culture;
+    int rotation = 0;  // odd, 1-7: the sprite's `rotN`
 };
 
 inline void from_json(const nlohmann::json& j, SpecialPoint& p) {
@@ -85,6 +86,7 @@ inline void from_json(const nlohmann::json& j, SpecialPoint& p) {
     p.x = j.value("x", 0.0);
     p.y = j.value("y", 0.0);
     p.culture = j.value("culture", "");
+    p.rotation = j.value("rotation", 0);
 }
 
 struct TerrainData {

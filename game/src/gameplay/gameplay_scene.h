@@ -15,6 +15,7 @@
 #include "gameplay/construction_mode.h"
 #include "gameplay/episode_map_view.h"
 #include "gameplay/region_map_view.h"
+#include "gameplay/signpost_window.h"
 #include "render/area_overlay.h"
 #include "render/camera.h"
 #include "render/terrain_renderer.h"
@@ -71,10 +72,25 @@ private:
     void render_decorations();
     void render_bridges();
     void render_buildings();
+    /// The destination region's name over each signpost.
+    void render_signpost_labels();
+    /// Name of the region holding the signpost `id`; empty if there is none.
+    std::string signpost_region_name(const std::string& id) const;
+    bool signpost_labels_ = true;  // Shift-S
     const AnchoredSprite* building_sprite(const std::string& building_id);
     void draw_anchored(const AnchoredSprite& sprite, int tx, int ty) const;
     /// Puts each headquarters on its region's building list.
     void add_headquarters();
+    /// Opens the window of the signpost on tile (tx, ty), if there is one and it
+    /// has none open. `anchor` is its place on the UI canvas.
+    bool open_signpost_window(int tx, int ty, SDL_Point anchor);
+    /// Right click in the terrain view, at a screen position.
+    bool open_signpost_window_at(int screen_x, int screen_y);
+    /// Carries out what the signpost windows' buttons asked for.
+    void sweep_signpost_windows();
+    void close_signpost_windows();
+    /// Closes the most recently opened one; false if there is none.
+    bool close_top_signpost_window();
     void build(const std::string& building_id, int tx, int ty);
     void set_money(int money);
     /// Shows the original's `uist.mess.<code>` text.
@@ -168,6 +184,7 @@ private:
     bool show_font_test_       = false;
     bool show_zoom_overlay_    = false;
 
+    std::vector<SignpostWindow*> signpost_windows_;  // owned by ui_manager_
     ui::Widget*  build_menu_ptr_ = nullptr;
     ui::HudBars* hud_ptr_        = nullptr;
 
