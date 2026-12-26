@@ -251,8 +251,9 @@ questions / roadmap.
 
 `grow`/`decl` vary by episode — most are `grow~1.15`/`decl~0.7-0.8`, but the
 two starter episodes (`ep00`/`ep01`) are more lenient (`grow=1.25`,
-`decl=0.6`). The same `epis.<ep>` record also has `tick` (episode length in
-ticks — used for `late`/episode-end), and three more float fields not yet
+`decl=0.6`). The same `epis.<ep>` record also has `tick` (ticks per
+game year; `late` is the tick at which `ltra` replaces `itra`, and the episode
+ends after year `endy`), and three more float fields not yet
 wired into the spec: `itra`/`ltra` ("initial"/"last" trade ratio?, `0.75`
 for `ep00`/`ep01` vs `0.2-0.4` for later episodes), `mpri` (min price
 ratio?, `0.1` for `ep00`/`ep01` vs `0.2-0.25` later), and `popu`

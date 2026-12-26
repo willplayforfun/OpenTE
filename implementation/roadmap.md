@@ -14,7 +14,14 @@ the original 100%. Get behaviour from data, disassembly, game text or the
 owner, and ask before implementing anything not established. Existing spec
 text has contained invented rules.
 
-**Next: Stage 4** (economy simulation). Settle its open rules first (see Stage 4).
+**Game flow** steps 1-4 are done (New Game screens, Resume, clock and calendar);
+see [game-flow-plan.md](game-flow-plan.md) for what remains.
+Game state lives in `sim::GameSession`; its `advance` is the tick loop.
+
+**Next: ownership flags** (animated, family-coloured, on headquarters and
+production buildings). Start from the RE project's `flags-re.md`.
+
+**After that: Stage 4** (economy simulation). Settle its open rules first (see Stage 4).
 
 **Region Map and Episode Map** (keys 2 and 3, bottom-bar buttons) are
 implemented and checked by the owner; see [ui.md](../spec/ui.md) "Map views".

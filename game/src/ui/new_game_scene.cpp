@@ -1,0 +1,321 @@
+// Positions, fonts and behaviour are from `TNewGame` (constructor 0x489fd0,
+// episode rows 0x48c8a0, family screen 0x48d660, clicks 0x48d020); see the RE
+// project's new-game-re.md.
+
+#include "ui/new_game_scene.h"
+
+#include <algorithm>
+
+#include "render/font.h"
+
+namespace opente::ui {
+
+namespace {
+
+constexpr int kScreenW = 1024;
+constexpr int kScreenH = 768;
+
+// COLORREF 0x2fbdfc.
+constexpr SDL_Color kGold = {252, 189, 47, 255};
+constexpr SDL_Color kWhite = {255, 255, 255, 255};
+
+constexpr Rect kList = {640, 100, 369, 528};
+constexpr int kRowH = 66;
+constexpr int kRows = kList.h / kRowH;
+constexpr Rect kUp = {779, 60, 78, 27};
+constexpr Rect kDown = {786, 641, 76, 26};
+
+constexpr Rect kCancelList = {639, 679, 114, 25};
+constexpr Rect kInfo = {771, 679, 114, 25};
+constexpr Rect kSelect = {903, 679, 106, 25};
+constexpr Rect kCancelFamily = {639, 743, 114, 25};
+constexpr Rect kBegin = {860, 743, 106, 25};
+
+constexpr Rect kInfoPanel = {34, 96, 542, 575};
+constexpr Rect kInfoText = {kInfoPanel.x + 14, kInfoPanel.y + 10, 512, 550};
+
+constexpr Rect kInstruction = {208, 0, 609, 28};
+constexpr Rect kTitle = {8, 740, 609, 28};
+constexpr SDL_Point kPicker = {8, 10};
+constexpr int kColours = 4;
+// Within the picker's frame.
+constexpr Rect colour_slot(int colour) {
+    constexpr int kX[kColours] = {11, 56, 101, 146};
+    return {kPicker.x + kX[colour - 1], kPicker.y + 15, 48, 40};
+}
+
+enum Align { kLeft, kCentre, kRight };
+
+}  // namespace
+
+NewGameScene::NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& registry)
+    : renderer_(renderer), registry_(&registry), sprites_(renderer, registry) {
+    SDL_RenderSetLogicalSize(renderer_, kScreenW, kScreenH);
+    fonts_.init(renderer_, registry.game_data_dir() / "fonts");
+
+    for (const auto& [id, episode] : registry.episodes())
+        if (episode.list_order >= 0 && !episode.players.empty()) episodes_.push_back(id);
+    std::sort(episodes_.begin(), episodes_.end(),
+              [&](const std::string& a, const std::string& b) {
+                  return registry_->episodes().at(a).list_order <
+                         registry_->episodes().at(b).list_order;
+              });
+}
+
+NewGameScene::~NewGameScene() {
+    SDL_RenderSetLogicalSize(renderer_, 0, 0);
+}
+
+const data::Episode& NewGameScene::selected_episode() const {
+    return registry_->episodes().at(episodes_[static_cast<std::size_t>(selected_)]);
+}
+
+Rect NewGameScene::family_label(int index) const {
+    const data::EpisodePlayer& player =
+        selected_episode().players[static_cast<std::size_t>(index)];
+    render::BitmapFont* font = fonts_.get("seri", 12);
+    if (!font) return {};
+    const int w = font->measure_text(player.family.c_str());
+    const int h = gameplay::cell_height(*font);
+    // Centred on the record's point, kept on screen.
+    return {std::clamp(player.x - w / 2, 0, kScreenW - w),
+            std::clamp(player.y - h / 2, 0, kScreenH - h), w, h};
+}
+
+NewGameScene::Hit NewGameScene::hit(int x, int y) const {
+    if (screen_ == Screen::Episodes) {
+        const int count = static_cast<int>(episodes_.size());
+        if (first_row_ > 0 && kUp.contains(x, y)) return {Part::Up};
+        if (first_row_ + kRows < count && kDown.contains(x, y)) return {Part::Down};
+        if (kCancelList.contains(x, y)) return {Part::Cancel};
+        if (count == 0) return {};
+        if (kInfo.contains(x, y)) return {Part::Info};
+        if (kSelect.contains(x, y)) return {Part::Select};
+        if (kList.contains(x, y)) {
+            const int row = first_row_ + (y - kList.y) / kRowH;
+            if (row < count) return {Part::Row, row};
+        }
+        return {};
+    }
+    if (kCancelFamily.contains(x, y)) return {Part::Cancel};
+    if (kBegin.contains(x, y)) return {Part::Begin};
+    for (int colour = 1; colour <= kColours; ++colour)
+        if (colour_slot(colour).contains(x, y)) return {Part::Colour, colour};
+    const int families = static_cast<int>(selected_episode().players.size());
+    for (int i = families - 1; i >= 0; --i)  // later ones are drawn on top
+        if (family_label(i).contains(x, y)) return {Part::Family, i};
+    return {};
+}
+
+void NewGameScene::activate(const Hit& target) {
+    switch (target.part) {
+    case Part::Row: selected_ = target.index; break;
+    case Part::Up: --first_row_; break;
+    case Part::Down: ++first_row_; break;
+    case Part::Select:
+        screen_ = Screen::Family;
+        family_ = 0;
+        colour_ = 1;
+        break;
+    case Part::Cancel:
+        if (screen_ == Screen::Family) screen_ = Screen::Episodes;
+        else wants_cancel_ = true;
+        break;
+    case Part::Family: family_ = target.index; break;
+    case Part::Colour: colour_ = target.index; break;
+    case Part::Begin:
+        chosen_ = sim::NewGameSettings{episodes_[static_cast<std::size_t>(selected_)],
+                                       family_, colour_};
+        break;
+    case Part::Info:  // shows on hover
+    case Part::None:
+        break;
+    }
+}
+
+bool NewGameScene::handle_event(const SDL_Event& event) {
+    switch (event.type) {
+    case SDL_KEYDOWN:
+        // Escape goes back a screen, like Cancel.
+        if (event.key.keysym.sym == SDLK_ESCAPE && !event.key.repeat) {
+            activate({Part::Cancel});
+            hovered_ = pressed_ = {};
+        }
+        break;
+    case SDL_MOUSEMOTION:
+        hovered_ = hit(event.motion.x, event.motion.y);
+        break;
+    case SDL_MOUSEBUTTONDOWN:
+        if (event.button.button == SDL_BUTTON_LEFT)
+            pressed_ = hit(event.button.x, event.button.y);
+        break;
+    case SDL_MOUSEBUTTONUP:
+        if (event.button.button == SDL_BUTTON_LEFT) {
+            const Hit target = hit(event.button.x, event.button.y);
+            if (target == pressed_) activate(target);
+            pressed_ = {};
+            hovered_ = hit(event.button.x, event.button.y);
+        }
+        break;
+    default:
+        break;
+    }
+    return false;
+}
+
+void NewGameScene::draw_art(const std::string& id, int x, int y) {
+    if (const render::Texture* art = sprites_.get(id)) {
+        SDL_Rect dst{x, y, 0, 0};
+        SDL_QueryTexture(art->handle(), nullptr, nullptr, &dst.w, &dst.h);
+        SDL_RenderCopy(renderer_, art->handle(), nullptr, &dst);
+    }
+}
+
+void NewGameScene::render_button(const std::string& label, const Rect& box, int align,
+                                 Part part) {
+    render::BitmapFont* font = fonts_.get("seri", 14);
+    if (!font) return;
+    const int w = font->measure_text(label.c_str());
+    Rect line = box;
+    line.w = w;
+    if (align == kCentre) line.x += (box.w - w) / 2;
+    if (align == kRight) line.x += box.w - w - 4;
+    if (pressed_.part == part) {
+        ++line.x;
+        ++line.y;
+    }
+    const bool lit = hovered_.part == part || pressed_.part == part;
+    gameplay::draw_line(renderer_, font, label, line, lit ? kWhite : kGold, false, 2);
+}
+
+void NewGameScene::render() {
+    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+    SDL_RenderClear(renderer_);
+    if (episodes_.empty()) {
+        render_button(registry_->text("newg.labl.exit", "Cancel"), kCancelList, kLeft,
+                      Part::Cancel);
+    } else if (screen_ == Screen::Episodes) {
+        render_episodes();
+    } else {
+        render_family();
+    }
+}
+
+void NewGameScene::render_episodes() {
+    // The selected episode's map, with the list's side darkened in the art.
+    draw_art("ui.a_ui.wmap." + selected_episode().map_art + ".dark", 0, 0);
+
+    const int count = static_cast<int>(episodes_.size());
+    for (int i = first_row_; i < std::min(first_row_ + kRows, count); ++i) {
+        const data::Episode& episode =
+            registry_->episodes().at(episodes_[static_cast<std::size_t>(i)]);
+        const int y = kList.y + (i - first_row_) * kRowH;
+        if (i == selected_) {
+            const SDL_Rect row{kList.x, y, kList.w, kRowH};
+            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+            SDL_RenderFillRect(renderer_, &row);
+            SDL_SetRenderDrawColor(renderer_, kGold.r, kGold.g, kGold.b, 255);
+            for (int inset = 0; inset < 2; ++inset) {
+                const SDL_Rect edge{row.x + inset, row.y + inset, row.w - 2 * inset,
+                                    row.h - 2 * inset};
+                SDL_RenderDrawRect(renderer_, &edge);
+            }
+        }
+        gameplay::draw_line(renderer_, fonts_.get("seri", 14), episode.name,
+                            {kList.x + 8, y + 9, 337, 20}, kGold, true, 2);
+        gameplay::draw_line(renderer_, fonts_.get("sans", 10), episode.desc,
+                            {kList.x + 8, y + 30, 337, 20}, kGold, true, 2);
+    }
+
+    // Each arrow's art holds its normal and pressed frames side by side.
+    const auto arrow = [&](const char* id, const Rect& box, Part part) {
+        const render::Texture* art = sprites_.get(id);
+        if (!art) return;
+        const SDL_Rect src{pressed_.part == part ? box.w : 0, 0, box.w, box.h};
+        const SDL_Rect dst = box.to_sdl();
+        SDL_RenderCopy(renderer_, art->handle(), &src, &dst);
+    };
+    if (first_row_ > 0) arrow("ui.a_ui.main.stup", kUp, Part::Up);
+    if (first_row_ + kRows < count) arrow("ui.a_ui.main.stdn", kDown, Part::Down);
+
+    render_button(registry_->text("newg.labl.exit", "Cancel"), kCancelList, kLeft,
+                  Part::Cancel);
+    render_button(registry_->text("newg.labl.tips", "Info"), kInfo, kCentre, Part::Info);
+    render_button(registry_->text("newg.labl.sele", "Select"), kSelect, kRight,
+                  Part::Select);
+
+    if (hovered_.part == Part::Info) render_info();
+}
+
+void NewGameScene::render_info() {
+    draw_art("ui.a_ui.wmap.brik", kInfoPanel.x, kInfoPanel.y);
+    draw_art("ui.a_ui.wmap.fram", kInfoPanel.x, kInfoPanel.y);
+
+    const std::string text = registry_->text(
+        "epis.blur." + episodes_[static_cast<std::size_t>(selected_)] + ".blur",
+        "missing episode blurb");
+    // The largest of the three sizes that fits.
+    render::BitmapFont* font = nullptr;
+    for (const int size : {12, 11, 10}) {
+        font = fonts_.get("clea", size);
+        if (!font) continue;
+        const auto lines = gameplay::wrap_text(*font, text, kInfoText.w);
+        if (static_cast<int>(lines.size()) * gameplay::cell_height(*font) <= kInfoText.h)
+            break;
+    }
+    gameplay::draw_paragraph(renderer_, font, text, kInfoText, kWhite, 2);
+}
+
+void NewGameScene::render_family() {
+    const data::Episode& episode = selected_episode();
+    const std::string& id = episodes_[static_cast<std::size_t>(selected_)];
+    draw_art("ui.a_ui.wmap." + episode.map_art + ".wmap", 0, 0);
+
+    render::BitmapFont* region_font = fonts_.get("sans", 24);
+    if (region_font) {
+        const int h = gameplay::cell_height(*region_font);
+        for (const data::EpisodeRegion& region : episode.regions) {
+            const int w = region_font->measure_text(region.name.c_str());
+            gameplay::draw_line(renderer_, region_font, region.name,
+                                {std::clamp(region.x - w / 2, 0, kScreenW - w),
+                                 std::clamp(region.y - h / 2, 0, kScreenH - h), w, h},
+                                kWhite, false, 2);
+        }
+    }
+
+    const std::array<int, 3> rgb = registry_->map_color("pla" + std::to_string(colour_));
+    const SDL_Color chosen{static_cast<Uint8>(rgb[0]), static_cast<Uint8>(rgb[1]),
+                           static_cast<Uint8>(rgb[2]), 255};
+    for (int i = 0; i < static_cast<int>(episode.players.size()); ++i) {
+        gameplay::draw_line(renderer_, fonts_.get("seri", 12),
+                            episode.players[static_cast<std::size_t>(i)].family,
+                            family_label(i), i == family_ ? chosen : kWhite, false, 2);
+    }
+
+    draw_art("ui.a_ui.wmap.sfra", kPicker.x, kPicker.y);
+    for (int colour = 1; colour <= kColours; ++colour) {
+        const Rect slot = colour_slot(colour);
+        const std::string leaf = "pla" + std::to_string(colour);
+        draw_art("ui.a_ui.mark.qmer." + leaf, slot.x + 6, slot.y + 8);
+        draw_art("ui.a_ui.mark.qbui." + leaf, slot.x + 16, slot.y + 9);
+        if (colour != colour_) continue;
+        SDL_SetRenderDrawColor(renderer_, kGold.r, kGold.g, kGold.b, 255);
+        for (int inset = 0; inset < 3; ++inset) {
+            const SDL_Rect edge{slot.x + inset, slot.y + inset, slot.w - 2 * inset,
+                                slot.h - 2 * inset};
+            SDL_RenderDrawRect(renderer_, &edge);
+        }
+    }
+
+    gameplay::draw_line(renderer_, fonts_.get("sans", 18),
+                        registry_->text("newg.labl.inst", "Select Family Name and Color"),
+                        kInstruction, kGold, true, 2);
+    gameplay::draw_line(renderer_, fonts_.get("sans", 18),
+                        registry_->text("epis.blur." + id + ".titl", episode.name), kTitle,
+                        kGold, false, 2);
+    render_button(registry_->text("newg.labl.exit", "Cancel"), kCancelFamily, kLeft,
+                  Part::Cancel);
+    render_button(registry_->text("newg.labl.begi", "Begin"), kBegin, kRight, Part::Begin);
+}
+
+}  // namespace opente::ui

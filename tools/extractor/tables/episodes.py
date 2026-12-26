@@ -1,7 +1,8 @@
 """Exports `tables/episodes.json` from `Data/data.{}`'s `epis.<ep>.*`
 sub-tables: `comm` (production recipes/obsolescence), `merc` (famous
 merchants), `tech` (available advances), `dmnd` (building commodity demand),
-`path` (pathway movement costs), and `regi` (regions).
+`path` (pathway movement costs), `regi` (regions), `play` (the families), and the
+calendar and New Game fields of the episode record itself.
 
 See `OpenTE/spec/data-model.md` ("`tables/episodes.json`") and
 `documentation/scripts/te_episode.py` / `te_production.py` / `te_abil.py` /
@@ -110,13 +111,16 @@ def _extract_signs(data: bytes, sign_dir: DirNode) -> dict[str, dict[str, Any]]:
             if fv(fields, "mate") is not None}
 
 
-def _extract_starting_money(data: bytes, play_dir: DirNode) -> dict[str, int]:
-    """`play.<player>`'s `easy`/`medi`/`hard`: starting money per difficulty
-    (confirmed by the project owner). The first player record is the human."""
-    for _tag, fields in iter_table_records(data, play_dir):
-        return {name: fv(fields, key, 0)
-                for name, key in (("easy", "easy"), ("medium", "medi"), ("hard", "hard"))}
-    return {}
+def _extract_players(data: bytes, play_dir: DirNode) -> list[dict[str, Any]]:
+    """`play.<plaN>`: the families of an episode, in order. `plaN` is the
+    player a map's headquarters names in `starting_player`. Game setup
+    (0x528700) reads only `medi` as starting money; `easy` and `hard` are unused."""
+    return [{"family": fv(fields, "fami", ""),
+             "region": fv(fields, "star"),
+             "x": fv(fields, "xcoo", 0),
+             "y": fv(fields, "ycoo", 0),
+             "money": fv(fields, "medi", 0)}
+            for _tag, fields in iter_table_records(data, play_dir)]
 
 
 def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
@@ -154,13 +158,27 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
             # Prince rank value shown on its scores panel.
             "map_art": fv(ep_fields, "wmap"),
             "rank": fv(ep_fields, "rank", 0),
+            # Calendar (0x52b6e0, 0x52bed0): first and last year (negative is
+            # BC) and ticks per year.
+            "start_year": fv(ep_fields, "star", 0),
+            "end_year": fv(ep_fields, "endy", 0),
+            "ticks_per_year": fv(ep_fields, "tick", 0),
+            # Order on the New Game list; absent for the tutorial.
+            "list_order": fv(ep_fields, "newg"),
+            "no_ai": bool(fv(ep_fields, "noai", 0)),
+            # Score multipliers, and the trade ratios before and from tick `late`.
+            "victory_weight": fv(ep_fields, "vict", 0),
+            "wealth_weight": fv(ep_fields, "weal", 0),
+            "late_tick": fv(ep_fields, "late", 0),
+            "trade_ratio": fv(ep_fields, "itra", 0),
+            "late_trade_ratio": fv(ep_fields, "ltra", 0),
             "signs": _extract_signs(data, sign_entry.dir) if sign_entry and sign_entry.dir else {},
             "regions": _extract_regions(data, regi_entry.dir) if regi_entry and regi_entry.dir else [],
             "commodities": _extract_commodities(data, comm_entry.dir) if comm_entry and comm_entry.dir else {},
             "merchants": _extract_merchants(data, merc_entry.dir) if merc_entry and merc_entry.dir else [],
             "technologies": technologies,
             "demand": _extract_demand(data, dmnd_entry.dir) if dmnd_entry and dmnd_entry.dir else {},
-            "starting_money": _extract_starting_money(data, play_entry.dir) if play_entry and play_entry.dir else {},
+            "players": _extract_players(data, play_entry.dir) if play_entry and play_entry.dir else [],
             "movement_costs": _extract_movement_costs(data, path_entry.dir) if path_entry and path_entry.dir else {},
         }
 

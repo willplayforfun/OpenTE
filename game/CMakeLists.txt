@@ -33,6 +33,7 @@ add_executable(opente
     src/gameplay/episode_map_view.cpp
     src/gameplay/region_map_view.cpp
     src/data/registry.cpp
+    src/sim/game_session.cpp
     src/render/font.cpp
     src/render/font_cache.cpp
     src/render/area_overlay.cpp
@@ -48,6 +49,8 @@ add_executable(opente
     src/ui/hud.cpp
     src/ui/build_menu.cpp
     src/ui/main_menu_scene.cpp
+    src/ui/confirm_dialog.cpp
+    src/ui/new_game_scene.cpp
 )
 
 target_include_directories(opente PRIVATE src)

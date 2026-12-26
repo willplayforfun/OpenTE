@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "world/pathway.h"
@@ -27,18 +28,20 @@
 #include "world/world.h"
 
 namespace opente::ui { class HudBars; }
+namespace opente::sim { class GameSession; }
 
 namespace opente::gameplay {
 
 /// The main in-game view: isometric map, camera pan/zoom, build menu, and
-/// dev-overlay tools. Receives a loaded DataRegistry from App and owns
-/// everything else it needs (world, terrain, sprites, UIManager).
+/// dev-overlay tools. The game itself lives in the GameSession it is given;
+/// this owns only what is needed to show and drive it (terrain, sprites,
+/// camera, UIManager). App keeps it alive while the main menu is up.
 class GameplayScene : public core::Scene {
 public:
     GameplayScene(SDL_Window* window,
                   SDL_Renderer* renderer,
                   const data::DataRegistry& registry,
-                  const std::string& episode_id);
+                  sim::GameSession& session);
 
     ~GameplayScene();
 
@@ -47,6 +50,10 @@ public:
     void render() override;
     bool wants_quit()      const override { return wants_quit_; }
     bool wants_main_menu() const override { return wants_main_menu_; }
+    /// Call on leaving for the main menu, so the game can be resumed.
+    void suspend();
+    /// The episode the dev GUI asked to start, or empty.
+    std::string take_dev_episode() { return std::exchange(dev_episode_, {}); }
 
 private:
     struct AnchoredSprite {
@@ -58,7 +65,9 @@ private:
     /// The three views of the world (the original's keys 1, 2 and 3).
     enum class View { Terrain, Region, Episode };
 
-    void load_episode(const std::string& episode_id);
+    void build_world_views();
+    /// Shows the session's date, speed and treasury on the HUD.
+    void update_hud_state();
     void set_view(View view);
     /// Input while the Region Map or Episode Map is up.
     bool handle_map_view_event(const SDL_Event& event, const SDL_Event& ui_event);
@@ -79,8 +88,6 @@ private:
     bool signpost_labels_ = true;  // Shift-S
     const AnchoredSprite* building_sprite(const std::string& building_id);
     void draw_anchored(const AnchoredSprite& sprite, int tx, int ty) const;
-    /// Puts each headquarters on its region's building list.
-    void add_headquarters();
     /// Opens the window of the signpost on tile (tx, ty), if there is one and it
     /// has none open. `anchor` is its place on the UI canvas.
     bool open_signpost_window(int tx, int ty, SDL_Point anchor);
@@ -144,7 +151,9 @@ private:
     SDL_Renderer* renderer_ = nullptr;
     const data::DataRegistry* registry_ = nullptr;
 
-    std::unique_ptr<world::World>                        world_;
+    sim::GameSession* session_ = nullptr;
+    world::World*     world_   = nullptr;  // the session's
+    std::string       dev_episode_;
     std::vector<std::unique_ptr<render::TerrainTileset>>  terrain_tilesets_;
     std::vector<std::unique_ptr<render::TerrainRenderer>> terrain_renderers_;
     render::Camera camera_;
@@ -195,7 +204,6 @@ private:
     int preview_tx_ = -1;
     int preview_ty_ = -1;
     ConstructionMode        construction_mode_;
-    int   money_ = 0;
     std::vector<Message> messages_;
     std::set<std::string> shown_tips_;
     render::AreaOverlayRenderer overlay_renderer_;

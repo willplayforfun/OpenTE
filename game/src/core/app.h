@@ -3,32 +3,42 @@
 #include <SDL.h>
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 
 #include "core/scene_manager.h"
 #include "data/registry.h"
+#include "sim/game_session.h"
 
 // Forward-declare to avoid pulling in the full headers here.
-namespace opente::ui       { class MainMenuScene; }
+namespace opente::ui       { class MainMenuScene; class NewGameScene; }
 namespace opente::gameplay { class GameplayScene; }
 
 namespace opente::core {
 
 /// Application shell: owns the SDL window/renderer, the shared DataRegistry,
-/// and the SceneManager. Runs the main loop and routes raw SDL events.
+/// the game in progress and the scenes. Runs the main loop and routes raw SDL
+/// events.
 ///
-/// Scenes own everything screen-specific (input state, camera, UI widgets,
-/// sprites). App passes durable resources (DataRegistry) into scenes and
-/// ferries cross-scene data (high scores, player setup) between them when
-/// transitions occur.
+/// The game (`session_`) and its view (`gameplay_scene_`) stay alive while the
+/// main menu is up, so it can be resumed; nothing ticks meanwhile. The menu
+/// screens are made when shown and destroyed on leaving.
 class App {
 public:
+    App();
     bool init(const std::filesystem::path& executable_path);
     int  run();
     ~App();
 
 private:
     void render();
+    /// Acts on what the current scene asked for. Called between frames, so a
+    /// scene is never destroyed while it is running.
+    void change_scene();
+    void show_main_menu();
+    void show_new_game();
+    void begin_game(const sim::NewGameSettings& settings);
+    void show_game();
 
     // SDL resources declared before scene_manager_ so they outlive it.
     SDL_Window*   window_   = nullptr;
@@ -36,14 +46,15 @@ private:
 
     std::optional<data::DataRegistry> registry_;
 
-    // scene_manager_ declared last so it's destroyed first (before the
-    // renderer), ensuring all scene-owned textures are freed in time.
-    SceneManager scene_manager_;
+    // Declared after the SDL resources so scenes' textures are freed first.
+    // The view refers to the session, so it is declared after it.
+    std::unique_ptr<sim::GameSession>        session_;
+    std::unique_ptr<gameplay::GameplayScene> gameplay_scene_;
+    std::unique_ptr<ui::MainMenuScene>       main_menu_;
+    std::unique_ptr<ui::NewGameScene>        new_game_;
 
-    // Non-owning pointers valid while the respective scene is active.
-    // Nulled before any scene transition away from that scene.
-    ui::MainMenuScene*       main_menu_       = nullptr;
-    gameplay::GameplayScene* gameplay_scene_  = nullptr;
+    SceneManager scene_manager_;  // points at one of the scenes
+    core::Scene* current_ = nullptr;
 
     bool running_ = false;
 };

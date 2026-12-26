@@ -8,6 +8,7 @@
 #include "core/paths.h"
 #include "gameplay/gameplay_scene.h"
 #include "ui/main_menu_scene.h"
+#include "ui/new_game_scene.h"
 
 namespace opente::core {
 
@@ -15,8 +16,9 @@ namespace {
 constexpr int         kWindowWidth  = 1024;
 constexpr int         kWindowHeight = 768;
 constexpr const char* kWindowTitle  = "OpenTE";
-constexpr const char* kStartEpisodeId = "ep01";
 }  // namespace
+
+App::App() = default;
 
 bool App::init(const std::filesystem::path& executable_path) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
@@ -79,9 +81,7 @@ bool App::init(const std::filesystem::path& executable_path) {
     ImGui_ImplSDL2_InitForSDLRenderer(window_, renderer_);
     ImGui_ImplSDLRenderer2_Init(renderer_);
 
-    auto mm = std::make_unique<ui::MainMenuScene>(window_, renderer_, *registry_);
-    main_menu_ = mm.get();
-    scene_manager_.set_scene(std::move(mm));
+    show_main_menu();
 
     return true;
 }
@@ -106,23 +106,7 @@ int App::run() {
         if (scene_manager_.wants_quit())
             running_ = false;
 
-        // Main menu → gameplay transition.
-        if (main_menu_ && main_menu_->wants_start_game()) {
-            main_menu_ = nullptr;
-            auto gp = std::make_unique<gameplay::GameplayScene>(
-                window_, renderer_, *registry_, kStartEpisodeId);
-            gameplay_scene_ = gp.get();
-            scene_manager_.set_scene(std::move(gp));
-        }
-
-        // Gameplay → main menu transition (game button or ESC returning to menu).
-        if (gameplay_scene_ && gameplay_scene_->wants_main_menu()) {
-            gameplay_scene_ = nullptr;
-            auto mm = std::make_unique<ui::MainMenuScene>(
-                window_, renderer_, *registry_);
-            main_menu_ = mm.get();
-            scene_manager_.set_scene(std::move(mm));
-        }
+        change_scene();
 
         const Uint32 now = SDL_GetTicks();
         const float  dt  = static_cast<float>(now - last_ticks) / 1000.0f;
@@ -132,6 +116,71 @@ int App::run() {
         render();
     }
     return 0;
+}
+
+void App::change_scene() {
+    if (main_menu_) {
+        if (main_menu_->wants_new_game()) show_new_game();
+        else if (main_menu_->wants_resume()) show_game();
+    } else if (new_game_) {
+        if (new_game_->wants_cancel()) {
+            show_main_menu();
+        } else if (const auto settings = new_game_->chosen()) {
+            begin_game(*settings);
+        }
+    } else if (gameplay_scene_) {
+        const std::string dev_episode = gameplay_scene_->take_dev_episode();
+        if (!dev_episode.empty()) {
+            begin_game({dev_episode});
+        } else if (gameplay_scene_->wants_main_menu()) {
+            gameplay_scene_->suspend();
+            show_main_menu();
+        }
+    }
+}
+
+// The menu screens set a logical size and clear it when destroyed, so the old
+// one goes before the new one is made.
+
+void App::show_main_menu() {
+    scene_manager_.set_scene(nullptr);
+    new_game_.reset();
+    main_menu_.reset();
+    main_menu_ = std::make_unique<ui::MainMenuScene>(window_, renderer_, *registry_,
+                                                     session_ != nullptr);
+    scene_manager_.set_scene(main_menu_.get());
+}
+
+void App::show_new_game() {
+    scene_manager_.set_scene(nullptr);
+    main_menu_.reset();
+    // Any game in progress was abandoned by the confirmation, so it ends here.
+    gameplay_scene_.reset();  // it refers to the session
+    session_.reset();
+    new_game_ = std::make_unique<ui::NewGameScene>(renderer_, *registry_);
+    scene_manager_.set_scene(new_game_.get());
+}
+
+void App::begin_game(const sim::NewGameSettings& settings) {
+    auto session = sim::GameSession::start(*registry_, settings);
+    if (!session) {
+        show_main_menu();
+        return;
+    }
+    scene_manager_.set_scene(nullptr);
+    gameplay_scene_.reset();  // the dev GUI replaces a running game
+    session_ = std::move(session);
+    main_menu_.reset();
+    new_game_.reset();
+    gameplay_scene_ = std::make_unique<gameplay::GameplayScene>(
+        window_, renderer_, *registry_, *session_);
+    scene_manager_.set_scene(gameplay_scene_.get());
+}
+
+void App::show_game() {
+    scene_manager_.set_scene(nullptr);
+    main_menu_.reset();
+    scene_manager_.set_scene(gameplay_scene_.get());
 }
 
 void App::render() {
@@ -147,8 +196,11 @@ void App::render() {
 }
 
 App::~App() {
-    // Destroy the scene (and its SDL textures/font) before tearing down SDL.
-    scene_manager_.reset();
+    // Destroy the scenes (and their SDL textures/fonts) before tearing down SDL.
+    scene_manager_.set_scene(nullptr);
+    new_game_.reset();
+    main_menu_.reset();
+    gameplay_scene_.reset();
 
     ImGui_ImplSDLRenderer2_Shutdown();
     ImGui_ImplSDL2_Shutdown();

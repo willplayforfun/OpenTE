@@ -1,5 +1,7 @@
 #include "gameplay/gameplay_scene.h"
 
+#include "sim/game_session.h"
+
 #include <imgui.h>
 #include <imgui_impl_sdl2.h>
 #include <imgui_impl_sdlrenderer2.h>
@@ -56,7 +58,7 @@ constexpr const char* kPathSpriteIds[][2] = {
 GameplayScene::GameplayScene(SDL_Window* window,
                              SDL_Renderer* renderer,
                              const data::DataRegistry& registry,
-                             const std::string& episode_id)
+                             sim::GameSession& session)
     : window_(window), renderer_(renderer), registry_(&registry)
 {
     load_sprites();
@@ -72,12 +74,12 @@ GameplayScene::GameplayScene(SDL_Window* window,
         if (it == registry_->buildings().end()) return false;
         const char* why = world::check_placement(world_->region(active_region_index_),
                                                  registry_->buildings(), it->second,
-                                                 tx, ty, money_);
+                                                 tx, ty, session_->money());
         if (why) show_message(why);
         return why == nullptr;
     };
     construction_mode_.accept_path = [this]() {
-        if (!path_plan_ || path_plan_->price() <= money_) return true;
+        if (!path_plan_ || path_plan_->price() <= session_->money()) return true;
         show_message("path");
         return false;
     };
@@ -116,14 +118,10 @@ GameplayScene::GameplayScene(SDL_Window* window,
             }
         }
     };
-    // Top-bar Game-Speed dropdown. Speed control isn't implemented yet, so this
-    // is a stub: we just echo the chosen label back into the display. The HUD
-    // changes no state itself — every signal arrives here.
-    hud->on_speed_selected = [this](int code, const std::string& label) {
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Game speed selected: %s (code 0x%x) — not implemented (stub)",
-                    label.c_str(), code);
-        if (hud_ptr_) hud_ptr_->set_speed(label);
+    // Top-bar Game-Speed dropdown; code 0 is PAUSE.
+    hud->on_speed_selected = [this](int code, const std::string&) {
+        session_->set_speed(code);
+        update_hud_state();
     };
     // Top-bar Region dropdown: switch the active region.
     hud->on_region_selected = [this](int index) {
@@ -146,7 +144,33 @@ GameplayScene::GameplayScene(SDL_Window* window,
     region_view_ = std::make_unique<RegionMapView>(registry, *view_sprites_);
     episode_view_ = std::make_unique<EpisodeMapView>(registry, *view_sprites_);
 
-    load_episode(episode_id);
+    session_ = &session;
+    build_world_views();
+}
+
+void GameplayScene::suspend() {
+    wants_main_menu_ = false;
+    pan_left_ = pan_right_ = pan_up_ = pan_down_ = false;
+}
+
+void GameplayScene::update_hud_state() {
+    if (!hud_ptr_) return;
+    const int year = session_->year();
+    std::string date = year < 0 ? registry_->text("uist.misc.dat0", "[1] BC")
+                                : registry_->text("uist.misc.dat1", "[1] AD");
+    replace_token(date, "[1]", std::to_string(year < 0 ? -year : year));
+    hud_ptr_->set_date(std::move(date));
+
+    // The speed field (0x5473b0): "x 1", "x 1/2", or the Paused string.
+    const int speed = session_->speed();
+    if (session_->paused())
+        hud_ptr_->set_speed(registry_->text("uist.misc.paus", "Paused"));
+    else if (speed < sim::GameSession::kNormalSpeed)
+        hud_ptr_->set_speed("x 1/" + std::to_string(sim::GameSession::kNormalSpeed / speed));
+    else
+        hud_ptr_->set_speed("x " + std::to_string(speed / sim::GameSession::kNormalSpeed));
+
+    hud_ptr_->set_treasury(ui::format_number(session_->money()));
 }
 
 void GameplayScene::set_view(View view) {
@@ -239,31 +263,16 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
     return motion || click || event.type == SDL_MOUSEWHEEL;
 }
 
-void GameplayScene::load_episode(const std::string& episode_id) {
+void GameplayScene::build_world_views() {
     set_view(View::Terrain);
     cancel_construction();  // the plan refers to the region being destroyed
     close_signpost_windows();
     messages_.clear();
     shown_tips_.clear();
 
-    // Tear down previous episode state (release GPU resources before reallocating).
-    for (auto& tr : terrain_renderers_) tr->set_tileset(nullptr);
-    terrain_renderers_.clear();
-    terrain_tilesets_.clear();
-    world_.reset();
-    building_sprites_.clear();
-
-    try {
-        world_ = std::make_unique<world::World>(
-            world::World::load_episode(*registry_, episode_id));
-    } catch (const std::exception& e) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                     "GameplayScene: failed to load episode '%s': %s",
-                     episode_id.c_str(), e.what());
-        return;
-    }
-
-    current_episode_id_ = episode_id;
+    world_ = &session_->world();
+    current_episode_id_ = session_->episode_id();
+    const std::string& episode_id = current_episode_id_;
     episode_view_->set_episode(episode_id);
 
     // Build one tileset + renderer per region. unique_ptr ownership ensures
@@ -285,13 +294,10 @@ void GameplayScene::load_episode(const std::string& episode_id) {
         ++idx;
     }
 
-    add_headquarters();
-    // No difficulty choice yet, so every game starts on medium.
-    const auto episode = registry_->episodes().find(current_episode_id_);
-    set_money(episode != registry_->episodes().end() && episode->second.starting_money.is_object()
-                  ? episode->second.starting_money.value("medium", 0)
-                  : 0);
-    activate_region(0);
+    // A game opens on the family's headquarters.
+    activate_region(session_->home().region);
+    center_on(session_->home().x, session_->home().y);
+    update_hud_state();
 }
 
 void GameplayScene::activate_region(int index) {
@@ -316,7 +322,7 @@ void GameplayScene::activate_region(int index) {
         hud_ptr_->set_regions(std::move(names), active_region_index_);
     }
 
-    // Center the camera on the first player's starting headquarters.
+    // Center the camera on the region's first headquarters.
     if (!reg.regions().empty()) {
         const world::Headquarters& hq = reg.regions().front().headquarters;
         const render::Vec2 hq_world = render::tile_to_world(
@@ -644,6 +650,10 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
 
 void GameplayScene::update(float dt) {
     sweep_signpost_windows();
+    if (!sim_paused_) {
+        session_->advance(dt * 1000.0);
+        update_hud_state();
+    }
     for (Message& m : messages_) m.seconds_left -= dt;
     std::erase_if(messages_, [](const Message& m) { return m.seconds_left <= 0.0f; });
     const float distance = kPanSpeed * dt / camera_.zoom;
@@ -901,23 +911,9 @@ void GameplayScene::render_signpost_labels() {
     }
 }
 
-void GameplayScene::add_headquarters() {
-    for (int i = 0; i < world_->region_count(); ++i) {
-        world::Region& reg = world_->region(i);
-        const std::string id = reg.culture_set() + ".head";
-        const auto it = registry_->buildings().find(id);
-        if (it == registry_->buildings().end()) continue;
-        for (const world::MapRegion& map_region : reg.regions()) {
-            const world::Headquarters& hq = map_region.headquarters;
-            reg.add_building(world::make_placed(id, it->second, static_cast<int>(hq.x),
-                                                static_cast<int>(hq.y)));
-        }
-    }
-}
-
 void GameplayScene::set_money(int money) {
-    money_ = money;
-    if (hud_ptr_) hud_ptr_->set_treasury(ui::format_number(money_));
+    session_->set_money(money);
+    update_hud_state();
 }
 
 // Message stack under the top bar (0x543a40, item view 0x543510): 10 px in from
@@ -1118,7 +1114,7 @@ void GameplayScene::build(const std::string& building_id, int tx, int ty) {
     const data::Building& type = it->second;
     world::Region& reg = world_->region(active_region_index_);
     // The original checks again when the command runs and drops it silently.
-    if (world::check_placement(reg, registry_->buildings(), type, tx, ty, money_)) return;
+    if (world::check_placement(reg, registry_->buildings(), type, tx, ty, session_->money())) return;
     const world::PlacedBuilding placed = world::make_placed(building_id, type, tx, ty);
 
     // Dwellings under the footprint are destroyed, and so is decoration.
@@ -1143,7 +1139,7 @@ void GameplayScene::build(const std::string& building_id, int tx, int ty) {
     }
     reg.clear_decorations(cleared);
     reg.add_building(placed);
-    set_money(money_ - type.build_cost);
+    set_money(session_->money() - type.build_cost);
 }
 
 void GameplayScene::toggle_build_menu() {
@@ -1212,11 +1208,11 @@ void GameplayScene::apply_construction(const ConstructionResult& result) {
         return;
     }
     if (!path_plan_) return;
-    if (path_plan_->price() > money_) {
+    if (path_plan_->price() > session_->money()) {
         show_message("path");
         return;
     }
-    set_money(money_ - path_plan_->price());
+    set_money(session_->money() - path_plan_->price());
     world::Region& region = world_->region(active_region_index_);
     region.set_connectivity(path_plan_->tiles());
     // A canal digs through trees and the like (0x4a4250); other paths do not.
@@ -1422,7 +1418,7 @@ void GameplayScene::render_construction_overlays() {
             // this is a deliberate OpenTE addition.
             ots.is_valid = ph == ConstructionPhase::BuildingPinned ||
                            !world::check_placement(world_->region(active_region_index_),
-                                                   registry_->buildings(), bldg, ptx, pty, money_);
+                                                   registry_->buildings(), bldg, ptx, pty, session_->money());
 
             // A market being placed lights up the buildings in its radius (0x54de20).
             if (bldg.exclusion_shape_id != 0) {
@@ -1650,7 +1646,7 @@ void GameplayScene::render_dev_gui() {
                                   ep_id.c_str(), ep.name.c_str());
                     if (ImGui::Selectable(label, selected)) {
                         if (ep_id != current_episode_id_)
-                            load_episode(ep_id);
+                            dev_episode_ = ep_id;
                     }
                     if (selected) ImGui::SetItemDefaultFocus();
                     ++i;

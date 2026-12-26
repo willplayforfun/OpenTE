@@ -269,6 +269,19 @@ The largest/most structurally complex table. Per episode:
   "ep03": {
     "name": "...",
     "regions": [ ... ],
+    "start_year": -2000,
+    "end_year": -1150,
+    "ticks_per_year": 25,
+    "list_order": 5,
+    "no_ai": false,
+    "victory_weight": 0,
+    "wealth_weight": 0,
+    "late_tick": 5000,
+    "trade_ratio": 0.2,
+    "late_trade_ratio": 0.3,
+    "players": [
+      { "family": "Thebes Family", "region": "uegy", "x": 0, "y": 0, "money": 5000 }
+    ],
     "commodities": {
       "brsw": {
         "inputs": [ { "commodity": "irsw", "amount": 1 } ],
@@ -308,7 +321,10 @@ The largest/most structurally complex table. Per episode:
   `growth_threshold`/`decline_threshold` (original `grow`/`decl`) feed
   [simulation.md](simulation.md)'s demand-tier tracking and vary per
   episode (most are `~1.15`/`~0.7-0.8`; `ep00`/`ep01` are more lenient at
-  `1.25`/`0.6`). `tick` (int) is the episode length in ticks. `
+  `1.25`/`0.6`). `tick` (int, exported as `ticks_per_year`) is the number of
+  ticks in a game year. `late` (`late_tick`) is the tick at which `ltra`
+  replaces `itra`. The calendar fields are described in the RE project's
+  `game-flow-re.md`. `
   initial_trade_ratio`/`last_trade_ratio`/`min_price_ratio` (original
   `itra`/`ltra`/`mpri`) and `population_growth_rate` (original `popu`) are
   further per-episode economy knobs whose exact usage in the simulation

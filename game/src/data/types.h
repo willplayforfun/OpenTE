@@ -284,6 +284,23 @@ inline void from_json(const nlohmann::json& j, Signpost& s) {
     s.mate = j.value("mate", "");
 }
 
+/// One family of an episode (`epis.<ep>.play.<n>`).
+struct EpisodePlayer {
+    std::string family;
+    std::string region;  // start region id
+    int x = 0;           // of its name on the New Game map
+    int y = 0;
+    int money = 0;
+};
+
+inline void from_json(const nlohmann::json& j, EpisodePlayer& p) {
+    p.family = json_string_or(j, "family", "");
+    p.region = json_string_or(j, "region", "");
+    p.x = j.value("x", 0);
+    p.y = j.value("y", 0);
+    p.money = j.value("money", 0);
+}
+
 struct Episode {
     std::string name;
     std::string desc;
@@ -294,12 +311,23 @@ struct Episode {
     int rank = 0;         // Merchant Prince rank value
     std::map<std::string, Signpost> signs;  // by signpost id
 
+    std::vector<EpisodePlayer> players;
+    int start_year = 0;  // negative is BC
+    int end_year = 0;    // played in full
+    int ticks_per_year = 0;
+    int list_order = -1;  // New Game list position; -1 if not listed
+    bool no_ai = false;   // no opponent families
+    int victory_weight = 0;
+    int wealth_weight = 0;
+    int late_tick = 0;  // from this tick `late_trade_ratio` replaces `trade_ratio`
+    int trade_ratio = 0;
+    int late_trade_ratio = 0;
+
     // Not yet needed for Stage 1 (static rendering, no simulation) -- raw
     // passthrough until the simulation system needs typed access.
     nlohmann::json commodities;
     nlohmann::json demand;
     nlohmann::json movement_costs;
-    nlohmann::json starting_money;  // {"easy","medium","hard"}
 };
 
 inline void from_json(const nlohmann::json& j, Episode& e) {
@@ -314,7 +342,21 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
     e.commodities = j.value("commodities", nlohmann::json::object());
     e.demand = j.value("demand", nlohmann::json::object());
     e.movement_costs = j.value("movement_costs", nlohmann::json::object());
-    e.starting_money = j.value("starting_money", nlohmann::json::object());
+    e.players = j.value("players", std::vector<EpisodePlayer>{});
+    const auto number = [&j](const char* key, int fallback) {
+        const auto found = j.find(key);
+        return found != j.end() && found->is_number() ? found->get<int>() : fallback;
+    };
+    e.start_year = number("start_year", 0);
+    e.end_year = number("end_year", 0);
+    e.ticks_per_year = number("ticks_per_year", 0);
+    e.list_order = number("list_order", -1);
+    e.no_ai = j.value("no_ai", false);
+    e.victory_weight = number("victory_weight", 0);
+    e.wealth_weight = number("wealth_weight", 0);
+    e.late_tick = number("late_tick", 0);
+    e.trade_ratio = number("trade_ratio", 0);
+    e.late_trade_ratio = number("late_trade_ratio", 0);
 }
 
 // --- events.json -----------------------------------------------------------------

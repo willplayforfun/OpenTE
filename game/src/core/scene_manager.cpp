@@ -2,14 +2,6 @@
 
 namespace opente::core {
 
-void SceneManager::set_scene(std::unique_ptr<Scene> scene) {
-    scene_ = std::move(scene);
-}
-
-void SceneManager::reset() {
-    scene_.reset();
-}
-
 bool SceneManager::handle_event(const SDL_Event& event) {
     if (!scene_) return false;
     return scene_->handle_event(event);
