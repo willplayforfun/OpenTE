@@ -117,6 +117,36 @@ def _encode_terrain_rle(terrain_types: bytes) -> str:
 _CONN_DEFAULT = bytes((0, 0, 0, 0, 0xFF, 0))
 
 
+def _special_point(fields: dict[str, Any], x: float | None,
+                   y: float | None) -> dict[str, Any]:
+    return {
+        "id": getattr(fields.get("suid"), "value", None) or "",
+        "kind": getattr(fields.get("spec"), "value", None) or "",
+        "culture": getattr(fields.get("cult"), "value", None) or "",
+        "x": x or 0.0,
+        "y": y or 0.0,
+    }
+
+
+def _grouped_special_points(map_data: bytes, map_root: DirNode) -> list[dict[str, Any]]:
+    """Signposts filed in `grou` (the episode-start placement pool) instead of
+    `elem`, e.g. both of Lower Egypt's links to Upper Egypt."""
+    grou = find_child(map_root, "grou")
+    if grou is None or grou.dir is None:
+        return []
+    points = []
+    for group in grou.dir.children:
+        if group.kind != "dir" or group.dir is None:
+            continue
+        for child in group.dir.children:
+            if child.kind != "dir" or child.dir is None:
+                continue
+            fields, _next_off = parse_record(map_data, child.dir.offset)
+            if getattr(fields.get("type"), "value", None) == "sppi":
+                points.append(_special_point(fields, *_decode_loca(map_data, child.dir.offset, fields)))
+    return points
+
+
 def _decode_path_brid(
     map_data: bytes, header_off: int, mapp_fields: dict[str, Field], width: int, height: int
 ) -> bytes:
@@ -295,6 +325,7 @@ def extract_map(
     decorations: list[dict[str, Any]] = []
     bepe_records: list[dict[str, Any]] = []
     regi_records: list[dict[str, Any]] = []
+    special_points: list[dict[str, Any]] = []
 
     for child in elem_entry.dir.children:
         if child.kind != "dir" or child.dir is None:
@@ -325,6 +356,8 @@ def extract_map(
                 "x": x or 0.0,
                 "y": y or 0.0,
             })
+        elif elem_type == "sppi":
+            special_points.append(_special_point(fields, x, y))
         elif elem_type == "regi":
             regi_records.append({
                 "culture_set": getattr(fields.get("cult"), "value", None) or "",
@@ -333,6 +366,8 @@ def extract_map(
                 "y": y or 0.0,
                 "rotation": getattr(fields.get("rota"), "value", None) or 0,
             })
+
+    special_points += _grouped_special_points(map_data, map_root)
 
     regions: list[dict[str, Any]] = []
     for i, regi in enumerate(regi_records):
@@ -395,5 +430,5 @@ def extract_map(
         "regions": regions,
         "decorations": decorations,
         "cities": cities,
-        "special_points": [],
+        "special_points": special_points,
     }

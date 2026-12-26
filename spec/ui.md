@@ -195,6 +195,15 @@ for the verbatim per-button strings; implemented in `game/src/ui/hud.cpp`.
 Rect: (10, 24, 951, 681) — not full-width; 10px left margin, 63px right gap
 (for the side panel / construction panel when open).
 
+## Map views
+
+Keys 1 / 2 / 3 and the bottom-bar `terr` / `regi` / `worl` buttons switch
+between the terrain view, the Region Map (the whole region, with four map
+keys) and the Episode Map (the episode's regions, victory conditions and
+scores). The view buttons never look selected. Layout, colours, text styles
+and input are in the RE project's `documentation/map-views-re.md`;
+implemented in `game/src/gameplay/{region,episode}_map_view.*`.
+
 ## Dialogs
 
 ### Build menu

@@ -50,6 +50,10 @@ def extract_strings(text_data: bytes, text_root: DirNode) -> dict[str, str]:
 
     def walk(node: DirNode, prefix: str) -> None:
         for child in node.children:
+            if child.kind != "dir" and child.flag == 1:
+                # The next directory's header, listed as a last entry; its tag
+                # can collide with a real string's (epis.blur.ep21.blur).
+                continue
             key = f"{prefix}.{child.tag}" if prefix else child.tag
             if child.kind == "dir" and child.dir is not None:
                 walk(child.dir, key)

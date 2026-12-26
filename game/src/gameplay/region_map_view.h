@@ -1,0 +1,88 @@
+#pragma once
+
+// The Region Map (the original's TRegionView): the whole region drawn small in
+// flat colours, with the four map keys in its corners. See
+// documentation/map-views-re.md.
+
+#include <SDL.h>
+
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "gameplay/view_common.h"
+#include "render/terrain_renderer.h"
+#include "world/world.h"
+
+namespace opente::gameplay {
+
+class RegionMapView {
+public:
+    struct Tile {
+        int x = 0;
+        int y = 0;
+    };
+
+    RegionMapView(const data::DataRegistry& registry, SpriteCache& sprites)
+        : registry_(&registry), sprites_(&sprites) {}
+
+    /// Restores every key to its opening state (the original builds a new view,
+    /// and new keys, each time the Region Map is opened).
+    void reset();
+    void toggle_labels() { labels_visible_ = !labels_visible_; }
+
+    /// `area` is the part of the UI canvas between the HUD bars.
+    void render(SDL_Renderer* renderer, render::FontCache& fonts,
+                const world::World& world, int region_index,
+                const render::TerrainRenderer& terrain, const ui::Rect& area);
+
+    /// Handles a click on a map key. Returns false if (x, y) is not on one.
+    bool click_keys(const world::Region& region, const ui::Rect& area,
+                    int x, int y, bool right_button);
+    /// The hint for whatever key control is at (x, y), or "".
+    std::string hint(const world::Region& region, const ui::Rect& area,
+                     int x, int y) const;
+    /// The tile drawn at (x, y), if any.
+    std::optional<Tile> tile_at(const world::Region& region,
+                                const render::TerrainRenderer& terrain,
+                                const ui::Rect& area, int x, int y) const;
+
+private:
+    struct Row {
+        std::string id;  // building id
+        std::string name;
+        int count = 0;
+    };
+    struct Key {
+        int corner = 0;  // 0 Demand, 1 Resource, 2 Production, 3 Depot
+        ui::Rect panel;
+        std::vector<Row> rows;  // empty while collapsed
+    };
+    struct Projection {
+        float zoom = 1.0f;
+        float x = 0.0f;  // screen position of world (0, 0)
+        float y = 0.0f;
+    };
+
+    static Projection projection(const world::Region& region, const ui::Rect& area);
+    std::vector<Key> layout_keys(const world::Region& region, const ui::Rect& area) const;
+    void render_map(SDL_Renderer* renderer, const world::Region& region,
+                    const render::TerrainRenderer& terrain, const ui::Rect& area) const;
+    void render_labels(SDL_Renderer* renderer, render::FontCache& fonts,
+                       const world::World& world, int region_index,
+                       const render::TerrainRenderer& terrain, const ui::Rect& area) const;
+    void render_keys(SDL_Renderer* renderer, render::FontCache& fonts,
+                     const world::Region& region, const ui::Rect& area) const;
+    /// Every building type listed by any key in this region.
+    std::set<std::string> listed_ids(const world::Region& region) const;
+    void focus(const world::Region& region, const std::set<std::string>& shown);
+
+    const data::DataRegistry* registry_;
+    SpriteCache* sprites_;
+    std::set<std::string> hidden_;  // building ids switched off in the keys
+    bool collapsed_ = false;
+    bool labels_visible_ = true;
+};
+
+}  // namespace opente::gameplay

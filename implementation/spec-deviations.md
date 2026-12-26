@@ -241,6 +241,9 @@ Choices made by the project owner; do not "fix" these.
 
 - **Build mode stays active after building a pathway** (2026-12-24), for
   better UX. See [input.md](../spec/input.md) "Pathway construction".
+- **Large numbers have thousands separators** (2026-12-26): treasury, costs
+  and the rank score read "1,000,000" where the original prints bare digits
+  (`game/src/ui/number_format.h`).
 - **The UI scales to other window sizes** (2026-12-26); the original is laid
   out for a fixed 1024×768 screen, and OpenTE matches it at that size. The HUD,
   panels and on-screen text (not the map) are scaled by a factor the player
@@ -249,6 +252,16 @@ Choices made by the project owner; do not "fix" these.
   (`game/src/ui/scaling.h`). The construction list grows taller. The window
   cannot be made smaller than 1024×768. The main menu is unchanged (stretched
   to fit, with letterboxing).
+
+---
+
+## Gaps in the Region Map and Episode Map
+
+See `documentation/map-views-re.md` in the RE project. Missing because the
+systems behind them don't exist yet: the Episode Map's score rows and
+"Scores as of [date]" line; market name labels; the right-click detail window;
+the two view sounds. Added by OpenTE: the views are centred on canvases larger
+than 1024×768; Escape does nothing in them.
 
 ---
 

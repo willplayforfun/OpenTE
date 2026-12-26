@@ -35,7 +35,7 @@ from .sprites.terrain import (extract_bridge_sprites, extract_marker_sprites,
 from .sprites.ui import extract_ui_sprites, extract_main_menu_sprites
 from .tables.abilities import extract_abilities
 from .tables.bandits import extract_bandits
-from .tables.buildings import extract_buildings
+from .tables.buildings import extract_buildings, extract_map_colors
 from .tables.commodities import extract_commodities
 from .tables.episodes import extract_episodes
 from .tables.events import extract_events
@@ -57,6 +57,7 @@ _TABLE_EXTRACTORS: list[tuple[str, Callable[[bytes, DirNode], Any]]] = [
     ("technologies", extract_technologies),
     ("episodes", extract_episodes),
     ("events", extract_events),
+    ("map_colors", extract_map_colors),
 ]
 
 # Building id placed at every region's headquarters marker (per

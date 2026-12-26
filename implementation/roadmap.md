@@ -14,6 +14,19 @@ the original 100%. Get behaviour from data, disassembly, game text or the
 owner, and ask before implementing anything not established. Existing spec
 text has contained invented rules.
 
+**Next: Stage 4** (economy simulation). Settle its open rules first (see Stage 4).
+
+**Region Map and Episode Map** (keys 2 and 3, bottom-bar buttons) are
+implemented and checked by the owner; see [ui.md](../spec/ui.md) "Map views".
+Left to do, each waiting on a feature that doesn't exist yet or on decoding:
+
+- Market name labels (markets have no names yet).
+- Scores list and "Scores as of [date]" (needs opponents, scoring, calendar).
+- Right-click detail window for buildings and signposts. The terrain view
+  doesn't draw signposts yet either; the RE project's `map-views-re.md` has
+  the owner's screenshot of the signpost window written up.
+- Pressed-state text offset on the Episode Map's region names.
+
 **Stages 2 and 3** (building and pathway placement) are implemented:
 legality, confirm flow, spawning, ground change, costs and starting money.
 Pathway rules were confirmed by the owner, who has also tested building
@@ -23,11 +36,13 @@ Deliberate deviations: build mode stays active after a pathway; the building
 footprint turns red on illegal spots.
 
 Not done: build menu gating by technology, difficulty choice (medium is used),
-signposts, sounds, 11 buildings without a sprite (`mon1`/`mon2` markets and
+signposts in the terrain view, sounds, 11 buildings without a sprite (`mon1`/`mon2` markets and
 caravansary, `eur3`/`eur4` school).
 
 Game data must be re-extracted (`shared_look`, `aqua`, `dirt`,
-`starting_money`, building sprites).
+`starting_money`, building sprites, and for the map views: building colours,
+`map_colors`, episode `map_art`/`rank`/`signs`, signposts filed in `grou`,
+and a string-table fix).
 
 Build and run: VS Code tasks in `.vscode/tasks.json` (git-ignored).
 `VCPKG_ROOT` is `C:/vcpkg`.
@@ -105,62 +120,22 @@ builds directly on the previous stage's vertical slice.
 **Exit criteria**: launch the game, see the China map's terrain and starting
 buildings rendered isometrically, pan/zoom around it.
 
-## Stage 2 — Building placement (no economy yet)
+## Stage 2 — Building placement (no economy yet) — DONE
 
-**Goal**: place buildings on the map with full legality checking.
+Legality, hover highlights, confirm flow, spawning, ground change, costs,
+starting money, market radius highlights and on-screen messages. The rules are
+in [input.md](../spec/input.md) and the RE project's
+`building-placement-re.md`; the owner has tested it in game.
 
-- Implement [input.md](../spec/input.md)'s placement-legality checks
-  (`PlacementError` enum) against Stage 1's static world. A stub (`return Ok`
-  for any non-water tile) is fine for a first pass; tighten using the
-  terrain-buildability and connectivity rules in
-  [input.md](../spec/input.md) when revisiting.
-- Implement the placement-preview highlight overlay
-  ([rendering.md](../spec/rendering.md)).
-- Implement a minimal build menu ([ui.md](../spec/ui.md)) listing all
-  buildings from `buildings.json` (no tech-gating yet — that's Stage 5).
-  *(Done, and since taken to RE-exact fidelity: skin sprites + pixel-exact
-  rects, the real `seri`/`sans` small-caps fonts, labels from the `strings`
-  table (`cons.labl.*`), `stdc.sele` 194×17 list rows. See `build_menu.cpp` and
-  `documentation/cons-panel-re.md`. The HUD toolbar's two-line button tooltips
-  are likewise wired from the original strings — `hud.cpp`, `toolbar-re.md`.)*
-- Placing a building spawns a static entity (no production/AI yet) and
-  deducts a flat placeholder cost from a placeholder treasury value.
+Carried forward: build menu gating by technology (Stage 6), difficulty choice,
+signposts, sounds (Stage 8), the 11 missing sprites.
 
-**Exit criteria**: open the build menu, hover the map to see
-valid/invalid (blue/red) tile highlights update live, click to place a
-building, see it deduct cost from a visible treasury number.
+## Stage 3 — Pathways & connectivity — DONE
 
-## Stage 3 — Pathways & connectivity
-
-**Goal**: drag out roads/trails and see the connectivity grid update.
-
-> **Status 2026-07-23**: rendering is DONE and faithful for all four
-> networks (Stage-D decals with the EXE's LUTs; authored `mapp.path`/
-> `mapp.brid` load; drag *preview* works; canal sea-mouth cells and
-> bridge-tile decal suppression implemented — see `trail-rendering-plan.md`
-> and `bridge-plan.md`). **Bridges now render end-to-end**: the extractor
-> exports both deck sprite sets and `GameplayScene::render_bridges()` draws
-> the authored bridges (bridge-plan.md WP4/WP5 — visually confirmed on
-> ep12_bagh). Still missing from this stage: pathway COMMIT (mutating
-> `Region::connectivity_`), and the auto-bridge construction rules
-> (bridge-plan.md WP3/WP6).
-
-> **Update 2026-12-24**: controls and commit are in (see "Handoff" above).
-> `spec/input.md` "Pathway construction" supersedes the drag wording below.
-
-- Implement the connectivity grid + "can network N step here" rule
-  ([world-and-maps.md](../spec/world-and-maps.md)).
-- Implement pathway drag-out UX ([input.md](../spec/input.md)) with the
-  simple L-path approach first.
-- Visual: road/trail tiles render with a connection-dependent sprite
-  variant (placeholder: even a simple "this tile has a road" flat overlay
-  is enough to validate the connectivity logic before real road sprites are
-  extracted).
-
-**Exit criteria**: drag a road between two points, see it commit, see
-adjacent tiles' connectivity update (verifiable via a debug overlay showing
-each tile's 6 connectivity bytes, even if the sprite doesn't visually change
-yet).
+Trail, road, rail and canal construction with the original's route, legality,
+price and auto-bridging; all four networks and bridges render. See
+[input.md](../spec/input.md) "Pathway construction", `trail-rendering-plan.md`
+and `bridge-plan.md`.
 
 ## Stage 4 — Economy simulation (single market)
 
@@ -168,11 +143,13 @@ yet).
 
 - Implement the fixed-tick simulation loop ([overview.md](../spec/overview.md)).
 - Implement `MarketGood`/price-update/period-rollover/demand-tier per
-  [simulation.md](../spec/simulation.md), with placeholder config constants
-  (`PSCA`/`PSCT`/`PSFA`/`PSFT`/`grow`/`decl` — pick starting values, see
-  spec Open questions, **document chosen values and the date they were last
-  tuned** in `OpenTE/implementation/tuning-log.md` so balance changes are
-  traceable).
+  [simulation.md](../spec/simulation.md). The constants are decoded game data,
+  not tuning values: `PSCA`/`PSCT`/`PSFA`/`PSFT` from `data.{}` `game`,
+  `grow`/`decl` from `epis.<ep>`.
+- **Before coding**, settle what the spec still marks open (ask the owner or
+  decode; do not guess): what sets `trend`/`N_i` and the price-update `arg`,
+  the stock-arbitrage transfer rule, how `dmnd` feeds consumption, and what
+  uses `itra`/`ltra`/`mpri`/`popu`.
 - Implement production buildings' production-cycle logic.
 - UI: market window ([ui.md](../spec/ui.md)) showing live prices/stock for
   one market.
@@ -237,22 +214,18 @@ delete them — git history retains the record).
 | Placeholder | Introduced in | Real implementation tracked by |
 |---|---|---|
 | Terrain band -> terrain-type mapping is coarse/approximate | Stage 1 | [world-and-maps.md](../spec/world-and-maps.md) Open questions |
-| Terrain-buildability check stubbed to "non-water" (real rule decoded, not yet wired in) | Stage 2 | [input.md](../spec/input.md) Open questions |
-| Flat placeholder building/pathway costs, no real treasury rules | Stage 2-3 | [simulation.md](../spec/simulation.md) |
 | ~~Road/trail tiles use flat debug overlay, not real connection-sprite variants~~ **RESOLVED** — Stage D network decal pass fully implemented: `TileConnectivity` struct, three LUT arrays (`kTrailLUT`/`kCanalLUT`/`kRailLUT`), per-culture network atlases (`terrain.<c>.trail1`/`trail2`/`canal`/`rail`) extracted and loaded, `render_network_decal()` / `draw_network_conn()` in `terrain_renderer.cpp`. Construction-mode preview uses `render_preview_path()` (rasterizes segments on-the-fly, no Region mutation). | Stage 3 | [rendering.md](../spec/rendering.md) |
-| Economy tuning constants (`PSCA` etc.) are first-guess values | Stage 4 | `tuning-log.md` (create when Stage 4 starts) |
 | Merchant orders issued manually, no AI | Stage 5 | [opponent-ai.md](../spec/opponent-ai.md) |
+| Only the headquarters and player-built buildings are in `Region::buildings()`; buildings pre-placed on a map are not yet loaded into it | Stage 2 | [world-and-maps.md](../spec/world-and-maps.md) |
 | Starting buildings/resources/merchants for a region: extract real `enti` table from a matching save where available; otherwise scatter `bres` per `epis.<ep>.regi.<id>.grou` quotas on non-water tiles | Stage 1 | RE episode population (`documentation/00-roadmap.md` §10, in progress) |
 | UI is flat-color placeholders; UI sprites (`a_ui`/`d_ui`/`m_ui`) are extracted but not wired into widgets | All UI stages | [ui.md](../spec/ui.md) Open questions (extraction done, wiring pending) |
 | Single-region only | Stages 1-7 | Stage 8 |
 | Shore-overlay UV mapping (`kShoreUvIndex` cell -> diamond-quad UV rect) is a documented square-to-diamond approximation pending visual validation against the original; edge-blend (`tran` atlas, Stage B) per-direction corner rotation (`kEdgeBlendK`) is now derived from `0x42acf0`'s disassembly but the vertex-to-screen-corner and array-slot-to-direction conventions are assumed, not confirmed -- pending visual validation, and only the `ep01_china`/`chi1` `tran` atlas is extracted (other palettes' `tran`/`tr14`/`tr15`/`tr17` not yet per-episode); ~~"decal" pass (Stage D) deferred indefinitely pending Stage 3 pathway rendering~~ **Stage D DONE** (see row above) | Stage 1 (terrain-blending-plan.md Stages A-C/D/E done) | [rendering.md](../spec/rendering.md#texture-edge-blending-and-shore-overlays), [terrain-blending-plan.md](terrain-blending-plan.md) |
 
 **Note (2026-06-11):** Stage 1's map extraction and Stage 4's
-economy/production placeholders can now use real decoded data instead of
-guesses: `episodes.json.demand` (per-building commodity demand),
+economy/production work can use real decoded data: `episodes.json.demand` (per-building commodity demand),
 `episodes.json.movement_costs` (per-pathway-type movement costs), and
 `transporters.json.by_episode.<ep>` (per-episode transporter
 speed/capacity/network-access) are all resolved — see
 [data-model.md](../spec/data-model.md)'s Table catalog. Terrain-band ->
-terrain-type mapping and the economy tuning constants `PSCA`/etc remain open
-and still need placeholder values for Stages 1/4.
+terrain-type mapping remains open.

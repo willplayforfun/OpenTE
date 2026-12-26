@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+
+#include "ui/number_format.h"
 #include <string>
 
 #include "render/font.h"
@@ -385,7 +387,7 @@ void BuildMenu::render_list(SDL_Renderer* r, Font* font) const {
         const std::string cs =
             entries[i].cost > 0
                 ? substitute(text_.row, {entries[i].label,
-                                         std::to_string(entries[i].cost)})
+                                         format_number(entries[i].cost)})
                 : entries[i].label;
         draw_left(r, font, list_rect_.x + 6, sy, kRowHeight, cs.c_str(), tc);
     }
@@ -450,7 +452,7 @@ void BuildMenu::render_info(SDL_Renderer* r, Font* name_font, Font* body_font) c
     };
 
     if (sel->cost > 0) {
-        draw_c("Cost: " + std::to_string(sel->cost), kColWhite);
+        draw_c("Cost: " + format_number(sel->cost), kColWhite);
         y += 2;
     }
 
@@ -493,7 +495,7 @@ void BuildMenu::render_bottom_buttons(SDL_Renderer* r, Font* font) const {
         const BuildMenuEntry* sel = selected_entry();
         const int cost = path_price_ ? *path_price_
                        : (sel && sel->cost > 0) ? sel->cost : 0;
-        const std::string label = substitute(text_.confirm, {std::to_string(cost)});
+        const std::string label = substitute(text_.confirm, {format_number(cost)});
         draw_left(r, font, conf_rect_.x + 46, conf_rect_.y, conf_rect_.h,
                   label.c_str(), kColCat);
     }

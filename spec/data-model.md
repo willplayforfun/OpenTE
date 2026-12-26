@@ -343,6 +343,18 @@ The largest/most structurally complex table. Per episode:
   this interacts with the original's separately-decoded (and uniform-cost)
   A* `DefaultCostCalculator`.
 
+Fields used by the map views: `map_art` (Episode Map art name,
+`a_ui/wmap/<map_art>`), `rank` (Merchant Prince value; the screen shows it
+× 100) and `signs` (`{suid: {name, mate}}`, where `mate` is the signpost on
+the other region). Each map JSON's `special_points` lists its signposts
+(`id` = `suid`, `kind`, `culture`, `x`, `y`).
+
+### `tables/map_colors.json` (from `data.{}` `game.colo`)
+
+RGB triples by id; `unse` is the colour of a building switched off in a map
+key. A building's own colour is `color` in `buildings.json` (`defa`
+`redd`/`gree`/`blue`).
+
 ### `tables/events.json` (from `even`)
 
 ```json

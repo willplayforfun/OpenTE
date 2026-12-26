@@ -73,6 +73,9 @@ public:
     /// Sets which toggle-group button (play/rout/cons/tech) shows as selected.
     /// Pass "" to deactivate all. Has no effect on action buttons.
     void set_active_mode(std::string tag) { active_mode_ = std::move(tag); }
+    /// The current view (terr/regi/worl). The Region Map removes the
+    /// construction button.
+    void set_view(std::string tag) { view_ = std::move(tag); }
     const std::string& active_mode() const { return active_mode_; }
 
     // Top-bar live-text setters.
@@ -157,6 +160,8 @@ private:
     std::vector<ModeButton>       buttons_;
 
     std::string active_mode_;   // "" = none active
+    std::string view_ = "terr";
+    bool button_hidden(const ModeButton& b) const { return b.tag == "cons" && view_ == "regi"; }
 
     int hovered_btn_ = -1;
     int pressed_btn_ = -1;

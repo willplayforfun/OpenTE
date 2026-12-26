@@ -28,6 +28,9 @@ add_executable(opente
     src/core/scene_manager.cpp
     src/gameplay/gameplay_scene.cpp
     src/gameplay/construction_mode.cpp
+    src/gameplay/view_common.cpp
+    src/gameplay/episode_map_view.cpp
+    src/gameplay/region_map_view.cpp
     src/data/registry.cpp
     src/render/font.cpp
     src/render/font_cache.cpp

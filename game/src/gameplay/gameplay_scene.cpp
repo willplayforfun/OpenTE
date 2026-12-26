@@ -14,6 +14,7 @@
 #include "render/iso.h"
 #include "ui/build_menu.h"
 #include "ui/hud.h"
+#include "ui/number_format.h"
 #include "world/placement.h"
 
 namespace opente::gameplay {
@@ -93,10 +94,9 @@ GameplayScene::GameplayScene(SDL_Window* window,
             wants_main_menu_ = true;
             return;
         }
-        if (tag == "terr" || tag == "regi" || tag == "worl") {
-            // terr = current view (no-op); regi/worl not implemented yet.
-            return;
-        }
+        if (tag == "terr") { set_view(View::Terrain); return; }
+        if (tag == "regi") { set_view(View::Region); return; }
+        if (tag == "worl") { set_view(View::Episode); return; }
         // Toggle-group buttons (play/rout/cons/tech).
         // active_mode_ is already updated by the HUD before the callback fires.
         const bool now_active = (hud_ptr_->active_mode() == tag);
@@ -141,10 +141,97 @@ GameplayScene::GameplayScene(SDL_Window* window,
         render::kPixelsPerWorldHeightUnit,
     };
 
+    view_sprites_ = std::make_unique<SpriteCache>(renderer_, registry);
+    region_view_ = std::make_unique<RegionMapView>(registry, *view_sprites_);
+    episode_view_ = std::make_unique<EpisodeMapView>(registry, *view_sprites_);
+
     load_episode(episode_id);
 }
 
+void GameplayScene::set_view(View view) {
+    if (view != View::Terrain) {
+        cancel_construction();
+        if (build_menu_ptr_) {
+            ui_manager_.close(build_menu_ptr_);
+            build_menu_ptr_ = nullptr;
+        }
+        if (hud_ptr_ && hud_ptr_->active_mode() == "cons") hud_ptr_->set_active_mode("");
+        pan_left_ = pan_right_ = pan_up_ = pan_down_ = false;
+    }
+    if (view == View::Region && view_ != View::Region) region_view_->reset();
+    view_ = view;
+    if (hud_ptr_) {
+        hud_ptr_->set_view(view == View::Region ? "regi" : view == View::Episode ? "worl" : "terr");
+        hud_ptr_->set_tooltip("");
+    }
+}
+
+ui::Rect GameplayScene::region_map_area() const {
+    // (0, 20, 1024, 694) on the original's screen.
+    return {0, ui::HudBars::kTopBarH, ui_w_, ui_h_ - 74};
+}
+
+void GameplayScene::center_on(int tx, int ty) {
+    render::Vec2 at = render::tile_to_world(tx + 0.5f, ty + 0.5f);
+    if (const render::TerrainRenderer* tr = active_terrain_renderer())
+        at.y -= tr->sample_height(tx, ty) * render::kPixelsPerAltiUnit;
+    int win_w = 0, win_h = 0;
+    SDL_GetWindowSize(window_, &win_w, &win_h);
+    camera_.world_pixel_offset = {at.x - win_w / (2.0f * camera_.zoom),
+                                  at.y - win_h / (2.0f * camera_.zoom)};
+}
+
+bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Event& ui_event) {
+    if (event.type == SDL_KEYDOWN) {
+        const SDL_Keycode key = event.key.keysym.sym;
+        if (view_ == View::Episode && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
+            set_view(View::Terrain);
+        if (view_ == View::Region && key == SDLK_s && (event.key.keysym.mod & KMOD_SHIFT))
+            region_view_->toggle_labels();
+        return true;  // no construction, panning or quitting from a map view
+    }
+    const bool motion = event.type == SDL_MOUSEMOTION;
+    const bool click = event.type == SDL_MOUSEBUTTONDOWN &&
+                       (event.button.button == SDL_BUTTON_LEFT ||
+                        event.button.button == SDL_BUTTON_RIGHT);
+
+    if (view_ == View::Episode) {
+        if (motion) episode_view_->on_mouse_move(ui_event.motion.x, ui_event.motion.y);
+        if (click && event.button.button == SDL_BUTTON_LEFT) {
+            const int region = episode_view_->region_at(ui_event.button.x, ui_event.button.y);
+            if (region >= 0 && region < world_->region_count()) {
+                activate_region(region);
+                set_view(View::Terrain);
+            }
+        }
+        return motion || click || event.type == SDL_MOUSEBUTTONUP ||
+               event.type == SDL_MOUSEWHEEL;
+    }
+
+    // Region Map: the HUD bars stay up and come first.
+    const bool consumed = ui_manager_.handle_event(ui_event);
+    if (consumed) return true;
+    const world::Region& reg = world_->region(active_region_index_);
+    const ui::Rect area = region_map_area();
+    if (motion && hud_ptr_)
+        hud_ptr_->set_tooltip(region_view_->hint(reg, area, ui_event.motion.x, ui_event.motion.y));
+    if (click) {
+        const bool right = event.button.button == SDL_BUTTON_RIGHT;
+        const int x = ui_event.button.x, y = ui_event.button.y;
+        if (!region_view_->click_keys(reg, area, x, y, right) && !right &&
+            !(SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL))) {
+            const auto tile = region_view_->tile_at(reg, *active_terrain_renderer(), area, x, y);
+            if (tile) {
+                center_on(tile->x, tile->y);
+                set_view(View::Terrain);
+            }
+        }
+    }
+    return motion || click || event.type == SDL_MOUSEWHEEL;
+}
+
 void GameplayScene::load_episode(const std::string& episode_id) {
+    set_view(View::Terrain);
     cancel_construction();  // the plan refers to the region being destroyed
     messages_.clear();
     shown_tips_.clear();
@@ -167,6 +254,7 @@ void GameplayScene::load_episode(const std::string& episode_id) {
     }
 
     current_episode_id_ = episode_id;
+    episode_view_->set_episode(episode_id);
 
     // Build one tileset + renderer per region. unique_ptr ownership ensures
     // the TerrainTileset addresses are stable even if the vectors resize.
@@ -398,6 +486,21 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
     if (io.WantCaptureMouse && event.type == SDL_MOUSEWHEEL)
         return false;
 
+    if (event.type == SDL_KEYDOWN && world_) {
+        switch (event.key.keysym.sym) {
+            case SDLK_1: set_view(View::Terrain); return true;
+            case SDLK_2: set_view(View::Region);  return true;
+            case SDLK_3: set_view(View::Episode); return true;
+            default: break;
+        }
+    }
+    if (view_ != View::Terrain && world_) {
+        if (io.WantCaptureMouse &&
+            (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP))
+            return false;
+        return handle_map_view_event(event, ui_event);
+    }
+
     if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
         !io.WantCaptureMouse && click_message(ui_event.button.x, ui_event.button.y))
         return true;
@@ -523,7 +626,7 @@ void GameplayScene::render() {
     SDL_SetRenderDrawColor(renderer_, 10, 15, 25, 255);
     SDL_RenderClear(renderer_);
 
-    if (world_) {
+    if (world_ && view_ == View::Terrain) {
         active_terrain_renderer()->render(camera_);
         render_construction_overlays();  // after terrain, before buildings/decorations
         render_bridges();                // deck sprites over water (terrain suppresses their decal)
@@ -533,10 +636,23 @@ void GameplayScene::render() {
 
     update_ui_layout();
     SDL_RenderSetScale(renderer_, ui_scale_, ui_scale_);
-    render_hud_overlay();  // before UI widgets so they draw on top
-    render_zoom_overlay();
-    ui_manager_.render();
-    render_messages();
+    switch (view_) {
+        case View::Terrain:
+            render_hud_overlay();  // before UI widgets so they draw on top
+            render_zoom_overlay();
+            ui_manager_.render();
+            render_messages();
+            break;
+        case View::Region:
+            region_view_->render(renderer_, ui_manager_.fonts(), *world_, active_region_index_,
+                                 *active_terrain_renderer(), region_map_area());
+            ui_manager_.render();
+            render_messages();
+            break;
+        case View::Episode:  // the HUD bars are hidden
+            episode_view_->render(renderer_, ui_manager_.fonts(), ui_w_, ui_h_);
+            break;
+    }
     SDL_RenderSetScale(renderer_, 1.0f, 1.0f);
 
     if (show_font_test_)       render_font_test();
@@ -711,7 +827,7 @@ void GameplayScene::add_headquarters() {
 
 void GameplayScene::set_money(int money) {
     money_ = money;
-    if (hud_ptr_) hud_ptr_->set_treasury(std::to_string(money_));
+    if (hud_ptr_) hud_ptr_->set_treasury(ui::format_number(money_));
 }
 
 // Message stack under the top bar (0x543a40, item view 0x543510): 10 px in from

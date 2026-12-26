@@ -10,6 +10,7 @@
 // directory; extend to a search-path list + per-table overlay merge when
 // mod support is implemented.
 
+#include <array>
 #include <filesystem>
 #include <map>
 #include <stdexcept>
@@ -83,6 +84,11 @@ public:
     const std::map<std::string, Building>& buildings() const { return buildings_; }
     const std::map<std::string, Episode>& episodes() const { return episodes_; }
     const std::map<std::string, std::string>& strings() const { return strings_; }
+    /// A `game.colo` RGB triple (e.g. "unse"), black if unknown.
+    std::array<int, 3> map_color(const std::string& id) const {
+        const auto it = map_colors_.find(id);
+        return it != map_colors_.end() ? it->second : std::array<int, 3>{};
+    }
 
 private:
     std::filesystem::path game_data_dir_;
@@ -98,6 +104,7 @@ private:
     std::map<std::string, Episode> episodes_;
     std::map<std::string, Event> events_;
     std::map<std::string, std::string> strings_;
+    std::map<std::string, std::array<int, 3>> map_colors_;
 };
 
 }  // namespace opente::data

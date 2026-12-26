@@ -171,7 +171,7 @@ void HudBars::render(SDL_Renderer* renderer, FontCache& fonts) const {
     // 8 mode buttons. Toggle buttons: frame 1 = selected. Action buttons: always frame 0.
     for (const ModeButton& b : buttons_) {
         const Sprite* s = sprite(b.sprite_id);
-        if (!s) continue;
+        if (!s || button_hidden(b)) continue;
         const int frame = (b.is_toggle && b.tag == active_mode_) ? 1 : 0;
         blit(renderer, *s, frame, b.w, button_rect(b));
     }
@@ -316,7 +316,8 @@ bool HudBars::handle_event(const SDL_Event& e) {
     if (e.type == SDL_MOUSEMOTION) {
         hovered_btn_ = -1;
         for (int i = 0; i < static_cast<int>(buttons_.size()); ++i) {
-            if (button_rect(buttons_[i]).contains(e.motion.x, e.motion.y)) {
+            if (!button_hidden(buttons_[i]) &&
+                button_rect(buttons_[i]).contains(e.motion.x, e.motion.y)) {
                 hovered_btn_ = i;
                 break;
             }
@@ -376,7 +377,7 @@ bool HudBars::handle_event(const SDL_Event& e) {
         }
 
         for (int i = 0; i < static_cast<int>(buttons_.size()); ++i) {
-            if (button_rect(buttons_[i]).contains(mx, my)) {
+            if (!button_hidden(buttons_[i]) && button_rect(buttons_[i]).contains(mx, my)) {
                 pressed_btn_ = i;
                 return true;
             }

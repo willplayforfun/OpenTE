@@ -141,6 +141,8 @@ def extract_buildings(data: bytes, root: DirNode,
                 "build_cost": fv(fields, "cost", 0),
                 "footprint": footprint,
                 "category": fv(base_fields, "cate"),
+                # Region Map tile and map-key colour (defa redd/gree/blue).
+                "color": [fv(base_fields, c, 0) for c in ("redd", "gree", "blue")],
                 "type": fv(base_fields, "type"),
                 "military": bool(fv(base_fields, "mili", 0)),
                 "religion": bool(fv(base_fields, "reli", 0)),
@@ -152,3 +154,14 @@ def extract_buildings(data: bytes, root: DirNode,
             }
 
     return buildings
+
+
+def extract_map_colors(data: bytes, root: DirNode) -> dict[str, list[int]]:
+    """`game.colo` RGB triples. `unse` paints the buildings hidden in the
+    Region Map's map keys; `pla1`..`pla4` are the player colours."""
+    game = find_child(root, "game")
+    colo = find_child(game.dir, "colo") if game and game.dir else None
+    if colo is None or colo.dir is None:
+        raise ValueError("'game.colo' table not found in data.{}")
+    return {tag: [fv(fields, c, 0) for c in ("redd", "gree", "blue")]
+            for tag, fields in iter_table_records(data, colo.dir)}

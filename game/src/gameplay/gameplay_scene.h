@@ -13,6 +13,8 @@
 #include "core/scene.h"
 #include "data/registry.h"
 #include "gameplay/construction_mode.h"
+#include "gameplay/episode_map_view.h"
+#include "gameplay/region_map_view.h"
 #include "render/area_overlay.h"
 #include "render/camera.h"
 #include "render/terrain_renderer.h"
@@ -52,7 +54,17 @@ private:
         float anchor_y = 0.0f;
     };
 
+    /// The three views of the world (the original's keys 1, 2 and 3).
+    enum class View { Terrain, Region, Episode };
+
     void load_episode(const std::string& episode_id);
+    void set_view(View view);
+    /// Input while the Region Map or Episode Map is up.
+    bool handle_map_view_event(const SDL_Event& event, const SDL_Event& ui_event);
+    /// The part of the UI canvas the Region Map fills, between the HUD bars.
+    ui::Rect region_map_area() const;
+    /// Centres the terrain view's camera on a tile.
+    void center_on(int tx, int ty);
     void activate_region(int index);
     render::TerrainRenderer* active_terrain_renderer() const;
     void load_sprites();
@@ -117,6 +129,11 @@ private:
     std::vector<std::unique_ptr<render::TerrainTileset>>  terrain_tilesets_;
     std::vector<std::unique_ptr<render::TerrainRenderer>> terrain_renderers_;
     render::Camera camera_;
+
+    View view_ = View::Terrain;
+    std::unique_ptr<SpriteCache>    view_sprites_;
+    std::unique_ptr<RegionMapView>  region_view_;
+    std::unique_ptr<EpisodeMapView> episode_view_;
 
     std::string current_episode_id_;
     int         selected_episode_index_ = 0;

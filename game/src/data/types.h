@@ -13,6 +13,7 @@
 // kept as raw `nlohmann::json` for now; give them typed structs once the
 // simulation system needs them.
 
+#include <array>
 #include <nlohmann/json.hpp>
 
 #include <map>
@@ -62,6 +63,7 @@ struct Building {
     std::string default_sprite;  // sprites.default
     int exclusion_shape_id = 0;  // 0=none; 4/6/8/10 for market tiers 1-4
     bool aqua = false;           // stands partly in water (defa.aqua)
+    std::array<int, 3> color{};  // Region Map / map key RGB (defa redd/gree/blue)
     std::string dirt;            // ground a resource building lays: "bldg"/"reso"/"none"
 };
 
@@ -82,6 +84,7 @@ inline void from_json(const nlohmann::json& j, Building& b) {
     }
     b.default_sprite = j.at("sprites").value("default", "");
     b.aqua = j.value("aqua", false);
+    b.color = j.value("color", std::array<int, 3>{});
     b.dirt = json_string_or(j, "dirt", "");
     if (b.type == "mark") {
         try {
@@ -270,12 +273,26 @@ inline void from_json(const nlohmann::json& j, Merchant& m) {
     m.ability = j.value("ability", 0);
 }
 
+/// A signpost at a map edge; `mate` is the one it leads to, on another region.
+struct Signpost {
+    std::string name;
+    std::string mate;
+};
+
+inline void from_json(const nlohmann::json& j, Signpost& s) {
+    s.name = j.value("name", "");
+    s.mate = j.value("mate", "");
+}
+
 struct Episode {
     std::string name;
     std::string desc;
     std::vector<EpisodeRegion> regions;
     std::vector<Merchant> merchants;
     std::vector<std::string> technologies;
+    std::string map_art;  // Episode Map art, `a_ui/wmap/<map_art>`
+    int rank = 0;         // Merchant Prince rank value
+    std::map<std::string, Signpost> signs;  // by signpost id
 
     // Not yet needed for Stage 1 (static rendering, no simulation) -- raw
     // passthrough until the simulation system needs typed access.
@@ -288,6 +305,9 @@ struct Episode {
 inline void from_json(const nlohmann::json& j, Episode& e) {
     e.name = j.value("name", "");
     e.desc = j.value("desc", "");
+    e.map_art = json_string_or(j, "map_art", "");
+    e.rank = j.value("rank", 0);
+    e.signs = j.value("signs", std::map<std::string, Signpost>{});
     j.at("regions").get_to(e.regions);
     j.at("merchants").get_to(e.merchants);
     j.at("technologies").get_to(e.technologies);

@@ -102,6 +102,14 @@ def _extract_regions(data: bytes, regi_dir: DirNode) -> list[dict[str, Any]]:
     return regions
 
 
+def _extract_signs(data: bytes, sign_dir: DirNode) -> dict[str, dict[str, Any]]:
+    """`sign.<suid>`: the signpost standing at a map edge. `mate` is the
+    signpost it leads to, which lies on another region's map."""
+    return {tag: {"name": fv(fields, "name", ""), "mate": fv(fields, "mate")}
+            for tag, fields in iter_table_records(data, sign_dir)
+            if fv(fields, "mate") is not None}
+
+
 def _extract_starting_money(data: bytes, play_dir: DirNode) -> dict[str, int]:
     """`play.<player>`'s `easy`/`medi`/`hard`: starting money per difficulty
     (confirmed by the project owner). The first player record is the human."""
@@ -133,6 +141,7 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
         path_entry = find_child(ep_dir, "path")
         regi_entry = find_child(ep_dir, "regi")
         play_entry = find_child(ep_dir, "play")
+        sign_entry = find_child(ep_dir, "sign")
 
         technologies = []
         if tech_entry is not None and tech_entry.dir is not None:
@@ -141,6 +150,11 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
         episodes[ep] = {
             "name": fv(ep_fields, "titl", ""),
             "desc": fv(ep_fields, "desc", ""),
+            # Episode Map art (`a_ui/wmap/<map_art>/wmap`) and the Merchant
+            # Prince rank value shown on its scores panel.
+            "map_art": fv(ep_fields, "wmap"),
+            "rank": fv(ep_fields, "rank", 0),
+            "signs": _extract_signs(data, sign_entry.dir) if sign_entry and sign_entry.dir else {},
             "regions": _extract_regions(data, regi_entry.dir) if regi_entry and regi_entry.dir else [],
             "commodities": _extract_commodities(data, comm_entry.dir) if comm_entry and comm_entry.dir else {},
             "merchants": _extract_merchants(data, merc_entry.dir) if merc_entry and merc_entry.dir else [],
