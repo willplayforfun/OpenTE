@@ -35,6 +35,10 @@ constexpr Ramp kRoad  = {{77, 89, 77}, {192, 192, 192}};
 constexpr Ramp kRail  = {{48, 60, 48}, {204, 204, 204}};
 constexpr Ramp kCanal = {{165, 203, 214}, {204, 204, 204}};
 
+// Size of the view the background art was drawn for.
+constexpr int kViewW = 1024;
+constexpr int kViewH = 694;
+
 constexpr int kKeyWidth     = 226;
 constexpr int kKeyHeader    = 45;
 constexpr int kKeyListTop   = 59;
@@ -93,19 +97,28 @@ void RegionMapView::reset() {
     labels_visible_ = true;
 }
 
+ui::Rect RegionMapView::frame(const ui::Rect& area) {
+    const float scale = std::min(static_cast<float>(area.w) / kViewW,
+                                 static_cast<float>(area.h) / kViewH);
+    const int w = static_cast<int>(std::lround(kViewW * scale));
+    const int h = static_cast<int>(std::lround(kViewH * scale));
+    return {area.x + (area.w - w) / 2, area.y + (area.h - h) / 2, w, h};
+}
+
 RegionMapView::Projection RegionMapView::projection(const world::Region& region,
                                                     const ui::Rect& area) {
     const float w = static_cast<float>(region.width());
     const float h = static_cast<float>(region.height());
     const float world_w = (w + h) * render::kTileWidth / 2.0f;
     const float world_h = (w + h) * render::kTileHeight / 2.0f;
+    const ui::Rect view = frame(area);
     Projection p;
-    // The original fits the map to the view's width; the height limit only
-    // matters on canvases wider than it was authored for.
-    p.zoom = std::min(area.w / world_w, area.h / world_h);
+    // The original fits the map to the view's width. Sizing it to the frame
+    // keeps it in step with the background's diamond on other canvas shapes.
+    p.zoom = std::min(view.w / world_w, view.h / world_h);
     // World x spans -h*32 .. +w*32; the map is centred in the view.
-    p.x = area.x + area.w / 2.0f - (w - h) * render::kTileWidth / 4.0f * p.zoom;
-    p.y = area.y + (area.h - world_h * p.zoom) / 2.0f;
+    p.x = view.x + view.w / 2.0f - (w - h) * render::kTileWidth / 4.0f * p.zoom;
+    p.y = view.y + (view.h - world_h * p.zoom) / 2.0f;
     return p;
 }
 
@@ -115,7 +128,7 @@ void RegionMapView::render(SDL_Renderer* renderer, render::FontCache& fonts,
     const world::Region& region = world.region(region_index);
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
-    const SDL_Rect view = area.to_sdl();
+    const SDL_Rect view = frame(area).to_sdl();
     if (const render::Texture* back = sprites_->get("ui.a_ui.regi"))
         SDL_RenderCopy(renderer, back->handle(), nullptr, &view);
     render_map(renderer, region, terrain, area);

@@ -110,7 +110,10 @@ private:
     void render_zoom_overlay();
     // UI scaling (ui/scaling.h). The HUD, panels and on-screen text are laid out
     // on a canvas of the window size divided by ui_scale_; the map is not scaled.
+    // The Episode Map is one fixed screen, so it instead fills what it can of
+    // the window.
     void update_ui_layout();                       // follows the window size
+    float view_scale() const;                      // of the current view's canvas
     SDL_Event to_ui_coords(SDL_Event event) const;  // mouse positions onto the canvas
 
     // Construction mode helpers.

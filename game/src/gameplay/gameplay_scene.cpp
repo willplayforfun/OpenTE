@@ -15,6 +15,7 @@
 #include "ui/build_menu.h"
 #include "ui/hud.h"
 #include "ui/number_format.h"
+#include "ui/scaling.h"
 #include "world/placement.h"
 
 namespace opente::gameplay {
@@ -443,9 +444,18 @@ void GameplayScene::update_ui_layout() {
     ui_manager_.resize(ui_w_, ui_h_);
 }
 
+float GameplayScene::view_scale() const {
+    if (view_ != View::Episode) return ui_scale_;
+    int win_w = 0, win_h = 0;
+    SDL_GetWindowSize(window_, &win_w, &win_h);
+    return std::min(static_cast<float>(win_w) / ui::kBaseW,
+                    static_cast<float>(win_h) / ui::kBaseH);
+}
+
 SDL_Event GameplayScene::to_ui_coords(SDL_Event event) const {
-    const auto scale_down = [this](auto& v) {
-        v = static_cast<int>(v / ui_scale_);
+    const float scale = view_scale();
+    const auto scale_down = [scale](auto& v) {
+        v = static_cast<int>(v / scale);
     };
     switch (event.type) {
         case SDL_MOUSEMOTION:
@@ -635,7 +645,8 @@ void GameplayScene::render() {
     }
 
     update_ui_layout();
-    SDL_RenderSetScale(renderer_, ui_scale_, ui_scale_);
+    const float scale = view_scale();
+    SDL_RenderSetScale(renderer_, scale, scale);
     switch (view_) {
         case View::Terrain:
             render_hud_overlay();  // before UI widgets so they draw on top
@@ -649,9 +660,14 @@ void GameplayScene::render() {
             ui_manager_.render();
             render_messages();
             break;
-        case View::Episode:  // the HUD bars are hidden
-            episode_view_->render(renderer_, ui_manager_.fonts(), ui_w_, ui_h_);
+        case View::Episode: {  // the HUD bars are hidden
+            int win_w = 0, win_h = 0;
+            SDL_GetWindowSize(window_, &win_w, &win_h);
+            episode_view_->render(renderer_, ui_manager_.fonts(),
+                                  static_cast<int>(std::lround(win_w / scale)),
+                                  static_cast<int>(std::lround(win_h / scale)));
             break;
+        }
     }
     SDL_RenderSetScale(renderer_, 1.0f, 1.0f);
 

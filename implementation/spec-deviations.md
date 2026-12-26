@@ -251,7 +251,10 @@ Choices made by the project owner; do not "fix" these.
   reduced to a fraction if needed to keep a 1024×768 canvas, and leftover space is filled by repeating a band of each background
   (`game/src/ui/scaling.h`). The construction list grows taller. The window
   cannot be made smaller than 1024×768. The main menu is unchanged (stretched
-  to fit, with letterboxing).
+  to fit, with letterboxing). The Episode Map is treated the same way, whatever
+  UI scale is picked. On the Region Map the background and the map grow together,
+  keeping the art's shape, with black bars around them; the keys stay in the
+  corners at the UI scale.
 
 ---
 
@@ -260,8 +263,7 @@ Choices made by the project owner; do not "fix" these.
 See `documentation/map-views-re.md` in the RE project. Missing because the
 systems behind them don't exist yet: the Episode Map's score rows and
 "Scores as of [date]" line; market name labels; the right-click detail window;
-the two view sounds. Added by OpenTE: the views are centred on canvases larger
-than 1024×768; Escape does nothing in them.
+the two view sounds. Added by OpenTE: Escape does nothing in them.
 
 ---
 

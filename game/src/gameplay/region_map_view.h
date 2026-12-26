@@ -65,6 +65,8 @@ private:
         float y = 0.0f;
     };
 
+    /// The part of `area` the background fills: its own shape, as large as fits.
+    static ui::Rect frame(const ui::Rect& area);
     static Projection projection(const world::Region& region, const ui::Rect& area);
     std::vector<Key> layout_keys(const world::Region& region, const ui::Rect& area) const;
     void render_map(SDL_Renderer* renderer, const world::Region& region,
