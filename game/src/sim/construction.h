@@ -19,7 +19,9 @@ bool build(GameSession& session, const data::DataRegistry& registry, int region_
            const std::string& building_id, int x, int y, int owner);
 
 /// Lays a planned path in the region it was planned for, paid by the family
-/// numbered `owner`. Returns false, changing nothing, if they cannot afford it.
-bool lay_path(GameSession& session, int region_index, const world::PathwayPlan& plan, int owner);
+/// numbered `owner`. Dwellings in its way are destroyed. Returns false, changing
+/// nothing, if they cannot afford it.
+bool lay_path(GameSession& session, const data::DataRegistry& registry, int region_index,
+              const world::PathwayPlan& plan, int owner);
 
 }  // namespace opente::sim

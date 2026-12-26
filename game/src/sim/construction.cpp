@@ -13,6 +13,14 @@ bool overlap(const world::PlacedBuilding& a, const world::PlacedBuilding& b) {
            a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
+bool in_the_way(const world::PathwayPlan& plan, const world::Region& region,
+                const world::PlacedBuilding& b) {
+    for (int y = b.y; y < b.y + b.height; ++y)
+        for (int x = b.x; x < b.x + b.width; ++x)
+            if (plan.tiles().contains(y * region.width() + x)) return true;
+    return false;
+}
+
 /// Buildings change the ground they stand on: to page 9 for most, while a resource
 /// building lays what its `dirt` says. Water and those two pages stay as they are.
 void change_ground(world::Region& region, const data::Building& type, int x, int y) {
@@ -51,13 +59,18 @@ bool build(GameSession& session, const data::DataRegistry& registry, int region_
     return true;
 }
 
-bool lay_path(GameSession& session, int region_index, const world::PathwayPlan& plan, int owner) {
+bool lay_path(GameSession& session, const data::DataRegistry& registry, int region_index,
+              const world::PathwayPlan& plan, int owner) {
     Player* payer = session.find_player(owner);
     if (!payer || plan.price() > payer->money) return false;
     world::Region& region = session.world().region(region_index);
     region.set_connectivity(plan.tiles());
+    for (std::size_t i = region.buildings().size(); i-- > 0;) {
+        const world::PlacedBuilding& b = region.buildings()[i];
+        if (world::is_dwelling(registry.buildings(), b) && in_the_way(plan, region, b))
+            region.remove_building(i);
+    }
     // Only a canal digs up the trees and the like in its way.
-    // TODO: every path should remove the dwellings it crosses.
     if (plan.path_type() == "cana")
         for (const auto& [tile, connections] : plan.tiles())
             region.clear_decorations(tile % region.width(), tile / region.width());

@@ -57,7 +57,7 @@ footprint turns red on illegal spots.
 
 Not done: build menu gating by technology, difficulty choice (medium is used),
 sounds, 11 buildings without a sprite (`mon1`/`mon2` markets and
-caravansary, `eur3`/`eur4` school), removing the dwellings a new path crosses.
+caravansary, `eur3`/`eur4` school).
 
 Game data must be re-extracted (`shared_look`, `aqua`, `dirt`,
 `players`, building sprites, and for the map views: building colours,

@@ -143,8 +143,7 @@ Implemented in `game/src/world/pathway.cpp`; full rules are in the RE project's
   blocking building.
 - Price per tile comes from the episode's `path.<type>` table by what is
   already on the tile; line ends cost half and bends 0.707.
-- Dwellings do not block and are destroyed by the path. (Not implemented yet:
-  a path runs through them and leaves them standing.)
+- Dwellings do not block and are destroyed by the path.
 
 Canals differ: they route in all 8 directions with no turn penalty (diagonal
 costs 1.414 times a straight step), stay on ground no higher than alti 12, never

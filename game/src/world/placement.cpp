@@ -124,13 +124,9 @@ const char* check_footprint(const Region& region, const BuildingTable& table,
     for (int x = placed.x; x < placed.x + placed.width; ++x) {
         for (int y = placed.y; y < placed.y + placed.height; ++y) {
             if (const char* why = check_tile(region, type, x, y)) return why;
-            // Only dwellings may be built over; a signpost is solid.
             if (signpost_on(region, x, y)) return "over";
-            for (const PlacedBuilding& other : region.buildings()) {
-                const auto it = table.find(other.id);
-                if (covers(other, x, y) && (it == table.end() || it->second.category != "dwel"))
-                    return "over";
-            }
+            for (const PlacedBuilding& other : region.buildings())
+                if (covers(other, x, y) && !is_dwelling(table, other)) return "over";
         }
     }
     return nullptr;
@@ -220,6 +216,11 @@ bool in_market(const PlacedBuilding& market, const PlacedBuilding& b) {
     return false;
 }
 
+bool is_dwelling(const BuildingTable& table, const PlacedBuilding& b) {
+    const auto it = table.find(b.id);
+    return it != table.end() && it->second.category == "dwel";
+}
+
 PlacedBuilding make_placed(const std::string& id, const data::Building& type, int x, int y) {
     return {id, x, y, type.footprint.width, type.footprint.height, type.exclusion_shape_id};
 }
@@ -247,13 +248,12 @@ std::vector<bool> path_blockers(const Region& region, const BuildingTable& table
         if (region.contains(x, y)) blocked[static_cast<std::size_t>(y) * region.width() + x] = true;
     };
 
-    // Dwellings give way, and depots let their own kind of path through; a road
-    // depot also takes trails.
+    // Depots let their own kind of path through; a road depot also takes trails.
     for (const PlacedBuilding& b : region.buildings()) {
+        if (is_dwelling(table, b)) continue;
         const auto it = table.find(b.id);
         if (it != table.end()) {
             const data::Building& type = it->second;
-            if (type.category == "dwel") continue;
             if (type.type == "bdep" &&
                 (type.category == path_type ||
                  (type.category == "road" && path_type == "trai")))

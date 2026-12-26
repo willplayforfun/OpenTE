@@ -232,7 +232,7 @@ void ConstructionController::apply(const ConstructionResult& result) {
     const int owner = session_->human().number;
     if (!result.is_path)
         sim::build(*session_, *registry_, region_index_, result.id, result.tx, result.ty, owner);
-    else if (path_plan_ && !sim::lay_path(*session_, region_index_, *path_plan_, owner))
+    else if (path_plan_ && !sim::lay_path(*session_, *registry_, region_index_, *path_plan_, owner))
         messages_->show("path");
 }
 

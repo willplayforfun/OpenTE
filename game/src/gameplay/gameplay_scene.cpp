@@ -86,9 +86,10 @@ GameplayScene::GameplayScene(SDL_Window* window,
         session_->set_speed(code);
         update_hud_state();
     };
-    // Top-bar Region dropdown: switch the active region.
+    // Top-bar Region dropdown: switch the active region. Picking the current one
+    // does nothing.
     hud->on_region_selected = [this](int index) {
-        if (index >= 0 && index < world_->region_count())
+        if (index != active_region_index_ && index >= 0 && index < world_->region_count())
             activate_region(index);
     };
     ui_manager_.set_hud(std::move(hud), ui_w_, ui_h_);
@@ -231,7 +232,11 @@ void GameplayScene::build_world_views() {
 }
 
 void GameplayScene::activate_region(int index) {
+    // The build menu starts afresh, as each region has its own buildings.
+    const bool reopen_menu = construction_.build_menu_open() && index != active_region_index_;
+    if (reopen_menu) construction_.close_build_menu();
     construction_.set_region(index);
+    if (reopen_menu) construction_.open_build_menu(ui_w_, ui_h_);
     signpost_windows_.close_all();
     active_region_index_ = index;
     const world::Region& reg = world_->region(index);
