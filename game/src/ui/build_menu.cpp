@@ -491,7 +491,8 @@ void BuildMenu::render_bottom_buttons(SDL_Renderer* r, Font* font) const {
         // cons.labl.conf = "CONFIRM     ([1 cost] coins)" — [1 cost] filled with
         // the selected building's cost. All-caps source → seri full caps.
         const BuildMenuEntry* sel = selected_entry();
-        const int cost = (sel && sel->cost > 0) ? sel->cost : 0;
+        const int cost = path_price_ ? *path_price_
+                       : (sel && sel->cost > 0) ? sel->cost : 0;
         const std::string label = substitute(text_.confirm, {std::to_string(cost)});
         draw_left(r, font, conf_rect_.x + 46, conf_rect_.y, conf_rect_.h,
                   label.c_str(), kColCat);

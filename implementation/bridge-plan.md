@@ -2,7 +2,7 @@
 
 > **Status**: rendering of authored bridges is **DONE end-to-end**
 > (WP1/WP2 RE → WP4 extraction → WP5 draw pass; visually confirmed on
-> ep12_bagh). What remains is **construction**: WP3 (RE the auto-bridge
+> ep12_bagh). Construction (WP3, WP6) is done for trail, road and rail. Originally: WP3 (RE the auto-bridge
 > write rules) and WP6 (pathway commit + auto-bridging).
 
 Water crossings in Trade Empires are two different mechanisms:
@@ -127,7 +127,9 @@ Original method (kept for reference), per
   changes only at sprite right-edge/bottom-right corner); `game_data`
   regenerated. See `01-container-format.md` "Sprite/bitmap leaf format".
 
-### WP3 — RE: auto-bridge on pathway drag (the live applier `0x498a90`)
+### WP3 — RE: auto-bridge on pathway drag (the live applier `0x498a90`) ✅ DONE
+
+See the RE project's `pathway-construction-re.md`. Notes below are history.
 
 Substantially advanced (see `exe_trail_re_findings.md` §0 corrections
 13-15): the MakePathwayCommand path is DEAD CODE; the live pathway applier
@@ -237,18 +239,13 @@ entries (WP4) and per-tile `bridge`/`bridge_aux` bytes (`maps/region.py`);
 `region.cpp` decodes all 6 connectivity bytes; `game_data/` already carries
 the 40 deck sprites. Builds clean and launches without crashing.
 
-**Visual confirmation pending** (needs a user screenshot, per CLAUDE.md — no
-computer-use): load a map with authored bridges — **ep08** (anti/chan/sama),
+**Visually confirmed on ep12_bagh.** To re-check (user screenshot, per CLAUDE.md): load a map with authored bridges — **ep08** (anti/chan/sama),
 **ep10** (bagd), or **ep12** (anti/bagh/hang/sogd) — and check the deck
 sprites sit on the water crossings where the road/rail meets shore.
 
-### WP6 — Game: pathway commit + auto-bridging
+### WP6 — Game: pathway commit + auto-bridging ✅ DONE
 
-Pathway construction currently renders previews only — there is no commit
-that mutates `Region::connectivity_`. Implement commit for all four
-networks (update both endpoints' direction bits per
-`spec/world-and-maps.md` §"Building/extending a pathway segment"), then add
-the WP3 auto-bridge rules for water crossings.
+`game/src/world/pathway.cpp`.
 
 ## Traps to avoid (all have burned sessions before)
 

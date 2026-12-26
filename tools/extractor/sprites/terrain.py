@@ -350,6 +350,41 @@ def extract_terrain_textures_all_cultures(
     return all_entries
 
 
+def extract_marker_sprites(
+    m_ui_data: bytes,
+    m_ui_root: DirNode,
+    output_dir: Path,
+) -> list[SpriteEntry]:
+    """Extracts `cons/endp/rot0/terr` from `m_ui,u.{}`, the marker the original
+    stands on every placed pathway point."""
+    node = m_ui_root
+    for tag in ("cons", "endp", "rot0"):
+        entry = find_child(node, tag)
+        if entry is None or entry.dir is None:
+            return []
+        node = entry.dir
+    # `rot0` also has a same-named directory; the image is the a6g leaf.
+    leaf = next((c for c in node.children
+                 if c.tag == "terr" and c.flag == _BRIDGE_SPRITE_FLAG), None)
+    if leaf is None:
+        return []
+    sprite = decode_sprite(m_ui_data, leaf.abs_off, leaf.size)
+    if sprite is None:
+        return []
+    sprite_id = "ui.m_ui.cons.endp"
+    relative_path = Path("sprites") / "ui" / f"{sprite_id}.png"
+    (output_dir / relative_path).parent.mkdir(parents=True, exist_ok=True)
+    write_png_rgba(output_dir / relative_path, sprite.width, sprite.height, sprite.rgba)
+    return [SpriteEntry(
+        id=sprite_id,
+        file=str(relative_path).replace("\\", "/"),
+        width=sprite.width,
+        height=sprite.height,
+        anchor_x=sprite.anchor_x,
+        anchor_y=sprite.anchor_y,
+    )]
+
+
 def extract_bridge_sprites(
     m_ui_data: bytes,
     m_ui_root: DirNode,

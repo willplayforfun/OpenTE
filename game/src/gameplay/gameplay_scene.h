@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "world/pathway.h"
 #include "core/scene.h"
 #include "data/registry.h"
 #include "gameplay/construction_mode.h"
@@ -57,6 +58,14 @@ private:
     void render_decorations();
     void render_bridges();
     void render_buildings();
+    // Pathway construction.
+    void start_path_plan(const std::string& path_type);
+    void cancel_construction();                    // leaves mode, drops the plan
+    void sync_path_plan();                         // after any construction input
+    const world::PathwayPlan* preview_plan();
+    void update_cursor_plan();  // tries the path through the tile under the cursor      // plan + stretch to the cursor
+    std::vector<bool> blocked_tiles() const;                     // under buildings
+
     void apply_construction(const ConstructionResult& result);
     void toggle_build_menu();
     void render_dev_gui();
@@ -90,6 +99,7 @@ private:
     AnchoredSprite                         hq_sprite_;
     std::map<std::string, AnchoredSprite>  decoration_sprites_;
     std::map<std::string, AnchoredSprite>  bridge_sprites_;  // "terrain.brid.<v>" / "terrain.rbrd.<v>"
+    AnchoredSprite                         path_marker_;     // "ui.m_ui.cons.endp"
 
     ui::UIManager                          ui_manager_;
     std::map<std::string, render::Texture> ui_textures_;
@@ -112,6 +122,11 @@ private:
     ui::HudBars* hud_ptr_        = nullptr;
 
     // Construction mode.
+    std::optional<world::PathwayPlan> path_plan_;
+    std::optional<world::PathwayPlan> preview_plan_;  // cache, see preview_plan()
+    bool cursor_valid_ = false;  // for the tile preview_plan_ was tried with
+    int preview_tx_ = -1;
+    int preview_ty_ = -1;
     ConstructionMode        construction_mode_;
     render::AreaOverlayRenderer overlay_renderer_;
     ui::BuildMenuData       build_menu_data_;

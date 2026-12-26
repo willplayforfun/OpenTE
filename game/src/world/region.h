@@ -67,11 +67,6 @@ enum class TerrainType : std::uint8_t {
     Impassable   = 3,
 };
 
-/// Connectivity bits a pathway through `points` adds, keyed by `ty * map_w + tx`.
-std::unordered_map<int, TileConnectivity> rasterize_path(
-    const std::vector<std::pair<int,int>>& points, const std::string& path_type,
-    int map_w, int map_h);
-
 class Region {
 public:
     /// Loads and decodes `path` (a `maps/<id>.json` file).
@@ -90,6 +85,9 @@ public:
     /// Returns the raw `mapp.alti` byte at tile `(tx, ty)` (`tx`/`ty` must be in `[0, width)` / `[0, height)`). 
     /// Can be converted to world height units -- the renderer instead uses `render::kPixelsPerAltiUnit` to go straight from this byte to a screen-pixel offset.
     std::uint8_t height_at(int tx, int ty) const { return heightmap_[static_cast<std::size_t>(ty) * width_ + tx]; }
+
+    /// Raw `mapp.terr` byte: low nibble = terrain page, bit 0x40 = water.
+    std::uint8_t terr_at(int tx, int ty) const { return terr_[static_cast<std::size_t>(ty) * width_ + tx]; }
 
     /// The map's base `alti` value, used to position the starry backdrop and build the edge skirt.
     std::uint8_t sea_level() const { return sea_level_; }
@@ -110,10 +108,12 @@ public:
         return connectivity_[static_cast<std::size_t>(ty) * width_ + tx];
     }
 
-    /// Adds a pathway through `points` (tile coordinates) to the grid.
-    /// No legality, price or bridge rules yet.
-    void add_path(const std::vector<std::pair<int,int>>& points,
-                  const std::string& path_type);
+    /// Replaces the connectivity of the given tiles (keyed `ty * width + tx`),
+    /// as built by a `PathwayPlan`.
+    void set_connectivity(const std::unordered_map<int, TileConnectivity>& tiles);
+
+    /// Removes the decorations standing on the given tiles (keyed `ty * width + tx`).
+    void clear_decorations(const std::unordered_map<int, TileConnectivity>& tiles);
 
     const std::vector<MapRegion>& regions() const { return regions_; }
     const std::vector<Decoration>& decorations() const { return decorations_; }
@@ -129,6 +129,7 @@ private:
     int height_ = 0;
     std::vector<TerrainType> terrain_;  // row-major, width_ * height_
     std::vector<std::uint8_t> heightmap_;  // row-major, width_ * height_ (raw `mapp.alti` bytes)
+    std::vector<std::uint8_t> terr_;       // row-major, width_ * height_ (raw `mapp.terr` bytes)
     std::vector<std::uint8_t> texture_index_;     // row-major, width_ * height_, values 1-13
     std::vector<TileConnectivity> connectivity_;  // row-major, width_ * height_ (seeded from authored mapp.path/mapp.brid)
     std::uint8_t sea_level_ = 0;

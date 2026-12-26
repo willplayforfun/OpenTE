@@ -7,6 +7,42 @@ directory. Update this doc as stages complete; it's the shared
 session-to-session handoff for "what's next" on the OpenTE side (parallel
 to the RE-side roadmap for context).
 
+## Handoff (2026-12-24)
+
+**Rule (project owner):** never assume how a feature works. OpenTE must match
+the original 100%. Get behaviour from data, disassembly, game text or the
+owner, and ask before implementing anything not established. Existing spec
+text has contained invented rules.
+
+**Current work: Stages 2 and 3** (building and pathway placement).
+
+Done this session:
+- Pathway controls follow the original (`spec/input.md` "Pathway
+  construction"), and confirming writes the path into the region's
+  connectivity grid (`Region::add_path`, sharing `rasterize_path` with the
+  preview).
+- One deliberate deviation: build mode stays active after building a pathway
+  (`spec-deviations.md`).
+
+Verification: it compiles and was still running 6 seconds after launch.
+**No click-test result has been reported.** The code is committed (`1c26c49`,
+not pushed at time of writing); the handoff doc edits are uncommitted.
+
+Update (same day, later): pathway route, price, legality and auto-bridging were
+decoded from the EXE and ported for trail, road and rail
+(`world/pathway.cpp`); maps need re-extracting (`terrain_raw`). Not yet
+click-tested by the owner.
+
+Not right yet:
+- No treasury: pathway prices are shown, not charged.
+- A one-point path cannot be confirmed (our assumption; ask the owner).
+- Confirming a building only logs it: no entity is spawned, the pinned preview
+  does not show the building sprite, placement is always "valid", nothing is
+  charged, and dwellings are not destroyed.
+
+Build and run: VS Code tasks in `.vscode/tasks.json` (git-ignored; recreated
+this session from VS Code local history). `VCPKG_ROOT` is `C:/vcpkg`.
+
 ## Status
 
 - **Phase 1 (toolchain spike) — DONE.** Verified end-to-end: extractor reads
@@ -120,11 +156,8 @@ building, see it deduct cost from a visible treasury number.
 > `Region::connectivity_`), and the auto-bridge construction rules
 > (bridge-plan.md WP3/WP6).
 
-> **Update 2026-12-24**: construction controls now follow the original
-> (see `spec/input.md`) and confirming a path writes it to
-> `Region::connectivity_`. Still missing: price, legality rules, bridges,
-> and a check of the segment shape between points. The controls and flow
-> in `spec/input.md` supersede the drag wording below.
+> **Update 2026-12-24**: controls and commit are in (see "Handoff" above).
+> `spec/input.md` "Pathway construction" supersedes the drag wording below.
 
 - Implement the connectivity grid + "can network N step here" rule
   ([world-and-maps.md](../spec/world-and-maps.md)).

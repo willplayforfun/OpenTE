@@ -134,6 +134,14 @@ inline void from_json(const nlohmann::json& j, ConnectivityData& c) {
 }
 
 /// Mirrors the full `maps/<id>.json` document.
+struct TerrainRawData {
+    std::string data;
+};
+
+inline void from_json(const nlohmann::json& j, TerrainRawData& t) {
+    j.at("data").get_to(t.data);
+}
+
 struct MapFile {
     std::string id;
     std::string name;
@@ -143,6 +151,7 @@ struct MapFile {
     int height = 0;
     TerrainData terrain;
     HeightmapData heightmap;
+    TerrainRawData terrain_raw;
     TextureIndexData texture_index;
     ConnectivityData connectivity;
     std::vector<MapRegion> regions;
@@ -159,6 +168,9 @@ inline void from_json(const nlohmann::json& j, MapFile& m) {
     m.width = j.value("width", 0);
     m.height = j.value("height", 0);
     j.at("terrain").get_to(m.terrain);
+    if (j.contains("terrain_raw")) {
+        j.at("terrain_raw").get_to(m.terrain_raw);
+    }
     if (j.contains("heightmap")) {
         j.at("heightmap").get_to(m.heightmap);
     }

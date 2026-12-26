@@ -202,7 +202,7 @@ Rect: (10, 24, 951, 681) — not full-width; 10px left margin, 63px right gap
 - List of available buildings/pathways for the current player, grouped by
   category (`buildings.json.category`), filtered by researched technology
   (`technologies.json[*].unlocks`).
-- Clicking an entry enters `InputMode::PlacingBuilding`/`DraggingPathway`
+- Clicking an entry enters `InputMode::PlacingBuilding`/`PlacingPathway`
   (see [input.md](input.md)).
 - Disabled (grayed) entries show a tooltip with the unlock requirement
   (e.g. "Requires: <tech name>").

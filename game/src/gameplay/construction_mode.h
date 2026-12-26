@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -32,6 +33,10 @@ struct ConstructionResult {
 /// Purely logical — no rendering, no SDL, no registry access.
 class ConstructionMode {
 public:
+    /// Vets a clicked path waypoint: returns the tile to record (a long
+    /// stretch may stop short of the click), or nothing to refuse it.
+    std::function<std::optional<TrailMarker>(int tx, int ty)> accept_waypoint;
+
     ConstructionPhase phase()       const noexcept { return phase_; }
     const std::string& selected_id() const noexcept { return selected_id_; }
     bool is_active()                const noexcept { return phase_ != ConstructionPhase::None; }

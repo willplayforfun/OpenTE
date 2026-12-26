@@ -805,21 +805,13 @@ void TerrainRenderer::draw_network_conn(const world::TileConnectivity& conn,
 }
 
 void TerrainRenderer::render_preview_path(
-    const std::vector<std::pair<int,int>>& waypoints,
-    int cursor_tx, int cursor_ty,
-    const std::string& path_type,
+    const std::unordered_map<int, world::TileConnectivity>& tile_conns,
     const Camera& camera) const
 {
-    if (!tileset_ || waypoints.empty()) return;
+    if (!tileset_) return;
 
     const int map_w = region_->width();
-    const int map_h = region_->height();
     const int vw    = map_w + 1;
-
-    // Committed waypoints plus the live segment to the cursor.
-    std::vector<std::pair<int,int>> points = waypoints;
-    points.emplace_back(cursor_tx, cursor_ty);
-    const auto tile_conns = world::rasterize_path(points, path_type, map_w, map_h);
 
     // For each affected tile, compute its 4 screen-space corners and draw the decal.
     static constexpr int kCornerCol[4] = {0, 1, 1, 0};

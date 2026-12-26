@@ -32,9 +32,12 @@ std::optional<ConstructionResult> ConstructionMode::on_left_click() {
         case ConstructionPhase::BuildingPinned:
             return confirm();
         case ConstructionPhase::TrailPlacing:
-            if (!on_last_marker)
-                trail_markers_.push_back({cursor_tx_, cursor_ty_});
-            else if (trail_markers_.size() > 1)
+            if (!on_last_marker) {
+                if (!accept_waypoint)
+                    trail_markers_.push_back({cursor_tx_, cursor_ty_});
+                else if (const auto marker = accept_waypoint(cursor_tx_, cursor_ty_))
+                    trail_markers_.push_back(*marker);
+            } else if (trail_markers_.size() > 1)
                 phase_ = ConstructionPhase::TrailConfirm;
             break;
         case ConstructionPhase::TrailConfirm:

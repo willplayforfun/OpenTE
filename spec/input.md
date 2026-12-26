@@ -1,7 +1,7 @@
 # Input
 
 This document specifies input handling: event flow, camera controls, tile
-picking, and the building-placement / pathway-drag-out interaction. The
+picking, and the building-placement / pathway-construction interaction. The
 placement-legality rules are **ported from the original** (the most
 thoroughly decoded subsystem in the RE work) since they directly define core
 gameplay ("can I build here?"); the input *handling code* itself (event loop,
@@ -27,7 +27,7 @@ void App::handle_event(const SDL_Event& e) {
 `InputState` is a small state machine with modes:
 
 ```cpp
-enum class InputMode { Default, PlacingBuilding, DraggingPathway, ... };
+enum class InputMode { Default, PlacingBuilding, PlacingPathway, ... };
 ```
 
 UI widgets (toolbars, dialogs) consume input first; world input (camera,
@@ -188,18 +188,10 @@ diamond pattern"). RE analysis extracted the 4 underlying
 row for an increasing per-row radius `r` (a diamond/circle, larger
 `shape_id` = larger radius) — this part is concrete, real game data.
 
-**Gap**: the **building -> `shape_id` mapping is not known** — the shape
-dispatcher was located in the original's code but which buildings' placement
-checks pass which `shape_id` was not traced. Until that mapping is recovered,
-the clone has no original data to port for *which* buildings get a
-non-footprint exclusion radius or how large. The clone's current
-`buildings.json[id].exclusion_shape` (`{"radius": N, "shape": "diamond"}` or
-`"square"`, checked as part of step 9 above) is a **placeholder
-implementation detail** — not a deviation that's been accepted, but a stand-in
-for data that hasn't been recovered yet. Once the mapping is found, seed
-`exclusion_shape` directly from the extracted `(-(r), r-1)` row tables above
-(which already match the clone's diamond-shape representation closely) rather
-than hand-tuning radii. See Open questions.
+**Mapping** (from the RE recorded in
+[construction-mode-plan.md](../implementation/construction-mode-plan.md)): only
+markets have an exclusion shape. Trading Post = 4, Market = 6, Bazaar = 8,
+Emporium = 10; every other building has none. The game code implements this.
 
 ## Pathway construction
 
@@ -224,13 +216,34 @@ than hand-tuning radii. See Open questions.
 
 Canals follow the same flow as the other pathways.
 
-### Not yet established
+### Placement feedback (decoded from the EXE)
 
-- **Price**: how the price is computed is unknown. (The 1000 in the EXE's
-  `DefaultCostCalculator` is a pathfinding step cost, not money.)
-- **Validity**: which tiles and steps each network accepts.
-- **Segment shape** between two points, including the tie-break between
-  possible routes.
+The cursor highlights one tile, green where a click would be accepted and red
+where it would not. A marker sprite (`m_ui` `cons/endp`) stands on each placed
+point. With the canal tool, all ground too high for canals (alti 13 and up) is
+highlighted red.
+
+### Route, price and validity (decoded from the EXE)
+
+Implemented in `game/src/world/pathway.cpp`; full rules are in the RE project's
+`pathway-construction-re.md`.
+
+- A stretch is routed by A* over cardinal steps, preferring turns, so diagonals
+  are staircases. A very long stretch may stop short of the clicked tile.
+- Water (terrain flag `0x40`) is crossed by a bridge of up to 9 tiles, created
+  automatically. A waypoint cannot be placed on water, unsuitable terrain or a
+  blocking building.
+- Price per tile comes from the episode's `path.<type>` table by what is
+  already on the tile; line ends cost half and bends 0.707.
+- Dwellings do not block and are destroyed by the path.
+
+Canals differ: they route in all 8 directions with no turn penalty (diagonal
+costs 1.414 times a straight step), stay on ground no higher than alti 12, never
+run along water, and reach the sea only at a suitably shaped coast (never a
+river). They cross a trail, road or railway only where it meets them squarely:
+a straight stretch cardinally, a staircase diagonally. Confirming a canal also
+removes trees and other non-solid decoration on its tiles. Full rules:
+`pathway-construction-re.md` "Canals" in the RE project.
 
 ## Sound feedback
 
@@ -263,11 +276,3 @@ block a full port of `check_placement`; each is tracked in
   actually *requires* (the dispatch branches' effects, plus two
   runtime-initialized type-tag values) wasn't decoded —
   `requires_adjacent_type` has no rule to populate yet.
-- **OPEN — exclusion-radius `shape_id` mapping** (spec-deviations item 2):
-  the 4 shape tables' row data is extracted, but which buildings use which
-  `shape_id` (or none) wasn't traced — the clone has no original data for
-  *which* buildings get a non-footprint exclusion radius.
-- **OPEN — segment shape between pathway points** (spec-deviations item 3):
-  the original builds a segment list (not A*), but the orientation/tie-break
-  rule in the segment-building helpers wasn't decoded.
-- **OPEN — pathway price and validity rules**: see "Pathway construction".

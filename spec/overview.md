@@ -22,7 +22,7 @@ reusing.
 | [rendering.md](rendering.md) | Isometric projection, sprite atlases, camera, draw order, tile highlight overlays, animation playback |
 | [simulation.md](simulation.md) | Tick/update loop, economy (price/stock) simulation, production, tech progression, episodes/events |
 | [entities.md](entities.md) | Entity/component model, entity types, animation state machine, pathfinding |
-| [input.md](input.md) | Event handling, camera controls, tile picking, building placement & pathway drag-out UX |
+| [input.md](input.md) | Event handling, camera controls, tile picking, building placement & pathway construction UX |
 | [ui.md](ui.md) | Widget framework, HUD, dialogs (market, build menu, etc.) |
 | [audio.md](audio.md) | Sound effects, music, sound-cue triggers |
 | [opponent-ai.md](opponent-ai.md) | AI player behavior (merchants, building/economy decisions) |

@@ -330,7 +330,7 @@ starting implementation.
 
 ## Tile highlight overlays (placement preview)
 
-Used for building-placement ghosts and pathway drag-out previews (driven by
+Used for building-placement ghosts and pathway construction previews (driven by
 [input.md](input.md)'s placement-legality logic). Render as a
 **semi-transparent colored quad per highlighted tile**, drawn in the
 highlight-overlay layer (above buildings, below UI):
@@ -341,7 +341,7 @@ highlight-overlay layer (above buildings, below UI):
   matches genre expectations and is what the original's UI text implies
   even where the exact RE'd color for "invalid" wasn't found).
 - **Invalid placement tile**: red/orange, semi-transparent.
-- **Pathway drag preview**: render the actual trail/road/canal/rail atlas
+- **Pathway preview**: render the actual trail/road/canal/rail atlas
   sprites (not colored quads) by calling `TerrainRenderer::render_preview_path(
   waypoints, cursor_tx, cursor_ty, path_type, camera)` after the main
   `render()` call. The method rasterizes waypoint segments internally (8-connected

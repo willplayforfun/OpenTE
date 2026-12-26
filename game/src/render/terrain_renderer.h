@@ -9,6 +9,7 @@
 
 #include <string>
 #include <utility>
+#include <unordered_map>
 #include <vector>
 
 #include "render/camera.h"
@@ -36,15 +37,9 @@ public:
     /// base texture pass, shore-overlay pass, and blending for every tile in the region.
     void render(const Camera& camera) const;
 
-    /// Renders trail/road/canal/rail preview sprites for a construction-mode path.
-    /// Rasterizes each waypoint→waypoint segment and the live last-waypoint→cursor
-    /// segment, then draws the appropriate atlas sprite at each affected tile using
-    /// the same LUT/UV machinery as the normal network decal pass.
-    /// Must be called after `render()` so it composites on top of the terrain.
-    /// `path_type` is one of "trai", "road", "cana", "rail".
-    void render_preview_path(const std::vector<std::pair<int,int>>& waypoints,
-                             int cursor_tx, int cursor_ty,
-                             const std::string& path_type,
+    /// Renders the network decals of a construction-mode plan over the terrain.
+    /// `tiles` (keyed `ty * width + tx`) holds each tile's planned connectivity.
+    void render_preview_path(const std::unordered_map<int, world::TileConnectivity>& tiles,
                              const Camera& camera) const;
 
     /// Recomputes the per-vertex slope-shading colors (`terrain_vertex_color_`)

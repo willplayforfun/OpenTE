@@ -374,6 +374,12 @@ def extract_map(
             "encoding": "base64-rle",
             "data": _encode_terrain_rle(terrain_types),
         },
+        # Raw `mapp.terr` bytes: low nibble = terrain page, bit 0x40 = water.
+        # Pathway legality and auto-bridging need both.
+        "terrain_raw": {
+            "encoding": "raw-base64",
+            "data": base64.b64encode(raw_terrain).decode("ascii"),
+        },
         "heightmap": {
             "encoding": "raw-base64",
             "data": base64.b64encode(raw_alti).decode("ascii"),

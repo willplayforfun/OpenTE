@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -86,6 +87,9 @@ public:
 
     // Show/grey the CONFIRM button. Pass true when a building is pinned.
     void set_confirm_visible(bool visible);
+
+    /// Price shown on Confirm for a pathway (buildings use the entry's cost).
+    void set_path_price(std::optional<int> price) { path_price_ = price; }
 
     // When true the EXIT button label/behaviour reflects "you are in
     // construction mode". (Currently cosmetic — always labelled EXIT.)
@@ -193,6 +197,7 @@ private:
 
     std::vector<BuildMenuEntry> tab_entries_[kNumTabs];
 
+    std::optional<int> path_price_;
     bool confirm_visible_          = false;
     bool construction_mode_active_ = false;
 

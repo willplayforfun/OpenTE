@@ -55,6 +55,12 @@ GameplayScene::GameplayScene(SDL_Window* window,
 {
     load_sprites();
 
+    construction_mode_.accept_waypoint = [this](int tx, int ty) -> std::optional<TrailMarker> {
+        if (!path_plan_ || !path_plan_->add_point(tx, ty)) return std::nullopt;
+        const auto [x, y] = path_plan_->last_point();
+        return TrailMarker{x, y};
+    };
+
     if (!ui_manager_.init(renderer_, registry.game_data_dir())) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "GameplayScene: UIManager::init failed");
@@ -121,6 +127,8 @@ GameplayScene::GameplayScene(SDL_Window* window,
 }
 
 void GameplayScene::load_episode(const std::string& episode_id) {
+    cancel_construction();  // the plan refers to the region being destroyed
+
     // Tear down previous episode state (release GPU resources before reallocating).
     for (auto& tr : terrain_renderers_) tr->set_tileset(nullptr);
     terrain_renderers_.clear();
@@ -163,6 +171,7 @@ void GameplayScene::load_episode(const std::string& episode_id) {
 }
 
 void GameplayScene::activate_region(int index) {
+    cancel_construction();
     active_region_index_ = index;
     const world::Region& reg = world_->region(index);
 
@@ -245,6 +254,13 @@ void GameplayScene::load_sprites() {
         for (const char* prefix : kBridgeSpritePrefixes) {
             if (sprite.id.rfind(prefix, 0) == 0) { is_bridge = true; break; }
         }
+        if (sprite.id == "ui.m_ui.cons.endp") {
+            path_marker_.texture = render::Texture::load(renderer_, game_data_dir / sprite.file);
+            path_marker_.anchor_x = static_cast<float>(sprite.anchor_x);
+            path_marker_.anchor_y = static_cast<float>(sprite.anchor_y);
+            continue;
+        }
+
         if (is_bridge) {
             AnchoredSprite anchored;
             anchored.texture = render::Texture::load(renderer_, game_data_dir / sprite.file);
@@ -340,8 +356,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                     if (down) {
                         if (construction_mode_.is_active()) {
                             // Exit construction mode, keep build menu open.
-                            construction_mode_.exit();
-                            sim_paused_ = false;
+                            cancel_construction();
                             if (build_menu_ptr_) {
                                 auto* m = static_cast<ui::BuildMenu*>(build_menu_ptr_);
                                 m->set_construction_mode_active(false);
@@ -365,8 +380,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                             ui_manager_.close(build_menu_ptr_);
                             build_menu_ptr_ = nullptr;
                             if (construction_mode_.is_active()) {
-                                construction_mode_.exit();
-                                sim_paused_ = false;
+                                cancel_construction();
                             }
                             if (hud_ptr_) hud_ptr_->set_active_mode("");
                         } else {
@@ -404,6 +418,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                 const auto result = construction_mode_.on_left_click();
                 sim_paused_ = construction_mode_.is_active();
                 if (result) apply_construction(*result);
+                sync_path_plan();
                 if (build_menu_ptr_) {
                     auto* m = static_cast<ui::BuildMenu*>(build_menu_ptr_);
                     m->set_construction_mode_active(construction_mode_.is_active());
@@ -412,6 +427,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
             } else if (event.button.button == SDL_BUTTON_RIGHT) {
                 construction_mode_.on_right_click();
                 sim_paused_ = construction_mode_.is_active();
+                sync_path_plan();
                 if (build_menu_ptr_) {
                     auto* m = static_cast<ui::BuildMenu*>(build_menu_ptr_);
                     m->set_construction_mode_active(construction_mode_.is_active());
@@ -510,9 +526,17 @@ void GameplayScene::render_bridges() {
     // overlapping multi-tile deck spans layer correctly (WP2 sort key ~ tx+ty).
     struct BridgeDraw { int tx; int ty; float elevation; const AnchoredSprite* spr; };
     std::vector<BridgeDraw> draws;
+    // Bridges still being planned are drawn too.
+    const world::PathwayPlan* plan = construction_mode_.is_active() ? preview_plan() : nullptr;
     for (int ty = 0; ty < reg.height(); ++ty) {
         for (int tx = 0; tx < reg.width(); ++tx) {
-            const world::TileConnectivity& conn = reg.connectivity_at(tx, ty);
+            const world::TileConnectivity* planned = nullptr;
+            if (plan) {
+                const auto found = plan->tiles().find(ty * reg.width() + tx);
+                if (found != plan->tiles().end()) planned = &found->second;
+            }
+            const world::TileConnectivity& conn =
+                planned ? *planned : reg.connectivity_at(tx, ty);
             if (conn.bridge == 0xff) continue;  // 0xff = no bridge on this tile
             const std::uint8_t dirs = conn.trail ? conn.trail
                                     : conn.road  ? conn.road
@@ -618,6 +642,7 @@ void GameplayScene::toggle_build_menu() {
     menu->on_confirm_clicked = [this]() {
         if (const auto result = construction_mode_.confirm())
             apply_construction(*result);
+        sync_path_plan();
         sim_paused_ = construction_mode_.is_active();
         if (build_menu_ptr_) {
             auto* m = static_cast<ui::BuildMenu*>(build_menu_ptr_);
@@ -627,8 +652,7 @@ void GameplayScene::toggle_build_menu() {
     };
     menu->on_exit_clicked = [this]() {
         // Exit construction mode but keep the build menu open.
-        construction_mode_.exit();
-        sim_paused_ = false;
+        cancel_construction();
         if (build_menu_ptr_) {
             auto* m = static_cast<ui::BuildMenu*>(build_menu_ptr_);
             m->set_construction_mode_active(false);
@@ -649,10 +673,105 @@ void GameplayScene::apply_construction(const ConstructionResult& result) {
         // TODO Stage 2: spawn the placed building.
         return;
     }
-    std::vector<std::pair<int,int>> points;
-    for (const TrailMarker& m : result.waypoints)
-        points.emplace_back(m.tx, m.ty);
-    world_->region(active_region_index_).add_path(points, result.id);
+    if (!path_plan_) return;
+    // TODO: charge path_plan_->price() once there is a treasury.
+    world::Region& region = world_->region(active_region_index_);
+    region.set_connectivity(path_plan_->tiles());
+    // A canal digs through trees and the like (0x4a4250); other paths do not.
+    if (result.id == "cana") region.clear_decorations(path_plan_->tiles());
+}
+
+std::vector<bool> GameplayScene::blocked_tiles() const {
+    const world::Region& reg = world_->region(active_region_index_);
+    std::vector<bool> blocked(static_cast<std::size_t>(reg.width()) * reg.height(), false);
+
+    // Every building blocks, except dwellings (removed by the path) and depots
+    // of the matching kind. Headquarters are the only buildings placed so far,
+    // and their depot kind ('none') lets nothing through.
+    for (const world::MapRegion& map_region : reg.regions()) {
+        const world::Headquarters& hq = map_region.headquarters;
+        const auto it = registry_->buildings().find(reg.culture_set() + ".head");
+        if (it == registry_->buildings().end()) continue;
+        for (int dy = 0; dy < it->second.footprint.height; ++dy) {
+            for (int dx = 0; dx < it->second.footprint.width; ++dx) {
+                const int x = static_cast<int>(hq.x) + dx;
+                const int y = static_cast<int>(hq.y) + dy;
+                if (x >= 0 && y >= 0 && x < reg.width() && y < reg.height())
+                    blocked[static_cast<std::size_t>(y) * reg.width() + x] = true;
+            }
+        }
+    }
+    return blocked;
+}
+
+void GameplayScene::start_path_plan(const std::string& path_type) {
+    // The episode's construction price table (`epis.<ep>.path`).
+    world::PathPrices prices;
+    const auto episode = registry_->episodes().find(current_episode_id_);
+    if (episode != registry_->episodes().end()) {
+        const nlohmann::json& table = episode->second.movement_costs;
+        const auto row = table.find(path_type);
+        if (row != table.end()) {
+            prices.none = row->value("none", 0);
+            prices.trai = row->value("trai", 0);
+            prices.road = row->value("road", 0);
+            prices.rail = row->value("rail", 0);
+            prices.cana = row->value("cana", 0);
+            prices.wate = row->value("wate", 0);
+        }
+    }
+    path_plan_.emplace(world_->region(active_region_index_), path_type, prices,
+                       blocked_tiles());
+    preview_plan_.reset();
+    preview_tx_ = preview_ty_ = -1;
+}
+
+void GameplayScene::cancel_construction() {
+    construction_mode_.exit();
+    path_plan_.reset();
+    preview_plan_.reset();
+    sim_paused_ = false;
+    if (build_menu_ptr_) {
+        auto* m = static_cast<ui::BuildMenu*>(build_menu_ptr_);
+        m->set_path_price(std::nullopt);
+        m->set_construction_mode_active(false);
+        m->set_confirm_visible(false);
+    }
+}
+
+void GameplayScene::sync_path_plan() {
+    if (!path_plan_) return;
+    // Right-click removes waypoints and a commit clears them; follow suit.
+    path_plan_->truncate(construction_mode_.trail_markers().size());
+    preview_plan_.reset();
+    preview_tx_ = preview_ty_ = -1;
+    if (build_menu_ptr_) {
+        auto* m = static_cast<ui::BuildMenu*>(build_menu_ptr_);
+        m->set_path_price(path_plan_->price());
+    }
+}
+
+void GameplayScene::update_cursor_plan() {
+    const int tx = construction_mode_.cursor_tx();
+    const int ty = construction_mode_.cursor_ty();
+    if (preview_plan_ && tx == preview_tx_ && ty == preview_ty_) return;
+    preview_plan_ = path_plan_;
+    // As the original's cursor test (0x4984d0): the point alone before the
+    // first one, the whole stretch after. An invalid stretch is not drawn.
+    cursor_valid_ = preview_plan_->add_point(tx, ty);
+    if (!cursor_valid_ && path_plan_->point_count() > 0) {
+        const auto [x, y] = path_plan_->last_point();
+        cursor_valid_ = x == tx && y == ty;  // clicking it again completes the path
+    }
+    preview_tx_ = tx;
+    preview_ty_ = ty;
+}
+
+const world::PathwayPlan* GameplayScene::preview_plan() {
+    if (!path_plan_ || path_plan_->point_count() == 0) return nullptr;
+    if (construction_mode_.phase() != ConstructionPhase::TrailPlacing) return &*path_plan_;
+    update_cursor_plan();
+    return &*preview_plan_;
 }
 
 void GameplayScene::rebuild_build_menu_data() {
@@ -694,7 +813,10 @@ void GameplayScene::on_build_menu_item_selected(const std::string& id) {
                                      [&](const char* p) { return id == p; });
     if (is_path) {
         construction_mode_.enter_trail(id);
+        start_path_plan(id);
     } else {
+        path_plan_.reset();
+        preview_plan_.reset();
         construction_mode_.enter_building(id);
     }
     sim_paused_ = true;
@@ -702,6 +824,7 @@ void GameplayScene::on_build_menu_item_selected(const std::string& id) {
         auto* m = static_cast<ui::BuildMenu*>(build_menu_ptr_);
         m->set_construction_mode_active(true);
         m->set_confirm_visible(false);  // becomes true only after pinning
+        m->set_path_price(is_path ? std::optional<int>(0) : std::nullopt);
     }
 }
 
@@ -736,44 +859,68 @@ void GameplayScene::render_construction_overlays() {
         }
     } else if (ph == ConstructionPhase::TrailPlacing ||
                ph == ConstructionPhase::TrailConfirm) {
-        const auto& markers = construction_mode_.trail_markers();
-        const bool locked = (ph == ConstructionPhase::TrailConfirm);
-        const int ctx = locked ? markers.back().tx : construction_mode_.cursor_tx();
-        const int cty = locked ? markers.back().ty : construction_mode_.cursor_ty();
         const world::Region& reg = world_->region(active_region_index_);
-        const int map_w = reg.width();
-        const int map_h = reg.height();
 
-        // Render actual path sprites for the preview via the terrain renderer.
-        if (!markers.empty()) {
-            std::vector<std::pair<int,int>> wpts;
-            wpts.reserve(markers.size());
-            for (const TrailMarker& m : markers)
-                wpts.push_back({m.tx, m.ty});
-            tr->render_preview_path(wpts, ctx, cty,
-                                    construction_mode_.selected_id(), camera_);
+        // The planned path's decals (bridge decks are drawn by render_bridges).
+        if (const world::PathwayPlan* plan = preview_plan())
+            tr->render_preview_path(plan->tiles(), camera_);
+
+        // With the canal tool the original reddens all ground too high to dig
+        // (0x54ec60); ocean lies low, so it stays clear.
+        if (construction_mode_.selected_id() == "cana") {
+            int win_w = 0, win_h = 0;
+            SDL_GetWindowSize(window_, &win_w, &win_h);
+            const float margin = 128.0f * camera_.zoom;
+            for (int ty = 0; ty < reg.height(); ++ty) {
+                for (int tx = 0; tx < reg.width(); ++tx) {
+                    if (reg.height_at(tx, ty) * 10.0f / 256.0f <= 0.5f) continue;
+                    render::Vec2 at = render::tile_to_world(static_cast<float>(tx),
+                                                            static_cast<float>(ty));
+                    at.y -= reg.height_at(tx, ty) * render::kPixelsPerAltiUnit;
+                    const render::Vec2 p = camera_.world_to_screen(at);
+                    if (p.x < -margin || p.y < -margin ||
+                        p.x > win_w + margin || p.y > win_h + margin)
+                        continue;
+                    render::OverlayTileSet ots;
+                    ots.anchor_tx = tx;
+                    ots.anchor_ty = ty;
+                    ots.is_valid  = false;
+                    overlays.push_back(ots);
+                }
+            }
         }
 
-        auto add_tile = [&](int tx, int ty, SDL_Color color) {
-            if (tx < 0 || tx >= map_w || ty < 0 || ty >= map_h) return;
+        // Cursor square: green where a click would be accepted, else red.
+        const int ctx = construction_mode_.cursor_tx();
+        const int cty = construction_mode_.cursor_ty();
+        if (path_plan_ && ctx >= 0 && ctx < reg.width() && cty >= 0 && cty < reg.height()) {
+            update_cursor_plan();
             render::OverlayTileSet ots;
-            ots.anchor_tx      = tx;
-            ots.anchor_ty      = ty;
-            ots.color_override = color;
+            ots.anchor_tx = ctx;
+            ots.anchor_ty = cty;
+            ots.is_valid  = cursor_valid_;
             overlays.push_back(ots);
-        };
-
-        // Waypoint markers (bright yellow) show where the user clicked.
-        constexpr SDL_Color kWaypoint = {255, 220, 60, 180};
-        for (const TrailMarker& m : markers)
-            add_tile(m.tx, m.ty, kWaypoint);
-
-        // Cursor tile (subtle orange).
-        add_tile(ctx, cty, {255, 160, 40, 140});
+        }
     }
 
     if (!overlays.empty())
         overlay_renderer_.render(renderer_, camera_, *tr, overlays);
+
+    // A marker stands on each placed point.
+    if ((ph == ConstructionPhase::TrailPlacing || ph == ConstructionPhase::TrailConfirm) &&
+        path_marker_.texture.valid()) {
+        for (const TrailMarker& m : construction_mode_.trail_markers()) {
+            render::Vec2 at = render::tile_to_world(static_cast<float>(m.tx),
+                                                    static_cast<float>(m.ty));
+            at.y -= tr->sample_height(m.tx, m.ty) * render::kPixelsPerAltiUnit;
+            const render::Vec2 p = camera_.world_to_screen(at);
+            const SDL_FRect dest{p.x + path_marker_.anchor_x * camera_.zoom,
+                                 p.y + path_marker_.anchor_y * camera_.zoom,
+                                 path_marker_.texture.width() * camera_.zoom,
+                                 path_marker_.texture.height() * camera_.zoom};
+            SDL_RenderCopyF(renderer_, path_marker_.texture.handle(), nullptr, &dest);
+        }
+    }
 }
 
 void GameplayScene::set_zoom_centered(float new_zoom) {

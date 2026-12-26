@@ -60,22 +60,18 @@ characterized, but the spec uses a looser stand-in.
   *data* exists; the missing piece is which building gets which shape.
 - **Impact**: Without this, all buildings either share one exclusion shape or
   have none — mismatching the original's per-building exclusion zones.
+- **Status**: **Resolved** — only markets have a shape (4/6/8/10 by tier);
+  see [construction-mode-plan.md](construction-mode-plan.md), implemented in
+  `data/types.h` and `render/area_overlay.cpp`.
+
+### 3. Canal construction
+
+- **Spec**: [input.md](../spec/input.md) "Pathway construction"
+- **Done**: confirmed by the owner against the original (2026-12-26),
+  along with road, rail and diagonal bridges and costs.
+- **Related gap**: no treasury exists yet, so no pathway price is charged and
+  the "can't afford" message (`uist.mess.path`) is not shown.
 - **Status**: **Open**.
-
-### 3. Pathway drag-to-build segment tie-break
-
-- **Spec**: [input.md](../spec/input.md) "Drag-path computation"
-- **What the spec says**: The original builds a segment list (confirmed — not
-  an A* search) from drag endpoints. The clone's two-segment "whichever L
-  has fewer invalid tiles" heuristic is an **unverified stand-in** for the
-  real tie-break rule (e.g., "always horizontal-first" or a more nuanced
-  orientation rule).
-- **What's needed**: The tie-break logic from the segment-shape helper
-  functions. These are small helpers — straightforward to decode.
-- **Impact**: Visible during pathway construction if the clone picks a
-  different L-orientation than the original would.
-- **Status**: **Open** — the clone's heuristic isn't contradicted by any
-  finding, but isn't confirmed either.
 
 ### 4. Price-update formula inputs (`trend` / `N_i` / `RATIO`)
 
@@ -217,6 +213,8 @@ justification is asserted rather than confirmed.
 - **Impact**: If the original routes uniformly, the clone's cost-biased A*
   produces different trade routes — merchants would prefer existing roads in
   the clone but not in the original. This is a gameplay-visible difference.
+- **Note**: `movement_costs` is now known to be the construction price table
+  (EXE `0x5469c0`); whether routing also reads it is unchecked.
 - **Status**: **Open**.
 
 ### 11. Path-cache invalidation scope
