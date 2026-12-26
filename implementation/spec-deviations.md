@@ -241,6 +241,14 @@ Choices made by the project owner; do not "fix" these.
 
 - **Build mode stays active after building a pathway** (2026-12-24), for
   better UX. See [input.md](../spec/input.md) "Pathway construction".
+- **The UI scales to other window sizes** (2026-12-26); the original is laid
+  out for a fixed 1024×768 screen, and OpenTE matches it at that size. The HUD,
+  panels and on-screen text (not the map) are scaled by a factor the player
+  picks (1-4, default 1; in the dev menu until there is a settings menu),
+  reduced to a fraction if needed to keep a 1024×768 canvas, and leftover space is filled by repeating a band of each background
+  (`game/src/ui/scaling.h`). The construction list grows taller. The window
+  cannot be made smaller than 1024×768. The main menu is unchanged (stretched
+  to fit, with letterboxing).
 
 ---
 

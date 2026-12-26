@@ -41,6 +41,9 @@ bool App::init(const std::filesystem::path& executable_path) {
         return false;
     }
 
+    // The UI art cannot shrink below the original's screen size.
+    SDL_SetWindowMinimumSize(window_, kWindowWidth, kWindowHeight);
+
     renderer_ = SDL_CreateRenderer(window_, -1,
                                    SDL_RENDERER_ACCELERATED |
                                    SDL_RENDERER_PRESENTVSYNC);

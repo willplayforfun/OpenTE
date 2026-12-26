@@ -33,6 +33,9 @@ public:
     /// Replaces any previously set HUD. Pass nullptr to clear.
     void set_hud(std::unique_ptr<Widget> hud, int window_w, int window_h);
 
+    /// Lays the HUD and every open dialog out again for a new canvas size.
+    void resize(int window_w, int window_h);
+
     /// Pushes a non-modal dialog.
     void open(std::unique_ptr<Widget> dialog, int window_w, int window_h);
 

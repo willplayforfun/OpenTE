@@ -85,8 +85,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
                      "GameplayScene: UIManager::init failed");
     }
 
-    int win_w = 0, win_h = 0;
-    SDL_GetWindowSize(window_, &win_w, &win_h);
+    update_ui_layout();
     auto hud = std::make_unique<ui::HudBars>(renderer_, registry);
     hud_ptr_ = hud.get();
     hud->on_mode_clicked = [this](const std::string& tag) {
@@ -130,7 +129,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
         if (world_ && index >= 0 && index < world_->region_count())
             activate_region(index);
     };
-    ui_manager_.set_hud(std::move(hud), win_w, win_h);
+    ui_manager_.set_hud(std::move(hud), ui_w_, ui_h_);
 
     render_defaults_ = {
         render::kSlopeGradientScale,
@@ -341,7 +340,49 @@ void GameplayScene::load_sprites() {
 // Scene interface
 // ---------------------------------------------------------------------------
 
+void GameplayScene::update_ui_layout() {
+    int win_w = 0, win_h = 0;
+    SDL_GetWindowSize(window_, &win_w, &win_h);
+    const float scale = ui::fitted_ui_scale(win_w, win_h);
+    // Rounded up, so the bars always reach the window edges. The margin keeps
+    // float error from adding a pixel to an exact fit.
+    const int w = static_cast<int>(std::ceil(win_w / scale - 0.001f));
+    const int h = static_cast<int>(std::ceil(win_h / scale - 0.001f));
+    if (scale == ui_scale_ && w == ui_w_ && h == ui_h_) return;
+    ui_scale_ = scale;
+    ui_w_ = w;
+    ui_h_ = h;
+    ui_manager_.resize(ui_w_, ui_h_);
+}
+
+SDL_Event GameplayScene::to_ui_coords(SDL_Event event) const {
+    const auto scale_down = [this](auto& v) {
+        v = static_cast<int>(v / ui_scale_);
+    };
+    switch (event.type) {
+        case SDL_MOUSEMOTION:
+            scale_down(event.motion.x);
+            scale_down(event.motion.y);
+            break;
+        case SDL_MOUSEBUTTONDOWN:
+        case SDL_MOUSEBUTTONUP:
+            scale_down(event.button.x);
+            scale_down(event.button.y);
+            break;
+        case SDL_MOUSEWHEEL:
+            scale_down(event.wheel.mouseX);
+            scale_down(event.wheel.mouseY);
+            break;
+        default:
+            break;
+    }
+    return event;
+}
+
 bool GameplayScene::handle_event(const SDL_Event& event) {
+    update_ui_layout();
+    const SDL_Event ui_event = to_ui_coords(event);
+
     // Dev-GUI toggle — highest priority, before ImGui and the UI layer.
     if (event.type == SDL_KEYDOWN &&
         event.key.keysym.scancode == SDL_SCANCODE_GRAVE) {
@@ -358,11 +399,11 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
         return false;
 
     if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
-        !io.WantCaptureMouse && click_message(event.button.x, event.button.y))
+        !io.WantCaptureMouse && click_message(ui_event.button.x, ui_event.button.y))
         return true;
 
     // UI widget layer gets priority over game input.
-    if (ui_manager_.handle_event(event))
+    if (ui_manager_.handle_event(ui_event))
         return true;
 
     switch (event.type) {
@@ -490,10 +531,13 @@ void GameplayScene::render() {
         render_buildings();
     }
 
+    update_ui_layout();
+    SDL_RenderSetScale(renderer_, ui_scale_, ui_scale_);
     render_hud_overlay();  // before UI widgets so they draw on top
     render_zoom_overlay();
     ui_manager_.render();
     render_messages();
+    SDL_RenderSetScale(renderer_, 1.0f, 1.0f);
 
     if (show_font_test_)       render_font_test();
     if (show_dev_gui_)         render_dev_gui();
@@ -699,9 +743,7 @@ std::vector<GameplayScene::MessageLayout> GameplayScene::layout_messages() {
     std::vector<MessageLayout> out;
     render::BitmapFont* font = ui_manager_.fonts().get("seri", 12);
     if (!font) return out;
-    int win_w = 0, win_h = 0;
-    SDL_GetWindowSize(window_, &win_w, &win_h);
-    const int wrap_w = win_w - message_left() - kMessageX - (kMessageTextX + 1);
+    const int wrap_w = ui_w_ - message_left() - kMessageX - (kMessageTextX + 1);
 
     int y = kMessageY;
     for (const Message& m : messages_) {
@@ -810,9 +852,6 @@ void GameplayScene::toggle_build_menu() {
         build_menu_data_built_ = true;
     }
 
-    int win_w = 0, win_h = 0;
-    SDL_GetWindowSize(window_, &win_w, &win_h);
-
     auto menu = std::make_unique<ui::BuildMenu>(cons_skin_);
     menu->set_data(build_menu_data_);
 
@@ -862,7 +901,7 @@ void GameplayScene::toggle_build_menu() {
     };
 
     build_menu_ptr_ = menu.get();
-    ui_manager_.open(std::move(menu), win_w, win_h);
+    ui_manager_.open(std::move(menu), ui_w_, ui_h_);
 }
 
 void GameplayScene::apply_construction(const ConstructionResult& result) {
@@ -1199,10 +1238,8 @@ void GameplayScene::render_zoom_overlay() {
     char msg[32];
     std::snprintf(msg, sizeof(msg), "Zoom: %.2fx", camera_.zoom);
     const int tw = font->measure_text(msg);
-    int win_w = 0, win_h = 0;
-    SDL_GetWindowSize(window_, &win_w, &win_h);
     font->draw_text_shadowed(renderer_, msg,
-                             win_w - tw - 8,
+                             ui_w_ - tw - 8,
                              ui::HudBars::kTopBarH + 6,
                              kTextColor, kTextShadow);
 }
@@ -1218,11 +1255,9 @@ void GameplayScene::render_hud_overlay() {
     const char* msg = "Paused: Construction Mode";
     const int tw = font->measure_text(msg);
     const int asc = font->ascender();
-    int win_w = 0, win_h = 0;
-    SDL_GetWindowSize(window_, &win_w, &win_h);
     font->draw_text_shadowed(renderer_, msg,
-                             win_w - tw - 12,
-                             win_h - asc - font->descender() - 12,
+                             ui_w_ - tw - 12,
+                             ui_h_ - asc - font->descender() - 12,
                              kTextColor, kTextShadow);
 }
 
@@ -1353,6 +1388,19 @@ void GameplayScene::render_dev_gui() {
         ImGui::Separator();
         if (ImGui::Button("Lighting controls..."))
             show_lighting_window_ = true;
+    }
+    ImGui::Separator();
+    if (ImGui::CollapsingHeader("Interface", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::TextUnformatted("UI scale:");
+        for (int s = 1; s <= ui::kMaxUiScale; ++s) {
+            char label[8];
+            std::snprintf(label, sizeof(label), "%dx", s);
+            ImGui::SameLine();
+            ImGui::RadioButton(label, &ui::g_ui_scale, s);
+        }
+        ImGui::TextDisabled("Canvas: %dx%d", ui_w_, ui_h_);
+        if (ui_scale_ < static_cast<float>(ui::g_ui_scale))
+            ImGui::TextWrapped("Reduced to %.2fx to fit the window.", ui_scale_);
     }
     ImGui::Separator();
     if (ImGui::CollapsingHeader("Camera")) {

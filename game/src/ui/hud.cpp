@@ -160,8 +160,8 @@ void HudBars::draw_label(SDL_Renderer* r, FontCache& fonts,
 void HudBars::render(SDL_Renderer* renderer, FontCache& fonts) const {
     // ── Bottom bar (barb) ──────────────────────────────────────────────────
     if (const Sprite* botb = sprite("ui.a_ui.tool.botb")) {
-        SDL_Rect d = bottom_bar_rect().to_sdl();
-        SDL_RenderCopy(renderer, botb->tex.handle(), nullptr, &d);
+        draw_widened(renderer, botb->tex.handle(), botb->w, botb->h,
+                     bounds_.x, bottom_y(), bounds_.w, kBottomBarBand);
     } else {
         SDL_SetRenderDrawColor(renderer, 48, 44, 38, 255);
         SDL_Rect d = bottom_bar_rect().to_sdl();
@@ -190,19 +190,19 @@ void HudBars::render(SDL_Renderer* renderer, FontCache& fonts) const {
         const std::size_t nl = tip.find('\n');
         if (nl == std::string::npos) {
             draw_label(renderer, fonts, tip,
-                       {sx_left(271), bottom_y() + 12, 482, 29}, kText, /*center_h=*/true);
+                       {sx_center(271), bottom_y() + 12, 482, 29}, kText, /*center_h=*/true);
         } else {
             draw_label(renderer, fonts, tip.substr(0, nl),
-                       {sx_left(287), bottom_y() + 12, 450, 14}, kText, /*center_h=*/true);
+                       {sx_center(287), bottom_y() + 12, 450, 14}, kText, /*center_h=*/true);
             draw_label(renderer, fonts, tip.substr(nl + 1),
-                       {sx_left(287), bottom_y() + 26, 450, 14}, kText, /*center_h=*/true);
+                       {sx_center(287), bottom_y() + 26, 450, 14}, kText, /*center_h=*/true);
         }
     }
 
     // ── Top bar (bart) ─────────────────────────────────────────────────────
     if (const Sprite* topb = sprite("ui.a_ui.tool.topb")) {
-        SDL_Rect d = top_bar_rect().to_sdl();
-        SDL_RenderCopy(renderer, topb->tex.handle(), nullptr, &d);
+        draw_widened(renderer, topb->tex.handle(), topb->w, topb->h,
+                     bounds_.x, top_y(), bounds_.w, kTopBarBand);
     } else {
         SDL_SetRenderDrawColor(renderer, 48, 44, 38, 255);
         SDL_Rect d = top_bar_rect().to_sdl();

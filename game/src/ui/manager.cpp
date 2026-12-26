@@ -22,6 +22,12 @@ void UIManager::set_hud(std::unique_ptr<Widget> hud, int window_w, int window_h)
     if (hud_) hud_->layout(Rect{0, 0, window_w, window_h});
 }
 
+void UIManager::resize(int window_w, int window_h) {
+    const Rect bounds{0, 0, window_w, window_h};
+    if (hud_) hud_->layout(bounds);
+    for (const Entry& entry : stack_) entry.widget->layout(bounds);
+}
+
 void UIManager::open(std::unique_ptr<Widget> dialog, int window_w, int window_h) {
     dialog->layout(Rect{0, 0, window_w, window_h});
     stack_.push_back({std::move(dialog), false});

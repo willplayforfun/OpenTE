@@ -173,7 +173,8 @@ void BuildMenu::clear_selection() {
 
 void BuildMenu::layout(Rect window_bounds) {
     const int panel_w = skin_.valid() ? skin_.background.w  : kFallbackWidth;
-    const int panel_h = skin_.valid() ? skin_.background.h  : kFallbackHeight;
+    extra_h_ = std::max(0, window_bounds.h - kBaseH);
+    const int panel_h = (skin_.valid() ? skin_.background.h : kFallbackHeight) + extra_h_;
 
     // RE source: toolbar-re.md Phase 2 — bart (top bar) at y=0, h=20 in the
     // original 1024×768. The panel sits flush below it: x=0 (left edge),
@@ -194,21 +195,20 @@ void BuildMenu::layout(Rect window_bounds) {
         tab_rects_[i] = {mx + kCatX, my + kCatY[i], kCatW, kCatH};
     }
 
-    list_rect_    = {mx + kListX, my + kListY, kListW, kListH};
-    preview_rect_ = {mx + kPrevX, my + kPrevY, kPrevW, kPrevH};
-    info_rect_    = {mx + kDescX, my + kDescY, kDescW, kDescH};
-    conf_rect_    = {mx + kBtnX,  my + kConfY, kBtnW, kBtnH};
-    canc_rect_    = {mx + kBtnX,  my + kCancY, kBtnW, kBtnH};
+    const int below = my + extra_h_;  // origin for what sits under the list
+    list_rect_    = {mx + kListX, my + kListY, kListW, kListH + extra_h_};
+    preview_rect_ = {mx + kPrevX, below + kPrevY, kPrevW, kPrevH};
+    info_rect_    = {mx + kDescX, below + kDescY, kDescW, kDescH};
+    conf_rect_    = {mx + kBtnX,  below + kConfY, kBtnW, kBtnH};
+    canc_rect_    = {mx + kBtnX,  below + kCancY, kBtnW, kBtnH};
 
     if (!skin_.valid()) {
         bg_panel_ = std::make_unique<Panel>(SDL_Color{20, 22, 35, 235});
         bg_panel_->layout(menu_rect_);
     }
 
-    scroll_offset_ = 0;
-    hover_row_     = -1;
-    selected_id_.clear();
-    selected_row_  = -1;
+    // Also runs on a window resize, so the selection is kept.
+    clamp_scroll();
 }
 
 // ---------------------------------------------------------------------------
@@ -431,7 +431,7 @@ void BuildMenu::render_info(SDL_Renderer* r, Font* name_font, Font* body_font) c
     // Name: centred in the 'desc' label widget (+0xa80 @ y=461), seri/10 — a
     // small-caps face, so it renders small-caps verbatim. Sits ABOVE the body
     // box (+0x900 @ y=486), with the engraved groove between as the divider.
-    const Rect title_rc{mx + kDLblX, my + kDLblY, kDLblW, kDLblH};
+    const Rect title_rc{mx + kDLblX, my + extra_h_ + kDLblY, kDLblW, kDLblH};
     draw_centred(r, name_font, title_rc, sel->label.c_str(), kColWhite);
 
     // Body: cost + wrapped description, centred (flag 0x855 = h-centre), drawn
@@ -483,7 +483,7 @@ void BuildMenu::render_bottom_buttons(SDL_Renderer* r, Font* font) const {
     // Confirm — only shown when a building is pinned and ready to place.
     if (confirm_visible_) {
         if (skin_.valid() && skin_.confirm_btn.valid()) {
-            blit_skin(r, skin_.confirm_btn, dialog_ox_, dialog_oy_,
+            blit_skin(r, skin_.confirm_btn, dialog_ox_, dialog_oy_ + extra_h_,
                       pressed_btn_ == 1 ? 1 : 0, 2);
         } else {
             sdl_fill(r, conf_rect_, 40, 80, 40, 220);
@@ -501,7 +501,7 @@ void BuildMenu::render_bottom_buttons(SDL_Renderer* r, Font* font) const {
     // Cancel / exit — only shown once construction mode is active.
     if (construction_mode_active_) {
         if (skin_.valid() && skin_.cancel_btn.valid()) {
-            blit_skin(r, skin_.cancel_btn, dialog_ox_, dialog_oy_,
+            blit_skin(r, skin_.cancel_btn, dialog_ox_, dialog_oy_ + extra_h_,
                       pressed_btn_ == 2 ? 1 : 0, 2);
         } else {
             sdl_fill(r, canc_rect_, 55, 35, 35, 200);
@@ -546,9 +546,8 @@ void BuildMenu::render(SDL_Renderer* r, FontCache& fonts) const {
 
     // Background.
     if (skin_.valid()) {
-        const SDL_Rect dst{menu_rect_.x, menu_rect_.y,
-                           skin_.background.w, skin_.background.h};
-        SDL_RenderCopy(r, skin_.background.tex, nullptr, &dst);
+        draw_heightened(r, skin_.background.tex, skin_.background.w, skin_.background.h,
+                        menu_rect_.x, menu_rect_.y, menu_rect_.h, kStretchBand);
     } else {
         if (bg_panel_) bg_panel_->render(r, fonts);
         sdl_fill(r, {menu_rect_.x, menu_rect_.y, menu_rect_.w, kTitleH},
@@ -607,8 +606,8 @@ void BuildMenu::render(SDL_Renderer* r, FontCache& fonts) const {
 
 bool BuildMenu::handle_event(const SDL_Event& e) {
     if (e.type == SDL_MOUSEWHEEL) {
-        int mx = 0, my = 0;
-        SDL_GetMouseState(&mx, &my);
+        // The pointer position in UI coordinates, filled in by the scene.
+        const int mx = e.wheel.mouseX, my = e.wheel.mouseY;
         if (!list_rect_.contains(mx, my)) return false;
         scroll_offset_ -= e.wheel.y * kScrollStep;
         clamp_scroll();

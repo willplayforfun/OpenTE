@@ -96,6 +96,10 @@ private:
     /// Re-zooms the camera to `new_zoom`, keeping the viewport center fixed.
     void set_zoom_centered(float new_zoom);
     void render_zoom_overlay();
+    // UI scaling (ui/scaling.h). The HUD, panels and on-screen text are laid out
+    // on a canvas of the window size divided by ui_scale_; the map is not scaled.
+    void update_ui_layout();                       // follows the window size
+    SDL_Event to_ui_coords(SDL_Event event) const;  // mouse positions onto the canvas
 
     // Construction mode helpers.
     void rebuild_build_menu_data();
@@ -125,6 +129,9 @@ private:
     AnchoredSprite                         path_marker_;     // "ui.m_ui.cons.endp"
 
     ui::UIManager                          ui_manager_;
+    float                                  ui_scale_ = 1.0f;
+    int                                    ui_w_ = 0;  // UI canvas size
+    int                                    ui_h_ = 0;
     std::map<std::string, render::Texture> ui_textures_;
     ui::ConsSkin                           cons_skin_;
     std::map<std::string, ui::SkinSprite>  path_skin_sprites_;  // "trai"/"road"/"rail"/"cana"

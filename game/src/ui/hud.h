@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "render/texture.h"
+#include "ui/scaling.h"
 #include "ui/widget.h"
 
 namespace opente::data { class DataRegistry; }
@@ -18,10 +19,10 @@ namespace opente::ui {
 /// constructor `TSilkRoadView` @ 0x53e120 / 0x53e330 — see
 /// `documentation/toolbar-re.md` and `extracted/toolbar_rects_raw.txt`. The
 /// original game is authored against a fixed 1024×768 canvas, which is also
-/// OpenTE's default window size, so the numbers are used as-is. On a resized
-/// window the two bars stretch to the window width, left-anchored widgets stay
-/// pinned to the left edge and right-anchored widgets to the right edge, so the
-/// layout stays pixel-exact at 1024 and degrades gracefully elsewhere.
+/// OpenTE's default window size, so the numbers are used as-is. On a wider
+/// canvas (see ui/scaling.h) each bar repeats a band of its art, left-anchored
+/// widgets stay at the left edge, right-anchored widgets at the right edge and
+/// the bottom bar's hint text stays centred.
 ///
 /// Sprites (all from `a_ui,6.{}`, manifest ids `ui.a_ui.<group>.<leaf>`):
 ///   bart            tool.topb   1024×20   top bar background
@@ -86,6 +87,10 @@ public:
 
     // RE'd native canvas + bar geometry (toolbar-re.md Phase 2).
     static constexpr int kCanvasW    = 1024;
+    // Columns of each bar's art that repeat on a wider canvas. The bottom
+    // bar's lies in the dark centre recess (x 270..755).
+    static constexpr Band kTopBarBand    = {430, 527};
+    static constexpr Band kBottomBarBand = {598, 632};
     static constexpr int kTopBarH    = 20;
     static constexpr int kBottomBarH = 55;
 
@@ -135,6 +140,7 @@ private:
     // Canvas-x → screen-x, for left- and right-anchored widgets respectively.
     int sx_left(int cx)  const { return bounds_.x + cx; }
     int sx_right(int cx) const { return bounds_.x + bounds_.w - (kCanvasW - cx); }
+    int sx_center(int cx) const { return bounds_.x + cx + (bounds_.w - kCanvasW) / 2; }
     int top_y()    const { return bounds_.y; }
     int bottom_y() const { return bounds_.y + bounds_.h - kBottomBarH; }
 

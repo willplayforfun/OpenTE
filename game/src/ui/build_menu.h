@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "ui/panel.h"
+#include "ui/scaling.h"
 #include "ui/skin.h"
 #include "ui/widget.h"
 
@@ -156,6 +157,11 @@ private:
     static constexpr int kConfY = 618;
     static constexpr int kCancY = 650;
 
+    // Rows of cons.back, inside the list, that repeat on a taller canvas
+    // (ui/scaling.h). The list grows by the added height and everything below
+    // it moves down.
+    static constexpr Band kStretchBand = {196, 304};
+
     // Building-list rows: width 194, height 17 — from the row sub-view rect in
     // the list-refresh fn 0x427380 (push 0xc2=194 w, 0x11=17 h) and confirmed by
     // the stdc.sele sprite (194×17). cons.sele (240×20) is the CATEGORY bar, not
@@ -222,6 +228,7 @@ private:
     Rect conf_rect_;
     Rect canc_rect_;
     int  dialog_ox_ = 0, dialog_oy_ = 0;
+    int  extra_h_   = 0;  // canvas height beyond the original 768
 
     std::unique_ptr<Panel> bg_panel_;
 
