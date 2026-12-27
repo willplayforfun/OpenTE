@@ -60,8 +60,7 @@ Cross-referencing identified from RE analysis of the original:
 | Event | Original cue (decoded 4cc tags) | Clone trigger |
 |---|---|---|
 | Treasury debited (building/pathway purchase, by local human player only) | `'spnd'`/`'inte'`/`'soun'` ("ka-ching") | `AudioSystem::play_sfx("ui.purchase")` on successful `PlaceBuildingCommand`/`BuildPathwayCommand` for the human player ([input.md](input.md)) |
-| Demand growing for a commodity | `'soun'`/`'evnt'` notification | `AudioSystem::play_sfx("market.demand_up")` on `MarketEvent::DemandGrowing` ([simulation.md](simulation.md)) |
-| Demand declining | (symmetric) | `AudioSystem::play_sfx("market.demand_down")` |
+| Dwellings added or removed | **Open** | none until established |
 | Building construction complete | toast message | `AudioSystem::play_sfx("ui.build_complete")` alongside the toast ([ui.md](ui.md)) |
 | Placement invalid (click while `PlacementError != Ok`) | not identified in RE notes | `AudioSystem::play_sfx("ui.error")` — clean addition for UX clarity |
 

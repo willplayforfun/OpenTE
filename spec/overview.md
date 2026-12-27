@@ -95,9 +95,8 @@ while (running) {
 The original ran its simulation at a fixed per-tick rate; the
 clone reproduces "one simulation tick = one unit of game-rule time" (prices
 drift per tick, animation scripts schedule re-entry by tick count, etc.) but
-decouples it from frame rate using the accumulator pattern above. The exact
-tick rate (ticks/second) is an open tuning question — see
-[simulation.md](simulation.md) "Open questions".
+decouples it from frame rate using the accumulator pattern above. The tick rate
+is 2 ticks per second ([simulation.md](simulation.md) "Tick model").
 
 ## ID and naming conventions
 

@@ -72,26 +72,17 @@ when its `orders` queue is empty:
   bound the search. A simple approach: maintain a per-region list of
   markets, sorted by distance from each market (computed once at map load),
   and only consider the nearest K.
-- **Order fulfillment**: when a merchant arrives at a `BuyAndDeliver`
-  order's target market, transfer `quantity` units of `commodity_id` from
-  the market's `MarketGood.stock` to the merchant's `cargo` (if available;
-  partial fulfillment if the market has less than `quantity`), pay the
-  market `quantity * current_price` from... — see "Economics of AI trades"
-  below. On `Sell`, the reverse: transfer cargo to the market's stock,
-  credit the merchant's owning player's treasury.
+- **Order fulfillment**: the same as for any merchant: offer the surplus for
+  sale and queue to buy ([simulation.md](simulation.md) "Merchants").
 - **Capacity**: `quantity` is bounded by the transporter's cargo capacity
   (`transporters.json`, see [data-model.md](data-model.md) Open questions
   re: capacity numbers).
 
 ### Economics of AI trades
 
-AI merchant trades should flow through the **same `MarketGood` price/stock
-state** as the human player's actions ([simulation.md](simulation.md)) —
-there's no separate "AI economy". This means AI trading naturally affects
-prices (buying drives price up, selling drives it down via the
-`production_this_period`/`consumption_this_period` accumulators), which is
-the intended emergent behavior (AI and human players compete for the same
-markets).
+AI merchant trades go through the **same market queues** as the human player's
+([simulation.md](simulation.md)); there is no separate AI economy, so AI and
+human players compete for the same goods.
 
 ## Strategic AI (Stage 3)
 
@@ -108,10 +99,8 @@ e.g. every N simulated days):
    buildings (search outward from existing footprint, using
    [input.md](input.md)'s `check_placement`), build the
    highest-priority building per a simple scoring heuristic:
-   - Production buildings whose output commodity has a **high
-     `demand_tier`** (per [simulation.md](simulation.md)) score higher —
-     i.e. AI reacts to the same growth/decline signals the UI shows the
-     player.
+   - Production buildings whose output commodity has a **high price relative
+     to base** score higher.
    - Otherwise, fall back to a fixed priority order per culture/episode
      (data-driven: `episodes.json` could carry an
      `ai_building_priority: [building_id, ...]` list, extractor-derived or

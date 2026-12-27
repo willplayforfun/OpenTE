@@ -1,332 +1,248 @@
 # Simulation
 
-> **Out of date (2026-12-26):** the economy sections below misread several
-> parts of the model (demand, stock, population, substitution). Do not
-> implement from them; they are to be rewritten before Stage 4.
-
-This document specifies the clone's per-tick simulation: the economy
-(price/stock) model, production/consumption, technology progression, and
-the episode/event system. The economy formula is **deliberately ported**
-from the original game's code because it directly defines player-visible
-game feel (price drift, demand growth/decline alerts) that veteran players
-expect — everything else here (production scheduling, event scripting) is a
-clean modern design informed by, but not bound to, the original's
-implementation.
+This document specifies the per-tick simulation: markets, demand and supply,
+production, population, technology and events. The economy rules are exact:
+they decide how the game feels, so implement them as written. A point marked
+**Open** is not established; settle it before implementing it, do not fill it
+in.
 
 ## Tick model
 
-- The simulation advances in discrete **ticks** at a fixed rate `SIM_HZ`
-  (see [overview.md](overview.md) for the accumulator-based main loop).
-  **`SIM_HZ = 2`** (one tick per 500ms of real time, with the engine capping
-  catch-up at 2 ticks/frame under slow framerates) is the original's
-  confirmed value — this is a direct port, not a tunable starting guess.
-  `SIM_HZ` remains a config constant for modding purposes
-  ([modding.md](modding.md)), but the clone's *default* should be `2`, not
-  chosen empirically.
-- Each tick, in order:
-  1. **Market/economy update** (per active commodity per market) — see
-     below.
-  2. **Production/consumption update** (per production building).
-  3. **Entity updates** (movement, animation state) — see
-     [entities.md](entities.md).
-  4. **Episode/event queue** processing — see below.
-  5. **Periodic (coarse) update**, every `N` ticks (config), for
-     lower-frequency bookkeeping (autosave, score recompute, AI strategic
-     decisions — see [opponent-ai.md](opponent-ai.md)).
+- The simulation advances in fixed **ticks** at `SIM_HZ = 2` (one tick per
+  500 ms, at most 2 catch-up ticks per frame; see [overview.md](overview.md)).
+  `SIM_HZ` is a config constant for modding ([modding.md](modding.md)).
+- Each tick updates every market, then entities (movement, animation; see
+  [entities.md](entities.md)). Events are checked every `tick` ticks of the
+  episode (below).
 
-This mirrors the structure of the original's main tick function at the level
-of "what categories of work happen every tick vs. periodically", without
-copying its specific dispatch mechanism (vtable-based entity iteration) —
-the clone uses a plain `EntityManager::update_all(tick)` (see
-[entities.md](entities.md)).
+All `rand` calls use the game's seeded PRNG. `trunc` rounds toward zero.
 
-## Economy: price & stock simulation
+## Markets
+
+The map starts with no markets; players build them.
 
 ### Per-market, per-commodity state
 
 ```cpp
 struct MarketGood {
-    std::string commodity_id;   // -> data-model.md commodities.json
-    int current_price;
-    int stock;                  // carried-over stock from last period
-    int production_this_period; // accumulated supply
-    int consumption_this_period;// accumulated demand
-    int trend;                  // >0 selects the "decay toward BASE/2" branch
-                                 // and counts down each tick it's nonzero.
-                                 // What populates/sizes this value in the
-                                 // original is NOT KNOWN — see Open questions.
-    int demand_tier;            // long-term "growing"/"declining" counter (signed)
+    float price;           // starts at the commodity's base price
+    int   pool;            // coins waiting to be spent on this good by buildings
+    int   workshop_want;   // coins' worth of inputs workshops want (reset each tick)
+    int   merchant_want;   // coins' worth merchants want to buy (reset each tick)
+    int   demand_cap_units;// sum of `dema` of the buildings here that demand it
+    Queue sellers;         // one entry per unit offered; oldest sold first
+    Queue buyers;          // each buyer at most once
+    History prices;        // last 10 prices (config `price_history`)
 };
 ```
 
-This is a direct, renamed port of the original game's internal "Good" record
-fields. The names are made explicit since the originals were only inferable
-from usage. Initial analysis suggested `trend` was a self-contained "active
-correction" countdown the price formula itself sets; deeper analysis found
-it's actually driven by an internal list whose producer/consumer elsewhere
-in the engine was not traced — the *consequence* (a countdown that drives
-the decay branch) is confirmed, but *what real-game condition makes
-`trend > 0`* is still unresolved (see Open questions).
+A new good has `price = base`, everything else zero or empty. It becomes active
+when its technology is available. `base` is `commodities.json.base_price`.
 
-### Tunable constants (`config.json`)
+### Tick order, per market
 
-Four master tuning knobs, ported verbatim from the original (where `PSCx`
-controls normal per-tick price drift and `PSFx` controls multi-tick
-trend-driven decay; the `A`/`T` suffix splits each pair by the sign of the
-price delta). **Values confirmed from the original's `data.{}` root `game`
-table** (these are real float fields on the `game` record, read at runtime
-via a scope/config lookup chain):
+1. For every active good: `workshop_want = merchant_want = 0`.
+2. In this order: merchants here sell; resource buildings produce; workshops
+   produce; merchants here post what they want to buy; workshops post the inputs
+   they want; buildings add demand.
+3. Obsolete goods hand over their demand (below).
+4. For each good with `trunc(price) <= pool`, add the *local consumer* to the
+   buyers' queue.
+5. Match buyers with sellers.
+6. Update prices.
+7. Record price history, then cap `pool <= demand_cap_units * price`.
+8. Run the population check if the market's countdown has expired.
 
-```json
-{
-  "economy": {
-    "price_scale_above": 0.04,  // PSCA  (data.{} game.psca)
-    "price_scale_below": 0.06,  // PSCT  (data.{} game.psct)
-    "trend_decay_above": 0.04,  // PSFA  (data.{} game.psfa)
-    "trend_decay_below": 0.08,  // PSFT  (data.{} game.psft)
-    "restock_period_ticks": 99999
-  }
-}
-```
+### Building demand
 
-`growth_threshold`/`decline_threshold` (`grow`/`decl`) are **not** global —
-they're per-episode fields on `epis.<ep>` (see "Demand-tier" below and
-`episodes.json`'s `economy` block in
-[data-model.md](data-model.md#tables-episodesjson-from-epis-20-entries)).
-
-These are confirmed original values, not "pick your own" — but they remain a
-balance-tuning surface for [modding.md](modding.md) (a mod's `config.json`
-can still override them).
-
-### Per-tick price update (per active `MarketGood`)
-
-Direct port of the original game's price-update function, fully linearized
-from the disassembly. An initial analysis pass produced a first-pass
-approximation; a subsequent full linearization corrected several details
-(the `PSCA`/`PSCT` sign rule, the floor-snap target, and the shape of the
-random-walk term). The pseudocode below reflects the final corrected
-version:
+`episodes.json.demand[building][good]` is a pair: the **coins** added and the
+**interval** in ticks. (The JSON keys are currently `weight` = coins and
+`amount` = interval; see [data-model.md](data-model.md).) Each demanding
+building keeps a countdown per good, starting at `interval`:
 
 ```cpp
-void update_price(MarketGood& g, const Commodity& comm, const EconomyConfig& cfg) {
-    int base = comm.base_price;
-    int base_half = base / 2;
-
-    if (g.trend < 0) return; // observed only as a theoretical case; no-op
-
-    if (g.trend > 0) {
-        // "decay toward BASE/2" branch
-        double factor = (g.current_price > base) ? cfg.trend_decay_below   // PSFT
-                                                   : cfg.trend_decay_above; // PSFA
-        double delta = factor * (g.trend * 0.01);
-        double new_price = g.current_price * (1.0 - delta);
-        g.current_price = (new_price < base_half) ? base_half : (int)new_price;
-        g.trend--;
-        return;
-    }
-
-    // g.trend == 0: "normal tick" branch
-    int sum = g.stock + g.production_this_period + g.consumption_this_period;
-    if (sum <= 0) return; // no activity this period: price unchanged
-
-    // RATIO = (T + arg) / (2*T) if T > 0, else 1.0, where T is a global
-    // real-time tick counter and `arg` is a parameter whose source was not
-    // traced. NOT YET KNOWN — see Open questions.
-    // cfg.price_ratio_term is a placeholder for this term.
-    double ratio = cfg.price_ratio_term;
-
-    double rand_frac = (rng.next_u15() % 701) / 1000.0; // [0, 0.7) — see RNG note
-    double delta2 = (base / (double)g.current_price - rand_frac)
-                    * (sum / (double)g.current_price) * ratio * 0.01;
-
-    // s1: sign of (current_price - base), treating "==" as "<"
-    // s2: sign of delta2, treating "==0" as ">0"
-    bool s1_negative = g.current_price <= base;
-    bool s2_negative = delta2 < 0;
-    double factor = (s1_negative == s2_negative) ? cfg.price_scale_above   // PSCA: dampens
-                                                   : cfg.price_scale_below; // PSCT: corrects faster
-
-    double delta3 = factor * delta2;
-    double new_price = g.current_price * (1.0 + delta3);
-    g.current_price = (delta3 < 0 && new_price < base_half) ? base_half : (int)new_price;
+if (countdown == 1) {
+    good.pool += coins;
+    countdown = max(1, trunc(good.price / base * interval));
+} else {
+    --countdown;
 }
 ```
 
-Notes:
+Dear goods are therefore asked for less often. Only goods that are available are
+demanded.
 
-- **`jitter`/`rand_frac`**: the original uses MSVC's classic `rand()` LCG
-  (`seed = seed*214013 + 2531011; (seed>>16) & 0x7fff`), `% 701`. The clone
-  should use a standard modern PRNG (`std::mt19937` or PCG) seeded per-game
-  (or per-save, for reproducibility) — `% 701` -> uniform `[0,700]` is
-  reproduced via `std::uniform_int_distribution<int>(0, 700)`. Bit-for-bit
-  matching the original's RNG sequence is **not** a goal.
-- **`PSCA`/`PSCT` selection and the `BASE_HALF` floor-snap are fully
-  decoded** — the pseudocode above is a direct port, not an approximation.
-- **Remaining gap -- `g.trend` and `ratio`**: two upstream pieces of this
-  formula are genuinely **not understood** and are stand-ins above
-  (`cfg.price_ratio_term`):
-  1. **What makes `g.trend` nonzero** -- i.e. under what real-game condition
-     the "decay toward `BASE/2`" branch runs instead of the normal
-     random-walk branch. Until this is known, the clone cannot decide
-     *which* of the two branches a given commodity/tick should take; the
-     struct comment above documents the *mechanical* effect of `trend > 0`
-     but not its trigger.
-  2. **The `RATIO = (T + arg) / (2*T)` term**: `T` appears to be the same
-     real-time tick counter used for `SIM_HZ`, but the `arg` operand passed
-     into the price-update function was not traced to its source. Without
-     `arg`, `RATIO` can't be computed, so `delta2`'s magnitude (and
-     therefore the per-tick price-drift speed) is unknown.
+### Obsolete goods
 
-  These are tracked as an open RE item (see Open questions below and the
-  roadmap) — `cfg.price_ratio_term` should **not** be tuned by feel as a
-  substitute; it's a placeholder for a specific, recoverable original value.
+In `episodes.json.commodities[id].obsolescence`, `superseded_by` holds the good
+that **this good replaces** and `removed` holds the good whose arrival **removes
+this good** (the key names are misleading; see data-model.md).
 
-### Period rollover (per `MarketGood`, every "period")
+- While new good N and the good O it replaces are both available, every tick N
+  takes O's whole pool. Buildings go on demanding O, so the money ends up asking
+  for N.
+- If O names N as its remover, activating N removes O from the market, and O is
+  no longer demanded.
 
-Direct port of the original's period-rollover function:
+### Merchants
+
+A merchant affects a market only through the two queues.
+
+**Selling.** Every unit held above the current order's target is offered in the
+sellers' queue. It remains the merchant's cargo until it is sold or the player
+drops it; the merchant is paid at the moment of sale.
+
+**Buying.** For each good on the order, `wanted = target - held`. If
+`wanted > 0` the merchant joins the buyers' queue and
+`merchant_want += trunc(price) * wanted`. A merchant buys even when the player
+cannot afford it: money may go negative. A player short of money cannot build,
+buy neutral production buildings or hire merchants.
+
+**Order complete** when none of the merchant's units are still waiting for sale,
+it holds nothing above the targets, every target has been bought, the cargo fits
+the transporter, and the order's transporter and guards are in place or cannot
+be had. A merchant waiting a long time raises a message (**Open:** how long).
+
+**Leaving.** The merchant takes its unsold units with it. A new route given by
+the player starts at once, cargo aboard.
+
+**Open:** whether units on offer still occupy cargo space. If they do not, a
+merchant can buy into that space and then lack room for the unsold units.
+
+### Matching and sales
+
+While there are both buyers and sellers, take the buyer at the front:
+
+- The **local consumer** (stands for the buildings' demand; one per good) buys
+  one unit if `trunc(price) <= pool`, pays out of the pool, and rejoins while
+  the pool still covers the price.
+- A merchant or workshop buys one unit, pays `trunc(price)`, and rejoins while
+  it still wants more.
+
+The unit sold is the buyer's own if it has one on offer, else one from a seller
+with the same owner, else the oldest. The seller receives `trunc(price)`. Sales
+between different owners count toward trade statistics.
+
+### Merchant abilities
+
+| Ability id | Name | Effect in the market |
+|---|---|---|
+| 5 | Military Kickbacks | seller gets +20% on military goods (bonus money; the buyer pays the plain price) |
+| 6 | Famine Relief | seller gets +20% on food |
+| 7 | Price Gouging | see below |
+| 8 | Marketeering | each unit offered adds `trunc(price * 15 / 100)` to the pool, for goods dwellings demand |
+| 9 | Honest Reputation | joins the buyers' queue ahead of merchants without it |
+
+The percentages are the ability's bonus value. **Price Gouging:** when a unit is
+offered, let `d = accumulated_demand / age + workshop_want + merchant_want +
+pool` (`age` = ticks since the good became active). If `d / price` is at least
+the number of units on offer, the merchant is paid 25% of the price at once.
+**Open:** exactly how `accumulated_demand` builds up.
+
+### Price update
+
+`N` = units in the sellers' queue; `half = base / 2` (integer division).
 
 ```cpp
-void rollover_period(MarketGood& g) {
-    g.stock = g.production_this_period + g.consumption_this_period + g.stock;
-    g.production_this_period = 0;
-    g.consumption_this_period = 0;
+if (N > 0) {                       // unsold supply: price falls
+    float f = price > base ? PSFT : PSFA;
+    float p = price * (1 - f * N * 0.01f);
+    price = p < half ? half : p;
+} else {                           // nothing waiting for sale
+    int sum = pool + workshop_want + merchant_want;
+    if (sum <= 0) return;
+    float ratio = T > 0 ? (T + dwellings) / (2.0f * T) : 1.0f;
+    float d = (base / price - (rand() % 701) / 1000.0f)
+              * (sum / price) * ratio * 0.01f;
+    float f = ((price <= base) == (d < 0)) ? PSCA : PSCT;
+    float p = price * (1 + f * d);
+    price = (d < 0 && p < half) ? half : p;
 }
 ```
 
-"Period" length is a config constant (e.g. once per simulated in-game day —
-tie to whatever calendar/date system [ui.md](ui.md) displays).
+`dwellings` is this market's dwelling count; `T` is the largest dwelling count of
+any market, recomputed every tick.
 
-### Demand-tier (growth/decline) tracking
+## Production
 
-Direct port of the original's demand-tier update logic, fully linearized
-from disassembly. `growth_threshold`/`decline_threshold` come from the
-**current episode's** `grow`/`decl` fields (`episodes.json`'s `economy`
-block — confirmed float fields on `epis.<ep>`), not a global config:
+### Cost and profit
+
+All `base / 2` are integer halves; `T` is as above, taken as 1 if not positive.
 
 ```cpp
-// ratio = outlier-trimmed mean of value_i over every active
-// epis.<ep>.dmnd record i.
-double compute_demand_ratio(const std::vector<DmndRecord>& active_dmnd,
-                             const EconomyConfig& cfg) {
-    // value_i = (BASE_i / P_i) * (min(sasf * N_i, sasm) + 1.0)
-    //   BASE_i = record i's commodity base price
-    //   P_i    = round(record i's current price)
-    //   N_i    = an internal counter (same kind as MarketGood::trend above)
-    //            -- semantics NOT KNOWN, see Open questions.
-    //   sasf = 0.2, sasm = 1.0 (data.{} game.sasf/game.sasm)
-    std::vector<double> values;
-    for (auto& r : active_dmnd) {
-        double weight = std::min(cfg.sasf * r.n, cfg.sasm) + 1.0;
-        values.push_back((r.base / (double)r.price) * weight);
-    }
+int margin = base(output)/2 - sum(qty * (base(input)/2));
+int cost   = trunc(margin * (2*T + dwellings) / (2.0f*T));
 
-    // Outlier trimming:
-    //  - the maximum value is replaced by the second-highest (or dropped
-    //    entirely if there's only one record).
-    //  - the minimum value is dropped entirely IF that record's commodity
-    //    is non-food (comm.food == 0).
-    // ratio = trimmed_sum / trimmed_count (0 if trimmed_count == 0)
-    return trimmed_mean(values, active_dmnd);
-}
-
-void update_demand_tier(MarketGood& g, const Commodity& comm, const Episode& ep,
-                         double ratio /* from compute_demand_ratio() above */) {
-    if (ratio >= ep.economy.growth_threshold) {
-        if (increment_capped(g.demand_tier)) fire_event(MarketEvent::DemandGrowing, g);
-    } else if (ratio < ep.economy.decline_threshold) {
-        if (decrement_capped(g.demand_tier)) fire_event(MarketEvent::DemandDeclining, g);
-    }
+bool profitable(float rfuz) {
+    int x = sum(qty * trunc(price(input))) + cost;
+    float r = uniform(0, rfuz);            // 0 when rfuz == 0
+    return trunc(price(output)) > x + trunc(x * r);
 }
 ```
 
-`demand_tier` corresponds to the `bres`/`bdem`/`bpro` "growing"/"declining"
-status surfaced in the UI ([ui.md](ui.md)) and feeds AI building-priority
-decisions ([opponent-ai.md](opponent-ai.md)). The `value_i`/outlier-trimming
-formula and `sasf`/`sasm` constants above are a direct port from the
-original, replacing an earlier approximation.
+### Production time
 
-**Remaining gap**: `N_i` is the same unresolved quantity as
-`MarketGood::trend` in the price-update formula above (same internal
-structure; the mechanical role is confirmed but what populates it is not).
-Until `N_i`'s real-game meaning is known, `value_i`'s
-`min(sasf * N_i, sasm)` weight term can't be computed from first principles;
-`compute_demand_ratio()` above is otherwise a complete port. See Open
-questions / roadmap.
+Set when a unit is started, so dear goods are made faster:
 
-`grow`/`decl` vary by episode — most are `grow~1.15`/`decl~0.7-0.8`, but the
-two starter episodes (`ep00`/`ep01`) are more lenient (`grow=1.25`,
-`decl=0.6`). The same `epis.<ep>` record also has `tick` (ticks per
-game year; `late` is the tick at which `ltra` replaces `itra`, and the episode
-ends after year `endy`), and three more float fields not yet
-wired into the spec: `itra`/`ltra` ("initial"/"last" trade ratio?, `0.75`
-for `ep00`/`ep01` vs `0.2-0.4` for later episodes), `mpri` (min price
-ratio?, `0.1` for `ep00`/`ep01` vs `0.2-0.25` later), and `popu`
-(population growth rate, flat `0.2` everywhere). These look like further
-per-episode economy tuning knobs — worth revisiting if `ep00`/`ep01`'s
-economy feels off relative to later episodes (their `itra`/`ltra`/`mpri`
-values are notably different from the rest).
+```cpp
+ticks = trunc(rate * base(output) / trunc(price(output)));
+```
 
-### Stock arbitrage between connected markets
+`rate` is the recipe's production time (currently exported as the output's
+`amount`).
 
-RE analysis identified that the original equalizes stock between two
-"connected" markets (e.g. a depot and its attached market) based on relative
-price-to-stock ratios, but **the exact pairing granularity and per-tick/
-per-commodity transfer formula were not linearized** — only that such a
-block exists. The pseudo-algorithm below
-("for each pair of markets connected by a completed trade route with the same
-commodity tracked, if `price/stock` ratios differ, transfer
-`min(available, |difference|)` units from the higher-ratio market's stock to
-the lower-ratio market's, once per tick per connected pair") is a **clean-room
-guess at the mechanic's shape**, not a port — it has not been checked against
-the original's actual instructions. Treat this as a placeholder pending
-further RE analysis; see Open questions / roadmap.
+### Workshops
 
-## Production & consumption
+Each recipe slot has an **on** flag, a **halted** flag (strike), a countdown and
+the inputs still missing.
 
-Each production building (per [data-model.md](data-model.md)'s
-`episodes.json` recipes — `inputs`/`outputs`) ticks as follows:
+- A running slot's missing inputs are bought at market price through the buyers'
+  queue; each adds `price * qty` to `workshop_want`.
+- A unit is complete when the countdown has run out and no input is missing. The
+  owner is charged `cost` and the unit is offered for sale.
+- A workshop the local player does not own then starts the next unit if
+  `profitable(0)`, and otherwise switches off and stops asking for inputs. It
+  switches back on when `profitable(0)`.
+- The local player's slots stay as the player set them, except slots set to
+  manage themselves, which follow the rule above. **Open:** how a slot is set to
+  manage itself.
 
-1. If the building has enough input-commodity stock (from its attached
-   market/depot) for one production cycle, consume the inputs and add the
-   outputs to `production_this_period` for the relevant `MarketGood`s, and
-   decrement the building's "cycle timer".
-2. The cycle timer resets based on a per-building `production_rate` (config/
-   data-driven, not hardcoded) when production occurs.
-3. If inputs are unavailable, the building is idle this tick (no
-   production, no consumption) — surfaced in the UI as a status indicator.
+### Resource buildings
 
-Consumption-side (markets/population): each market accumulates
-`consumption_this_period` for commodities its population/buildings demand,
-driven by `episodes.json`'s `demand` table (original `epis.<ep>.dmnd` — see
-[data-model.md](data-model.md)). For each building present in/around a
-market, and each `(commodity, {weight, amount})` entry in
-`demand[building_type]`, the market accumulates `amount * weight *
-building_count` units of `consumption_this_period` for that commodity each
-period — `amount` is the per-tick/per-population base consumption quantity
-(e.g. `dwel.rice.amount=4`) and `weight` (1 for staples, 2-15 for luxuries)
-is read directly from `epis.<ep>.dmnd`. **Gap**: `amount * weight *
-building_count` is a clean-room guess at how the original combines these two
-authored fields into a per-tick consumption quantity — the actual consumer of
-`dmnd`'s `(weight, amount)` pairs inside the simulation loop was not located/
-disassembled, so this formula's *shape* (not just its tuning) is unconfirmed.
-Note `weight` may instead (or also) feed the `sasf * N_i` term in the
-demand-tier `ratio` formula above, which uses a structurally similar
-"per-building-type weight" concept (`N_i`) whose source is also unresolved —
-these two opens may turn out to be the same gap. See Open questions /
-roadmap.
+On each finished unit the owner pays `cost` and the unit is offered for sale.
+A building the local player does not own continues if `profitable(rfuz)`;
+otherwise it stops unless its good's price has risen over the price history. A
+stopped one restarts under the same test. `rfuz = 0.2`.
 
-## Obsolescence (`supe`/`infe`/`remo`)
+## Population
 
-When a commodity is marked `superseded_by` another (per
-[data-model.md](data-model.md)'s `episodes.json.commodities[id].obsolescence`),
-its consumption demand should taper toward zero as the superseding
-commodity becomes available — matching the original FAQ's stated design
-("no one is going to pay for plain ceramics once dyed have been invented").
-Implementation: once the superseding commodity is unlocked/available in an
-episode, linearly ramp the obsolete commodity's demand multiplier from `1.0`
-to `0.0` over a config-defined number of ticks. `remo` (fully removed)
-commodities have demand multiplier `0.0` immediately once the trigger
-condition is met.
+Each market checks every 125 ticks. Over the goods in `demand.dwel` that are
+active:
+
+```cpp
+value = base / trunc(price) * (min(sasf * N, sasm) + 1);   // sasf 0.2, sasm 1.0
+```
+
+Replace the largest value with the second largest. If the good with the smallest
+value is not food, drop it. `ratio` is the mean of what remains.
+
+- `ratio >= growth_threshold`: add two dwellings.
+- `ratio < decline_threshold`: remove one random dwelling.
+
+So a town grows when what its people want is cheap and in surplus.
+
+### Placing a dwelling
+
+1. Centre = mean position of the market's dwellings, or the market's position if
+   it has none.
+2. Pick a random tile within the market's radius, then move it toward the centre:
+   `site = (1 - dens) * tile + dens * centre`, `dens = 0.55`.
+3. Use `site` if it can be built on, is within the radius and is empty.
+   Otherwise remember the picked tile as a fallback if that tile is free, and try
+   another.
+
+The house type is random among the dwelling types. Running events apply to the
+new house.
 
 ## Technology progression
 
@@ -344,72 +260,75 @@ condition is met.
 
 ## Episodes & events
 
-- An **episode** (`epis.<id>`) defines the active map, available
-  commodities/buildings/techs, starting conditions, and a `late` tick
-  (episode end / scoring trigger — corresponds to the original's
-  `data.epis.<n>.late` field, confirmed by RE analysis of the main tick
-  function).
-- **Events** (`events.json`) are *not* given the original's exact trigger
-  mechanism (not decoded). The clone defines its own simple **timed/
-  conditional event queue**:
+An **episode** (`epis.<id>`) defines the map, the available commodities,
+buildings and technologies, the starting conditions and its economy settings.
 
-```cpp
-struct ScheduledEvent {
-    int fire_at_tick;
-    std::string event_id;       // -> events.json
-    // optional: condition callback for conditional (non-timed) events
-};
-```
+### When events start
 
-Each tick, pop and fire any `ScheduledEvent`s whose `fire_at_tick <= tick`.
-Random events (per `events.json`'s entries like "Barbarian Invasion",
-"Blight") are scheduled probabilistically each periodic-update interval
-(config-defined probability per event type per episode) rather than at
-fixed ticks. Event *effects* (what "Civil Unrest" actually does to the
-simulation) are **not specified by the original's data** and should be
-designed fresh per event type — start with a small, easy-to-extend
-`EventEffect` interface (one small class/function per event type,
-registered by `event_id`) so new events are additive.
+Events are checked every `tick` ticks.
 
-## Open questions / RE gaps
+- **Historical** events are the episode's list (`year`, `type`, `target`,
+  minimum and maximum length); each starts when the game reaches its year.
+  **Open:** confirm the exact year comparison.
+- **Random** events are drawn from the episode's list of event types, only on a
+  check where no historical event started. `chance` begins at 1. An event starts
+  if `rand() % 100 < chance`; if not, `chance = min(chance + 1, 5)`. The type is
+  random but never the previous one, and `chance` returns to 1.
+- Length in ticks: `(min + roll * (max - min)) * tick`, `roll` uniform in (0, 1].
 
-- ~~**`SIM_HZ` (tick rate)**~~ **Resolved (2026-06-11)** — `SIM_HZ = 2`
-  (one tick per 500ms, 2-ticks/frame catch-up cap), see "Tick model" above.
-- ~~**`PSCA`/`PSCT`/`PSFA`/`PSFT`/`grow`/`decl` numeric values**~~
-  **Resolved (2026-06-11)** — all are real `data.{}` fields: `PSCA=0.04`/
-  `PSCT=0.06`/`PSFA=0.04`/`PSFT=0.08` on the root `game` table, `grow`/`decl`
-  per-episode on `epis.<ep>` (see "Tunable constants"/"Demand-tier" above).
-- ~~**Exact `PSCA`/`PSCT` sign-selection branch**~~ **Resolved (2026-06-11)**
-  — `s1 == s2 -> PSCA`, `s1 != s2 -> PSCT` (`s1=sign(P-BASE)`,
-  `s2=sign(delta2)`), floor-snaps to `BASE/2` not `BASE`. See "Per-tick price
-  update" above.
-- ~~**Demand-tier ratio formula**~~ **Resolved (2026-06-11)** —
-  outlier-trimmed mean of `value_i = (BASE_i/P_i) * (min(sasf*N_i, sasm) +
-  1.0)`, `sasf=0.2`/`sasm=1.0`. See "Demand-tier" above.
-- **OPEN -- `MarketGood::trend`/`N_i` and the price-update `RATIO`'s `arg`
-  operand**: RE analysis fully linearized *how* these values are used (branch
-  selection, decay rate, demand-tier weighting) but not *what sets them* in
-  the live simulation. This is the actual remaining gap behind both the
-  price-drift formula and the demand-tier ratio — see the "Remaining gap"
-  notes under "Per-tick price update" and "Demand-tier" above. Tracked in
-  [`implementation/spec-deviations.md`](../implementation/spec-deviations.md)
-  items 4/5.
-- **OPEN -- stock-arbitrage transfer formula**: the original's two-market
-  stock-balancing block exists but its exact pairing/transfer rule wasn't
-  linearized; the "Stock arbitrage" section above is a clean-room guess at
-  the mechanic's shape pending further RE analysis. Tracked in
-  [`implementation/spec-deviations.md`](../implementation/spec-deviations.md)
-  item 12.
-- **OPEN -- `dmnd` consumption-accumulation formula** (`amount * weight *
-  building_count`): a clean-room guess at how `epis.<ep>.dmnd`'s
-  `(weight, amount)` pairs feed `consumption_this_period`; the actual
-  consumer wasn't located. May be related to the `N_i`/`sasf` gap above.
-  Tracked in
-  [`implementation/spec-deviations.md`](../implementation/spec-deviations.md)
-  item 12.
-- **OPEN -- `itra`/`ltra`/`mpri`/`popu` per-episode economy fields**: real
-  float fields on `epis.<ep>` (decoded values known, see "Demand-tier"
-  above) but no consumer in the simulation formula was identified — likely
-  related to the same `RATIO`/`N`/`weight` family of gaps above. Tracked in
-  [`implementation/spec-deviations.md`](../implementation/spec-deviations.md)
-  item 5.
+### Effects
+
+"Demand" is the coins a building adds per interval (truncated after scaling);
+intervals do not change. When an event ends, restore the coins and reapply the
+events still running. `spec` and the multipliers come from the event type's
+record.
+
+| Type | Effect |
+|---|---|
+| `warr` war | all demand x `spec` |
+| `shor` shortage | demand for one good x `spec`; units of it offered by unowned buildings are removed |
+| `amba`, `binv`, `civi`, `mobi`, `outb`, `plag` | demand for one kind of good is scaled. Use the first that applies to the good: `food` (food), `luxd` (luxury), `medd` (medicine), `mild` (military) |
+| `cwar` civil war | removes `spec` (20%) of dwellings |
+| `icon` iconoclasm | religious buildings add no demand |
+| `stri` strike | workshops halt |
+| `fami` famine | resource buildings making food take `spec` times as long |
+| `blig` / `quak` / `typh` | farms / mines / water buildings halt |
+| `patr` / `raid` | **Open** (bandits) |
+
+**Open:** how a random event picks its region, market or good.
+
+## Bandit encounters
+
+Sometimes, when a merchant moves between regions, the game pauses and the player
+chooses to fight, flee or pay a ransom. A result follows: for example the
+merchant is captured and returned to headquarters without cargo, or beats the
+bandits and takes their money.
+
+**Open:** the chance of an encounter, the odds and the full list of outcomes.
+Do not implement until these are established.
+
+## Computer players
+
+How computer players trade and build is **deferred**; see
+[opponent-ai.md](opponent-ai.md). The episode's `trade_ratio` values belong to
+their trading and play no part in market rules.
+
+## Economy constants
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `psca` / `psct` | 0.04 / 0.06 | price step when no unit is on offer |
+| `psfa` / `psft` | 0.04 / 0.08 | price fall per unit on offer, below / above base |
+| `rfuz` | 0.2 | random profit margin for resource buildings |
+| `sasf` / `sasm` | 0.2 / 1.0 | surplus weight in the population check |
+| `dens` | 0.55 | pull of new houses toward the centre |
+| population interval | 125 ticks | |
+| price history | 10 entries | |
+
+`growth_threshold` and `decline_threshold` are per episode.
+
+## To confirm in the running game
+
+- A good nobody offers and houses want rises in price; with unsold units waiting
+  it falls, never below half the base price.
+- A producer works faster when its good is dear.

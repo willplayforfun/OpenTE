@@ -58,48 +58,19 @@ characterized, but the spec uses a looser stand-in.
   along with road, rail and diagonal bridges and costs.
 - **Status**: **Resolved** — prices are charged and `uist.mess.path` is shown.
 
-### 4. Price-update formula inputs (`trend` / `N_i` / `RATIO`)
+### 4. Price-update inputs
 
-- **Spec**: [simulation.md](../spec/simulation.md) "Per-tick price update"
-- **What the spec says**: The full `update_price()` formula is a direct port
-  (sign-selection branch, constants, floor-snap — all confirmed). **Residual
-  gap**: the formula takes three inputs whose *producers* are unidentified:
-  - `trend` / `N_i` — a linked-list size that switches the formula between
-    "normal tick" (random-walk + mean-reversion) and "decay toward BASE/2"
-    modes. The clone defaults to `trend = 0` (always normal mode).
-  - `RATIO`'s `arg` operand — passed alongside the tick counter.
-- **What's needed**: Identification of what gameplay events
-  populate/decrement `N_i` and what `arg` represents.
-- **Impact**: Late-game economies may behave differently if `trend` should be
-  nonzero in some conditions. The formula itself is correct; only its inputs
-  are missing.
-- **Status**: **Open** for the input producers.
-
-### 5. Demand-tier formula inputs (`itra` / `ltra` / `mpri` / `popu`)
-
-- **Spec**: [simulation.md](../spec/simulation.md) "Demand-tier
-  (growth/decline) tracking"
-- **What the spec says**: The demand-tier ratio formula
-  (`compute_demand_ratio()` / `update_demand_tier()`) is a direct port. Four
-  per-episode float fields (`itra`, `ltra`, `mpri`, `popu`) are decoded
-  values with **no identified consumer** — they may be additional modifiers
-  to the price/demand formulas that the clone is missing.
-- **What's needed**: Identification of which game function reads these fields
-  and how they influence the simulation. Even knowing which formula
-  neighborhood they belong to would scope the work.
-- **Impact**: `demand_tier` drives the growing/declining indicators shown to
-  the player and feeds AI building-priority decisions. The formula is correct,
-  but these orphan fields could represent a missing modifier.
-- **Status**: **Open** — likely related to item 4's residual.
+**Resolved.** [simulation.md](../spec/simulation.md) "Price update" is complete.
 
 ---
 
-## Tier 2 — Placement/world rules where the spec designs around a gap
+### 5. Episode economy fields
 
-The original's full rules for these aren't recovered, so the spec substitutes
-a clone-side design decision. Lower priority than Tier 1 (there's no known
-algorithm being skipped), but still worth attention since some are core
-"can I build here?" checks.
+**Resolved.** There is no demand tier; `grow`/`decl` add and remove dwellings.
+The trade ratios belong to computer players (deferred) and `popu` has no known
+use.
+
+---
 
 ### 6. / 7. Capacity and adjacency checks — resolved
 
@@ -194,19 +165,13 @@ justification is asserted rather than confirmed.
 Minor coefficients where the simplification is small in scope. Included for
 completeness but lower priority than Tiers 1-3.
 
-### 12. Economy formula minor residuals
+### 12. Open market points
 
-- **`R = 0.5` hardcode**: The price-update formula uses this as a flat
-  constant. There may be a second additive/multiplicative term the clone is
-  missing.
-- **Stock-arbitrage transfer rule**: How the original balances stock between
-  connected markets is unknown. The clone uses a placeholder "equal split."
-- **Demand `weight` scaling**: How the per-commodity `weight` field
-  (1 for staples, 2-15 for luxuries) factors into consumption accumulation
-  is a clean-room guess.
-- **What's needed**: All three are in the same code neighborhood as items
-  4/5 and may share a root cause. Lowest priority — resolve after 4/5.
-- **Status**: **Open** (except `SIM_HZ`, which is resolved as exactly 2).
+The rules are specified in [simulation.md](../spec/simulation.md). Still marked
+**Open** there: bandit encounters, how a random event picks its target, the
+historical event year comparison, whether goods on offer occupy cargo space, the
+waiting-merchant message, the Price Gouging demand total, and self-managing
+workshop slots. **Status**: **Open**.
 
 ### 13. Opponent AI decision logic
 

@@ -125,8 +125,8 @@ given descriptive JSON keys where the 4-letter code would be opaque.
 }
 ```
 
-- `base_price` — the reference price used by the economy simulation's
-  "snap back to base" behavior (see [simulation.md](simulation.md)).
+- `base_price` — a good's starting price in a market and the reference for
+  price, demand and production rules (see [simulation.md](simulation.md)).
 - `flags` — drive victory-condition and AI-demand logic (a "military"
   commodity matters for `band`/`guar` equipping, etc.).
 - Per-episode production recipes, obsolescence (`supe`/`infe`/`remo`), and
@@ -316,35 +316,22 @@ The largest/most structurally complex table. Per episode:
 }
 ```
 
-- **`economy`** (new fields on `epis.<ep>`, float unless noted) —
-  resolved:
-  `growth_threshold`/`decline_threshold` (original `grow`/`decl`) feed
-  [simulation.md](simulation.md)'s demand-tier tracking and vary per
-  episode (most are `~1.15`/`~0.7-0.8`; `ep00`/`ep01` are more lenient at
-  `1.25`/`0.6`). `tick` (int, exported as `ticks_per_year`) is the number of
-  ticks in a game year. `late` (`late_tick`) is the tick at which `ltra`
-  replaces `itra`. The calendar fields are described in the RE project's
-  `game-flow-re.md`. `
-  initial_trade_ratio`/`last_trade_ratio`/`min_price_ratio` (original
-  `itra`/`ltra`/`mpri`) and `population_growth_rate` (original `popu`) are
-  further per-episode economy knobs whose exact usage in the simulation
-  formula isn't traced yet — `ep00`/`ep01` again stand out (`itra=ltra=0.75`,
-  `mpri=0.1` vs `~0.2-0.4`/`~0.2-0.25` for later episodes). Carried through
-  verbatim for now; revisit if early-episode economy feel needs tuning.
+- **`economy`** (per episode): `tick` (int, exported as `ticks_per_year`) is the
+  number of ticks in a game year, and events are checked at that interval.
+  `growth_threshold`/`decline_threshold` drive the population check
+  ([simulation.md](simulation.md) "Population"). `initial_trade_ratio` /
+  `last_trade_ratio` (before / after `late_tick`) and `min_price_ratio` belong to
+  computer players' trading and play no part in market rules.
+  `population_growth_rate` has no known use.
 
-- `obsolescence` corresponds to the original `supe`/`infe`/`remo` fields
-  (the original's FAQ explains: advances make old goods obsolete — no one
-  will pay for plain ceramics once dyed ceramics are invented). The simulation uses this to phase out demand for superseded
-  goods — see [simulation.md](simulation.md).
-- **`demand`** (original `epis.<ep>.dmnd`) is **resolved**: it's a
-  `{building_type: {commodity: {weight, amount}}}` map — for each building
-  type (e.g. `dwel`, `temp`, `zigg`), the set of commodities its
-  population/operation demands per tick, each with an `amount` (per-tick
-  consumption quantity, e.g. `dwel.rice.amount=4`) and a `weight` (1 for
-  staples, 2-15 for luxuries — exact scaling formula not yet confirmed, but
-  the shape is solid). This directly drives
-  [simulation.md](simulation.md)'s production/consumption model — no more
-  "raw bytes" placeholder.
+- **`obsolescence`**: the key names do not say what the values mean.
+  `superseded_by` is the good that **this one replaces**; `removed` is the good
+  whose arrival **removes this one**; `inferior_to` is not used by market rules.
+- **`outputs[].amount`** is the recipe's production time, not a quantity.
+- **`demand`** is `{building_type: {commodity: {weight, amount}}}`. `weight` is
+  the **coins** a building adds for that commodity and `amount` is the
+  **interval** in ticks between additions at base price
+  ([simulation.md](simulation.md) "Building demand").
 - **`path_prices`** (original `epis.<ep>.path`): the price per tile of laying a
   path. Each key (`trai`/`road`/`rail`/`cana`) is the type being laid; its value
   gives the price by what is already on the tile
@@ -370,10 +357,10 @@ key. A building's own colour is `color` in `buildings.json` (`defa`
 { "ambassadorial_visit": { "name": "Ambassadorial Visit", "desc": "..." } }
 ```
 
-Event *triggers/effects* are not decoded from the original; the clone
-should define its own simple event scripting (see
-[simulation.md](simulation.md) "Episodes & events") rather than try to
-replicate the original's exact mechanism.
+Event timing and effects are specified in [simulation.md](simulation.md)
+"Episodes & events". They need the type's scope, lengths and multipliers
+(`scop`, `mind`, `maxd`, `spec`, `food`, `luxd`, `medd`, `mild`) and each
+episode's historical events and random type list, in addition to the names.
 
 ### `tables/terrain.json`, `tables/misc.json`, `tables/particles.json`
 
@@ -489,18 +476,10 @@ keep re-prompting until valid input or cancel.
 
 ## Tunable constants
 
-The original's economy formula depends on four named config constants
-(`PSCA`/`PSCT`/`PSFA`/`PSFT`, see [simulation.md](simulation.md)) — these
-are float fields on `data.{}`'s root `game` table
-(`psca=0.04`/`psct=0.06`/`psfa=0.04`/`psft=0.08`, confirmed by RE analysis)
-and the extractor reads them
-directly from there, plus a few others (`futx`/`futy` defaults, restock
-period, etc.) not yet wired up. The clone collects all such constants into a
-single `tables/config.json` (or `game_data/config.json` at the top level)
-with descriptive names, the RE-confirmed defaults above, and comments
-(JSON5/JSONC if the parser supports it, otherwise a sibling `config.md`
-documenting each key) — these are the first things a balance-focused mod
-would want to tweak.
+The economy constants are listed in [simulation.md](simulation.md) "Economy
+constants"; most come from the `game` table of `data.{}`. The clone collects
+them into `tables/config.json` with descriptive names so that a balance mod can
+change them.
 
 ## Open questions / RE gaps
 

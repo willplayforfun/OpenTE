@@ -23,9 +23,9 @@ sources in the RE project's `flags-re.md`). `game_data` must be re-extracted.
 Workshop flags hang still until Stage 4 gives them production: they must wave
 while the workshop is producing.
 
-**Next: Stage 4** (economy simulation). The core rules are decoded (RE project's
-`economy-re.md`) and differ from the current spec: rewrite `spec/simulation.md`
-and settle the remaining open rules before coding.
+**Next: Stage 4** (economy simulation).
+[simulation.md](../spec/simulation.md) has the market rules; settle any point it
+marks **Open** before implementing that point.
 
 **Region Map and Episode Map** (keys 2 and 3, bottom-bar buttons) are
 implemented and checked by the owner; see [ui.md](../spec/ui.md) "Map views".
@@ -161,26 +161,22 @@ and `bridge-plan.md`.
 
 ## Stage 4 — Economy simulation (single market)
 
-**Goal**: prices drift over time per [simulation.md](../spec/simulation.md).
+**Goal**: a market with houses and producers behaves as
+[simulation.md](../spec/simulation.md) says.
 
 - Implement the fixed-tick simulation loop ([overview.md](../spec/overview.md)).
-- Implement `MarketGood`/price-update/period-rollover/demand-tier per
-  [simulation.md](../spec/simulation.md). The constants are decoded game data,
-  not tuning values: `PSCA`/`PSCT`/`PSFA`/`PSFT` from `data.{}` `game`,
-  `grow`/`decl` from `epis.<ep>`.
-- **Before coding**, settle what the spec still marks open (ask the owner or
-  decode; do not guess): what sets `trend`/`N_i` and the price-update `arg`,
-  the stock-arbitrage transfer rule, how `dmnd` feeds consumption, and what
-  uses `itra`/`ltra`/`mpri`/`popu`.
-- Implement production buildings' production-cycle logic.
-- UI: market window ([ui.md](../spec/ui.md)) showing live prices/stock for
-  one market.
+- Extractor: add what the rules need and `game_data` lacks (building `dema`,
+  event records and episode event lists, ability bonuses, `game` constants), and
+  rename the misleading keys listed in [data-model.md](../spec/data-model.md)
+  (`weight`/`amount`, `outputs.amount`, `superseded_by`, `removed`).
+- Implement `MarketGood`, building demand, the two queues, matching and the
+  price update. The constants are game data, not tuning values.
+- Implement workshops, resource buildings and population.
+- UI: market window ([ui.md](../spec/ui.md)) showing live prices for one market.
 
-**Exit criteria**: place a production building, watch its output
-commodity's price/stock change over (accelerated) time in the market
-window; verify the "snap back to base price" and demand-tier
-growing/declining notifications fire under contrived conditions (e.g. a
-debug command to force a large stock imbalance).
+**Exit criteria**: with houses and a producer in one market, the price of an
+unoffered good climbs, the price of a piled-up good falls no lower than half its
+base, and dwellings appear or disappear at the population check.
 
 ## Stage 5 — Merchants, transporters, pathfinding
 
@@ -195,7 +191,7 @@ debug command to force a large stock imbalance).
   walking/idle merchant sprites.
 
 **Exit criteria**: manually order a merchant to travel to another market,
-buy a commodity, return, sell it — observe the home market's stock/price
+buy a commodity, return, sell it — observe the home market's price
 react.
 
 ## Stage 6 — Technology, episodes, events
@@ -215,7 +211,7 @@ react.
   -> AI merchant trade loops -> AI strategic building/research decisions).
 - This is the largest "clean design, no RE reference" stage — expect
   significant iteration/tuning. Track AI tuning constants in the same
-  `tuning-log.md` as Stage 4's economy constants.
+  `tuning-log.md` used elsewhere.
 
 ## Stage 8 — Save/load, audio, polish
 

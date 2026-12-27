@@ -81,7 +81,7 @@ struct BuildingState {
 - **Markets/depots** (`mark`/`bdep`): own one `MarketGood` per tracked
   commodity (the original's `mark.inve` table — 11 commodities observed in
   one save) and serve as the economy's per-region price/stock anchors. A
-  market additionally has `population` (drives consumption demand, see
+  market additionally has dwellings (they drive demand, see
   simulation.md) and a display name (city name, from
   [world-and-maps.md](world-and-maps.md)'s `cities`).
 - **Footprint occupancy**: a building occupies the tile rect

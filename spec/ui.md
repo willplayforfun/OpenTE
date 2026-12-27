@@ -229,13 +229,9 @@ implemented in `game/src/gameplay/{region,episode}_map_view.*`.
 
 Per market building ([entities.md](entities.md)'s `MarketGood` list):
 
-- Table of tracked commodities: name, current price, stock, demand-tier
-  indicator (growing/stable/declining, from
-  [simulation.md](simulation.md)'s `demand_tier`).
-- A simple price-history sparkline (last N periods) is a nice-to-have —
-  store a small rolling buffer of `current_price` per `MarketGood` (e.g.
-  last 50 periods) purely for this display; not part of the save format's
-  required state (regenerable/lossy is fine).
+- Table of tracked commodities: name and current price.
+- A price-history sparkline can use the market's price history
+  ([simulation.md](simulation.md)).
 
 ### Building info panel
 
@@ -275,8 +271,8 @@ and `unlocks` summary; clicking researches (deducts cost).
 ## Notifications / toasts
 
 A small queue of transient on-screen messages (building complete,
-demand growing/declining alerts, event triggers) — corresponds to the
-original's "Building complete!" toast and demand-tier alerts.
+event triggers) — corresponds to the
+original's "Building complete!" toast.
 Implementation: `UIManager::push_toast(text,
 duration_ms)`, rendered as a fading label stack in a corner of the screen.
 
