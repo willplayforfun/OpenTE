@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+from .audio import extract_ambient_tracks, extract_audio
 from .containers.container import DirNode, load, parse_tree
 from .game_directory import GameDirectory, find_game_directory
 from .manifest import Manifest, MapEntry, TableEntry, write_manifest
@@ -278,8 +279,15 @@ def run(game_dir: GameDirectory, output_dir: Path) -> None:
     table_entries.append(TableEntry(id="strings", file="tables/strings.json"))
     print(f"  {len(strings)} strings written")
 
+    print("Extracting audio...")
+    audio_entries = extract_audio(game_dir.data_dir, output_dir)
+    extract_ambient_tracks(game_dir.data_dir, output_dir)
+    table_entries.append(TableEntry(id="ambient_tracks", file="tables/ambient_tracks.json"))
+    print(f"  {len(audio_entries)} clips written")
+
     print("Writing manifest...")
-    manifest = Manifest(sprites=sprite_entries, tables=table_entries, maps=map_entries)
+    manifest = Manifest(sprites=sprite_entries, tables=table_entries, maps=map_entries,
+                        audio=audio_entries)
     manifest_path = write_manifest(output_dir, manifest)
     print(f"  {manifest_path.name} ({len(sprite_entries)} sprites, {len(table_entries)} tables, {len(map_entries)} maps)")
 

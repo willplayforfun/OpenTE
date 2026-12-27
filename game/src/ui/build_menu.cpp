@@ -13,6 +13,10 @@ namespace opente::ui {
 
 namespace {
 
+// A held scroll steps again after the first delay, then at the faster rate.
+constexpr float kFirstRepeat = 0.3f;
+constexpr float kNextRepeat = 0.06f;
+
 inline void sdl_fill(SDL_Renderer* r, const Rect& rect,
                      Uint8 red, Uint8 g, Uint8 b, Uint8 a) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
@@ -115,7 +119,8 @@ void BuildMenu::blit_skin(SDL_Renderer* r, const SkinSprite& s, int ox, int oy,
 // Constructor / data setters
 // ---------------------------------------------------------------------------
 
-BuildMenu::BuildMenu(ConsSkin skin) : skin_(std::move(skin)) {}
+BuildMenu::BuildMenu(audio::AudioSystem& audio, ConsSkin skin)
+    : skin_(std::move(skin)), audio_(&audio) {}
 
 void BuildMenu::set_data(const BuildMenuData& data) {
     for (int t = 0; t < kNumTabs; ++t)
@@ -532,6 +537,25 @@ void BuildMenu::render(SDL_Renderer* r, FontCache& fonts) const {
 // handle_event
 // ---------------------------------------------------------------------------
 
+void BuildMenu::update(float dt) {
+    Rect up, down, track, thumb;
+    if ((!pressed_arrow_ && !held_page_) || !scrollbar_geom(up, down, track, thumb)) return;
+    // Only while the cursor stays on what was pressed.
+    int step = 0;
+    if (pressed_arrow_) {
+        if ((pressed_arrow_ == 1 ? up : down).contains(mouse_x_, mouse_y_))
+            step = pressed_arrow_ == 1 ? -kRowHeight : kRowHeight;
+    } else if (track.contains(mouse_x_, mouse_y_) &&
+               (held_page_ < 0 ? mouse_y_ < thumb.y : mouse_y_ >= thumb.y + thumb.h)) {
+        step = held_page_ * list_rect_.h;
+    }
+    if (step == 0 || (repeat_wait_ -= dt) > 0) return;
+    repeat_wait_ = kNextRepeat;
+    scroll_offset_ += step;
+    clamp_scroll();
+    audio_->button_down();
+}
+
 bool BuildMenu::handle_event(const SDL_Event& e) {
     if (e.type == SDL_MOUSEWHEEL) {
         // The pointer position in UI coordinates, filled in by the scene.
@@ -544,6 +568,8 @@ bool BuildMenu::handle_event(const SDL_Event& e) {
 
     if (e.type == SDL_MOUSEMOTION) {
         const int mx = e.motion.x, my = e.motion.y;
+        mouse_x_ = mx;
+        mouse_y_ = my;
 
         if (dragging_thumb_) {
             Rect up, down, track, thumb;
@@ -570,9 +596,14 @@ bool BuildMenu::handle_event(const SDL_Event& e) {
     if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
         const int mx = e.button.x, my = e.button.y;
         if (!bounds_.contains(mx, my)) return false;
+        mouse_x_ = mx;
+        mouse_y_ = my;
+        repeat_wait_ = kFirstRepeat;
 
         for (int i = 0; i < kNumTabs; ++i) {
             if (tab_rects_[i].contains(mx, my)) {
+                pressed_tab_ = i;
+                audio_->button_down();
                 switch_tab(i);
                 return true;
             }
@@ -585,23 +616,28 @@ bool BuildMenu::handle_event(const SDL_Event& e) {
             const bool scrollable = scrollbar_geom(up, down, track, thumb);
             if (up.contains(mx, my)) {
                 pressed_arrow_ = 1;
+                if (scrollable) audio_->button_down();
                 scroll_offset_ -= kRowHeight;
                 clamp_scroll();
                 return true;
             }
             if (down.contains(mx, my)) {
                 pressed_arrow_ = 2;
+                if (scrollable) audio_->button_down();
                 scroll_offset_ += kRowHeight;
                 clamp_scroll();
                 return true;
             }
             if (scrollable && thumb.contains(mx, my)) {
                 dragging_thumb_ = true;
+                audio_->button_down();
                 drag_dy_ = my - thumb.y;
                 return true;
             }
             if (scrollable && track.contains(mx, my)) {
                 // Page up/down depending on which side of the thumb was hit.
+                audio_->button_down();  // no sound on release
+                held_page_ = (my < thumb.y) ? -1 : 1;
                 scroll_offset_ += (my < thumb.y) ? -list_rect_.h : list_rect_.h;
                 clamp_scroll();
                 return true;
@@ -612,6 +648,8 @@ bool BuildMenu::handle_event(const SDL_Event& e) {
             const int idx = (my - list_rect_.y + scroll_offset_) / kRowHeight;
             const auto& entries = active_entries();
             if (idx >= 0 && idx < static_cast<int>(entries.size())) {
+                pressed_row_ = idx;
+                audio_->button_down();
                 selected_row_ = idx;
                 selected_id_  = entries[idx].id;
                 if (on_item_selected) on_item_selected(selected_id_);
@@ -622,10 +660,12 @@ bool BuildMenu::handle_event(const SDL_Event& e) {
         // Buttons: press on down (show the pressed frame), fire on release.
         if (confirm_visible_ && conf_rect_.contains(mx, my)) {
             pressed_btn_ = 1;
+            audio_->button_down();
             return true;
         }
         if (construction_mode_active_ && canc_rect_.contains(mx, my)) {
             pressed_btn_ = 2;
+            audio_->button_down();
             return true;
         }
 
@@ -634,7 +674,25 @@ bool BuildMenu::handle_event(const SDL_Event& e) {
 
     if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) {
         const int mx = e.button.x, my = e.button.y;
+        held_page_ = 0;
+        const int tab = pressed_tab_, row = pressed_row_;
+        pressed_tab_ = pressed_row_ = -1;
+        if (tab >= 0) {
+            if (tab_rects_[tab].contains(mx, my)) audio_->button_up();
+            return true;
+        }
+        if (row >= 0) {
+            if (list_rect_.contains(mx, my) &&
+                (my - list_rect_.y + scroll_offset_) / kRowHeight == row)
+                audio_->button_up();
+            return true;
+        }
         if (dragging_thumb_ || pressed_arrow_) {
+            Rect up, down, track, thumb;
+            const bool scrollable = scrollbar_geom(up, down, track, thumb);
+            if (dragging_thumb_ ||
+                (scrollable && (pressed_arrow_ == 1 ? up : down).contains(mx, my)))
+                audio_->button_up();
             dragging_thumb_ = false;
             pressed_arrow_  = 0;
             return true;
@@ -644,10 +702,12 @@ bool BuildMenu::handle_event(const SDL_Event& e) {
         // Clear state before invoking the callback: it may close (delete) this
         // widget, so no member access is allowed afterwards.
         if (was == 1 && confirm_visible_ && conf_rect_.contains(mx, my)) {
+            audio_->button_up();
             if (on_confirm_clicked) on_confirm_clicked();
             return true;
         }
         if (was == 2 && construction_mode_active_ && canc_rect_.contains(mx, my)) {
+            audio_->button_up();
             if (on_exit_clicked) on_exit_clicked();
             return true;
         }

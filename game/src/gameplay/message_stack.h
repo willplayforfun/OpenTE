@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "audio/audio_system.h"
 #include "data/registry.h"
 #include "render/font_cache.h"
 #include "render/sprite_cache.h"
@@ -15,8 +16,9 @@ namespace opente::gameplay {
 /// dismisses it when clicked, and disappears by itself after a while.
 class MessageStack {
 public:
-    MessageStack(const data::DataRegistry& registry, render::SpriteCache& sprites)
-        : registry_(&registry), sprites_(&sprites) {}
+    MessageStack(const data::DataRegistry& registry, render::SpriteCache& sprites,
+                 audio::AudioSystem& audio)
+        : registry_(&registry), sprites_(&sprites), audio_(&audio) {}
 
     /// Adds the `uist.mess.<code>` text. `icon` is a `ui.d_ui.bcmi` sprite.
     void show(const std::string& code, const std::string& icon = "uerr");
@@ -43,6 +45,7 @@ private:
 
     const data::DataRegistry* registry_;
     render::SpriteCache* sprites_;
+    audio::AudioSystem* audio_;
     std::vector<Message> messages_;
 };
 

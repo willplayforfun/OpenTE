@@ -12,7 +12,7 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 
 
 @dataclass
@@ -51,10 +51,21 @@ class MapEntry:
 
 
 @dataclass
+class AudioEntry:
+    """One sound or music clip, referenced by `id` (its path in the source
+    container, e.g. "soun.inte.text") and `file` relative to `game_data/`."""
+
+    id: str
+    file: str
+    kind: str  # "sound" or "music"
+
+
+@dataclass
 class Manifest:
     sprites: list[SpriteEntry] = field(default_factory=list)
     tables: list[TableEntry] = field(default_factory=list)
     maps: list[MapEntry] = field(default_factory=list)
+    audio: list[AudioEntry] = field(default_factory=list)
     format_version: int = FORMAT_VERSION
 
 

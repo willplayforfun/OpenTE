@@ -75,8 +75,7 @@ use.
 ### 6. / 7. Capacity and adjacency checks — resolved
 
 They were the money check and the market rules; see the RE project's
-`building-placement-re.md`. Still missing from messages: their sounds, and
-the original narrows them for the minimap. Still approximated: market membership (for "one per
+`building-placement-re.md`. Still missing from messages: the original narrows them for the minimap. Still approximated: market membership (for "one per
 market") counts any footprint tile in the radius.
 
 ### 8. Terrain band → terrain-type mapping
@@ -237,8 +236,7 @@ Choices made by the project owner; do not "fix" these.
 
 See `documentation/map-views-re.md` in the RE project. Missing because the
 systems behind them don't exist yet: the Episode Map's score rows and
-"Scores as of [date]" line; market name labels; the right-click building windows;
-the two view sounds. For Escape in them, see "Escape and windows".
+"Scores as of [date]" line; market name labels; the right-click building windows. For Escape in them, see "Escape and windows".
 
 ---
 
@@ -246,6 +244,18 @@ the two view sounds. For Escape in them, see "Escape and windows".
 
 The original terrain view does not zoom. OpenTE keeps the gap between a
 signpost's name and the top of its sprite the same at every camera zoom.
+
+---
+
+## Audio
+
+See [audio.md](../spec/audio.md) "Cues and hooks". Also approximate: the
+0..127 volume settings are applied linearly, and region music plays once, which
+has not been checked against the running original.
+
+Also unconfirmed: the left/right volumes used for a pan position, and, for the
+switched-off market ambience, that script times are milliseconds and how far a
+market scatters its sounds (currently not at all).
 
 ---
 

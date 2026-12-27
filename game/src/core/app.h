@@ -6,8 +6,10 @@
 #include <memory>
 #include <optional>
 
+#include "audio/audio_system.h"
 #include "core/scene_manager.h"
 #include "data/registry.h"
+#include "input/key_bindings.h"
 #include "sim/game_session.h"
 
 // Forward-declare to avoid pulling in the full headers here.
@@ -45,6 +47,8 @@ private:
     SDL_Renderer* renderer_ = nullptr;
 
     std::optional<data::DataRegistry> registry_;
+    audio::AudioSystem audio_;  // the scenes refer to it
+    input::KeyBindings keys_;   // and to these
 
     // Declared after the SDL resources so scenes' textures are freed first.
     // The view refers to the session, so it is declared after it.

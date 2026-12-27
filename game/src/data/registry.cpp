@@ -31,10 +31,17 @@ void from_json(const nlohmann::json& j, MapEntry& m) {
     m.file = j.value("file", "");
 }
 
+void from_json(const nlohmann::json& j, AudioEntry& a) {
+    a.id = j.value("id", "");
+    a.file = j.value("file", "");
+    a.kind = j.value("kind", "");
+}
+
 void from_json(const nlohmann::json& j, Manifest& m) {
     m.sprites = j.value("sprites", std::vector<SpriteEntry>{});
     m.tables = j.value("tables", std::vector<TableEntry>{});
     m.maps = j.value("maps", std::vector<MapEntry>{});
+    m.audio = j.value("audio", std::vector<AudioEntry>{});
     m.format_version = j.value("format_version", 0);
 }
 

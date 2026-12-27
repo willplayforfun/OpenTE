@@ -4,6 +4,7 @@
 
 #include <string>
 
+#include "audio/audio_system.h"
 #include "render/font_cache.h"
 #include "render/sprite_cache.h"
 #include "ui/widget.h"
@@ -24,7 +25,8 @@ public:
 
     /// `anchor` is the signpost's place on the UI canvas; the window opens
     /// centred on it.
-    SignpostWindow(render::SpriteCache& sprites, Content content, SDL_Point anchor);
+    SignpostWindow(render::SpriteCache& sprites, audio::AudioSystem& audio, Content content,
+                   SDL_Point anchor);
 
     void layout(ui::Rect canvas) override;  // keeps the window on the canvas
     void render(SDL_Renderer* renderer, ui::FontCache& fonts) const override;
@@ -54,6 +56,7 @@ private:
     bool dragging_ = false;
     SDL_Point grab_{};  // cursor offset from the corner while dragging
     Button pressed_ = Button::None;
+    audio::AudioSystem* audio_;
     bool switch_requested_ = false;
     bool close_requested_ = false;
 };

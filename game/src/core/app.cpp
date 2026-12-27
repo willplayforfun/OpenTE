@@ -99,6 +99,8 @@ bool App::init(const std::filesystem::path& executable_path) {
         return false;
     }
 
+    audio_.init(*registry_);
+
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
@@ -170,7 +172,9 @@ void App::show_main_menu() {
     scene_manager_.set_scene(nullptr);
     new_game_.reset();
     main_menu_.reset();
-    main_menu_ = std::make_unique<ui::MainMenuScene>(renderer_, *registry_, session_ != nullptr);
+    main_menu_ = std::make_unique<ui::MainMenuScene>(renderer_, *registry_, audio_, keys_,
+                                                     session_ != nullptr);
+    audio_.play_menu_music();
     scene_manager_.set_scene(main_menu_.get());
 }
 
@@ -180,7 +184,8 @@ void App::show_new_game() {
     // Any game in progress was abandoned by the confirmation, so it ends here.
     gameplay_scene_.reset();  // it refers to the session
     session_.reset();
-    new_game_ = std::make_unique<ui::NewGameScene>(renderer_, *registry_);
+    new_game_ = std::make_unique<ui::NewGameScene>(renderer_, *registry_, audio_, keys_);
+    audio_.play_menu_music();
     scene_manager_.set_scene(new_game_.get());
 }
 
@@ -195,14 +200,16 @@ void App::begin_game(const sim::NewGameSettings& settings) {
     session_ = std::move(session);
     main_menu_.reset();
     new_game_.reset();
+    audio_.stop_menu_music();
     gameplay_scene_ = std::make_unique<gameplay::GameplayScene>(
-        window_, renderer_, *registry_, *session_);
+        window_, renderer_, *registry_, audio_, keys_, *session_);
     scene_manager_.set_scene(gameplay_scene_.get());
 }
 
 void App::show_game() {
     scene_manager_.set_scene(nullptr);
     main_menu_.reset();
+    audio_.stop_menu_music();
     scene_manager_.set_scene(gameplay_scene_.get());
 }
 
@@ -241,6 +248,7 @@ App::~App() {
 
     if (renderer_) SDL_DestroyRenderer(renderer_);
     if (window_)   SDL_DestroyWindow(window_);
+    audio_.shutdown();
     IMG_Quit();
     SDL_Quit();
 }

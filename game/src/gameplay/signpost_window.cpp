@@ -29,8 +29,10 @@ void draw_centered(SDL_Renderer* renderer, render::BitmapFont* font,
 
 }  // namespace
 
-SignpostWindow::SignpostWindow(render::SpriteCache& sprites, Content content, SDL_Point anchor)
+SignpostWindow::SignpostWindow(render::SpriteCache& sprites, audio::AudioSystem& audio,
+                               Content content, SDL_Point anchor)
     : sprites_(&sprites),
+      audio_(&audio),
       content_(std::move(content)),
       position_{anchor.x - kWidth / 2, anchor.y - kHeight / 2} {}
 
@@ -96,6 +98,7 @@ bool SignpostWindow::handle_event(const SDL_Event& e) {
             if (!bounds_.contains(e.button.x, e.button.y)) return false;
             if (e.button.button == SDL_BUTTON_LEFT) {
                 pressed_ = button_at(e.button.x, e.button.y);
+                if (pressed_ != Button::None) audio_->button_down();
                 // Anywhere but a button picks the window up.
                 dragging_ = pressed_ == Button::None;
                 grab_ = {e.button.x - bounds_.x, e.button.y - bounds_.y};
@@ -113,6 +116,7 @@ bool SignpostWindow::handle_event(const SDL_Event& e) {
             }
             if (e.button.button == SDL_BUTTON_LEFT && pressed_ != Button::None) {
                 if (button_at(e.button.x, e.button.y) == pressed_) {
+                    audio_->button_up();
                     close_requested_ = true;
                     switch_requested_ = pressed_ == Button::Switch;
                 }

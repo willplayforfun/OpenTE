@@ -15,7 +15,9 @@ constexpr SDL_Color kText = {224, 210, 178, 255};
 
 }  // namespace
 
-HudBars::HudBars(SDL_Renderer* renderer, const data::DataRegistry& registry) {
+HudBars::HudBars(SDL_Renderer* renderer, const data::DataRegistry& registry,
+                 audio::AudioSystem& audio)
+    : audio_(&audio) {
     static const std::array<const char*, 16> ids = {
         "ui.a_ui.tool.topb",  "ui.a_ui.tool.botb",
         "ui.a_ui.tool.play",  "ui.a_ui.tool.rout",  "ui.a_ui.tool.cons",
@@ -312,11 +314,15 @@ bool HudBars::handle_event(const SDL_Event& e) {
 
         // The arrows toggle their popup.
         if (speed_arrow_rect().contains(mx, my)) {
+            pressed_arrow_ = Popup::Speed;
+            audio_->button_down();
             open_popup_ = (open_popup_ == Popup::Speed) ? Popup::None : Popup::Speed;
             hovered_item_ = -1;
             return true;
         }
         if (region_arrow_rect().contains(mx, my)) {
+            pressed_arrow_ = Popup::Region;
+            audio_->button_down();
             open_popup_ = (open_popup_ == Popup::Region) ? Popup::None : Popup::Region;
             hovered_item_ = -1;
             return true;
@@ -329,6 +335,7 @@ bool HudBars::handle_event(const SDL_Event& e) {
                 if (popup_item_rect(p, i).contains(mx, my)) {
                     open_popup_   = Popup::None;
                     hovered_item_ = -1;
+                    audio_->play(audio::Cue::DropdownRow);
                     if (p == Popup::Speed) {
                         if (on_speed_selected)
                             on_speed_selected(speed_options()[i].code,
@@ -350,6 +357,7 @@ bool HudBars::handle_event(const SDL_Event& e) {
         for (int i = 0; i < static_cast<int>(buttons_.size()); ++i) {
             if (!button_hidden(buttons_[i]) && button_rect(buttons_[i]).contains(mx, my)) {
                 pressed_btn_ = i;
+                audio_->button_down();
                 return true;
             }
         }
@@ -360,8 +368,16 @@ bool HudBars::handle_event(const SDL_Event& e) {
     if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) {
         const int pressed = pressed_btn_;
         pressed_btn_ = -1;
+        const Popup arrow = pressed_arrow_;
+        pressed_arrow_ = Popup::None;
+        if (arrow != Popup::None) {
+            const Rect box = arrow == Popup::Speed ? speed_arrow_rect() : region_arrow_rect();
+            if (box.contains(e.button.x, e.button.y)) audio_->button_up();
+            return true;
+        }
         if (pressed >= 0 &&
             button_rect(buttons_[pressed]).contains(e.button.x, e.button.y)) {
+            audio_->button_up();
             const ModeButton& b = buttons_[pressed];
             if (b.is_toggle) {
                 // Toggle: clicking the active button deactivates it; clicking

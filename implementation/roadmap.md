@@ -61,13 +61,14 @@ Deliberate deviations: build mode stays active after a pathway; the building
 footprint turns red on illegal spots.
 
 Not done: build menu gating by technology, difficulty choice (medium is used),
-sounds, 11 buildings without a sprite (`mon1`/`mon2` markets and
-caravansary, `eur3`/`eur4` school).
+11 buildings without a sprite (`mon1`/`mon2` markets and caravansary,
+`eur3`/`eur4` school).
 
 Game data must be re-extracted (`shared_look`, `aqua`, `dirt`,
 `players`, building sprites, and for the map views: building colours,
 `map_colors`, episode `map_art`/`rank`/`signs`, signposts filed in `grou`,
-a string-table fix, and signposts' `rotation` and sprites).
+a string-table fix, signposts' `rotation` and sprites, and the audio clips and
+`ambient_tracks`; `format_version` 3).
 
 Build and run: VS Code tasks in `.vscode/tasks.json` (git-ignored).
 `VCPKG_ROOT` is `C:/vcpkg`.
@@ -153,7 +154,7 @@ in [input.md](../spec/input.md) and the RE project's
 `building-placement-re.md`; the owner has tested it in game.
 
 Carried forward: build menu gating by technology (Stage 6), difficulty choice,
-sounds (Stage 8), the 11 missing sprites.
+the 11 missing sprites.
 
 ## Stage 3 — Pathways & connectivity — DONE
 
@@ -219,7 +220,14 @@ react.
 ## Stage 8 — Save/load, audio, polish
 
 - Save format ([world-and-maps.md](../spec/world-and-maps.md)).
-- Audio extraction + playback ([audio.md](../spec/audio.md)).
+- Audio extraction + playback ([audio.md](../spec/audio.md)). **Done** for
+  menu and region music, interface cues and buttons. Still silent
+  ([audio.md](../spec/audio.md) "Cues and hooks"): map events and combat, which
+  wait for the simulation that raises them (Stages 4-7); slider and text-entry
+  sounds, which wait for those widgets; market ambience, implemented but
+  switched off; volume preferences.
+- Key rebinding screen and saved bindings ([input.md](../spec/input.md)
+  "Keyboard").
 - UI sprite extraction (`a_ui`/`d_ui`/`m_ui`) replacing flat-color
   placeholders ([ui.md](../spec/ui.md)).
 - Sprite atlas packing for performance ([rendering.md](../spec/rendering.md)).

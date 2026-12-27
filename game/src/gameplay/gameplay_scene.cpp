@@ -33,18 +33,23 @@ const std::string kRailDeckPrefix = "terrain.rbrd.";
 GameplayScene::GameplayScene(SDL_Window* window,
                              SDL_Renderer* renderer,
                              const data::DataRegistry& registry,
+                             audio::AudioSystem& audio,
+                             const input::KeyBindings& keys,
                              sim::GameSession& session)
     : window_(window),
       renderer_(renderer),
       registry_(&registry),
+      audio_(&audio),
+      keys_(&keys),
       session_(&session),
       world_(&session.world()),
       view_sprites_(renderer, registry),
       region_view_(registry, view_sprites_),
       episode_view_(registry, view_sprites_),
-      messages_(registry, view_sprites_),
-      construction_(renderer, registry, session, view_sprites_, ui_manager_, messages_),
-      signpost_windows_(registry, session.world(), view_sprites_, ui_manager_)
+      messages_(registry, view_sprites_, audio),
+      construction_(renderer, registry, session, view_sprites_, ui_manager_, messages_,
+                    audio),
+      signpost_windows_(registry, session.world(), view_sprites_, ui_manager_, audio)
 {
     load_sprites();
 
@@ -68,7 +73,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
     }
 
     update_ui_layout();
-    auto hud = std::make_unique<ui::HudBars>(renderer_, registry);
+    auto hud = std::make_unique<ui::HudBars>(renderer_, registry, audio);
     hud_ptr_ = hud.get();
     hud->on_mode_clicked = [this](const std::string& tag) {
         if (tag == "game") {
@@ -160,13 +165,13 @@ void GameplayScene::center_on(int tx, int ty) {
 
 bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Event& ui_event) {
     if (event.type == SDL_KEYDOWN) {
-        const SDL_Keycode key = event.key.keysym.sym;
-        if (key == SDLK_ESCAPE && !event.key.repeat) {
+        const std::optional<input::Action> action = keys_->action(event.key);
+        if (action == input::Action::Back && !event.key.repeat) {
             if (!signpost_windows_.close_top()) set_view(View::Terrain);
         }
-        if (view_ == View::Episode && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
+        if (view_ == View::Episode && action == input::Action::Confirm)
             set_view(View::Terrain);
-        if (view_ == View::Region && key == SDLK_s && (event.key.keysym.mod & KMOD_SHIFT))
+        if (view_ == View::Region && action == input::Action::ToggleLabels)
             region_view_.toggle_labels();
         return true;  // no construction or panning from a map view
     }
@@ -180,6 +185,7 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
         if (click && event.button.button == SDL_BUTTON_LEFT) {
             const int region = episode_view_.region_at(ui_event.button.x, ui_event.button.y);
             if (region >= 0 && region < world_->region_count()) {
+                audio_->play(audio::Cue::MenuClick);
                 activate_region(region);
                 set_view(View::Terrain);
             }
@@ -231,8 +237,17 @@ void GameplayScene::build_world_views() {
 
     // A game opens on the family's headquarters.
     activate_region(session_->home().region);
+    play_region_music();  // even if it is the region the view starts on
     center_on(session_->home().x, session_->home().y);
     update_hud_state();
+}
+
+void GameplayScene::play_region_music() {
+    const auto episode = registry_->episodes().find(session_->episode_id());
+    if (episode == registry_->episodes().end()) return;
+    const std::string& id = world_->region(active_region_index_).id();
+    for (const data::EpisodeRegion& region : episode->second.regions)
+        if (session_->episode_id() + "_" + region.id == id) audio_->play_region_music(region.music);
 }
 
 void GameplayScene::activate_region(int index) {
@@ -242,7 +257,9 @@ void GameplayScene::activate_region(int index) {
     construction_.set_region(index);
     if (reopen_menu) construction_.open_build_menu(ui_w_, ui_h_);
     signpost_windows_.close_all();
+    const bool changed = index != active_region_index_;
     active_region_index_ = index;
+    if (changed) play_region_music();
     const world::Region& reg = world_->region(index);
 
     const std::string& culture = reg.culture_set();
@@ -356,13 +373,16 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
     if (io.WantCaptureMouse && event.type == SDL_MOUSEWHEEL)
         return false;
 
+    std::optional<input::Action> action;
+    if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) action = keys_->action(event.key);
+    if (action && input::KeyBindings::is_button(*action) && !event.key.repeat)
+        audio_->play(event.type == SDL_KEYDOWN ? audio::Cue::ShortcutDown
+                                               : audio::Cue::ShortcutUp);
+
     if (event.type == SDL_KEYDOWN) {
-        switch (event.key.keysym.sym) {
-            case SDLK_1: set_view(View::Terrain); return true;
-            case SDLK_2: set_view(View::Region);  return true;
-            case SDLK_3: set_view(View::Episode); return true;
-            default: break;
-        }
+        if (action == input::Action::TerrainView) { set_view(View::Terrain); return true; }
+        if (action == input::Action::RegionView) { set_view(View::Region); return true; }
+        if (action == input::Action::EpisodeView) { set_view(View::Episode); return true; }
     }
     if (view_ != View::Terrain) {
         if (io.WantCaptureMouse &&
@@ -385,8 +405,9 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
         case SDL_KEYDOWN:
         case SDL_KEYUP: {
             const bool down = (event.type == SDL_KEYDOWN);
-            switch (event.key.keysym.sym) {
-                case SDLK_ESCAPE:
+            if (!action) break;
+            switch (*action) {
+                case input::Action::Back:
                     if (down && !event.key.repeat) {
                         if (construction_.is_active()) {
                             construction_.cancel_and_deselect();
@@ -397,7 +418,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                         }
                     }
                     return true;
-                case SDLK_b:
+                case input::Action::BuildMenu:
                     if (down) {
                         if (construction_.build_menu_open()) {
                             close_build_menu();
@@ -407,15 +428,12 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                         }
                     }
                     return true;
-                case SDLK_LEFT:  case SDLK_a: pan_left_  = down; return true;
-                case SDLK_RIGHT: case SDLK_d: pan_right_ = down; return true;
-                case SDLK_UP:    case SDLK_w: pan_up_    = down; return true;
-                case SDLK_DOWN:  case SDLK_s:
-                    if (down && event.key.keysym.sym == SDLK_s && (event.key.keysym.mod & KMOD_SHIFT)) {
-                        if (!event.key.repeat) signpost_labels_ = !signpost_labels_;
-                        return true;
-                    }
-                    pan_down_ = down;
+                case input::Action::PanLeft:  pan_left_  = down; return true;
+                case input::Action::PanRight: pan_right_ = down; return true;
+                case input::Action::PanUp:    pan_up_    = down; return true;
+                case input::Action::PanDown:  pan_down_  = down; return true;
+                case input::Action::ToggleLabels:
+                    if (down && !event.key.repeat) signpost_labels_ = !signpost_labels_;
                     return true;
                 default: break;
             }
@@ -460,6 +478,8 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
 
 void GameplayScene::update(float dt) {
     signpost_windows_.update();
+    construction_.update(dt);
+    update_audio(dt);
     if (!construction_.is_active()) session_->advance(dt * 1000.0);
     update_hud_state();
     messages_.update(dt);
@@ -468,6 +488,36 @@ void GameplayScene::update(float dt) {
     if (pan_right_) camera_.world_pixel_offset.x += distance;
     if (pan_up_)    camera_.world_pixel_offset.y -= distance;
     if (pan_down_)  camera_.world_pixel_offset.y += distance;
+}
+
+void GameplayScene::update_audio(float dt) {
+    if (view_ == View::Terrain) {
+        SDL_Point window{};
+        SDL_GetWindowSize(window_, &window.x, &window.y);
+        const SDL_Point centre = pick_tile_from_mouse(window.x / 2, window.y / 2);
+        audio_->set_listener(active_region_index_, static_cast<float>(centre.x),
+                             static_cast<float>(centre.y));
+    } else {
+        audio_->clear_listener();
+    }
+
+    std::vector<audio::Market> markets;
+    for (const world::PlacedBuilding& b : world_->region(active_region_index_).buildings()) {
+        if (b.radius == 0) continue;
+        // Nothing is traded yet, so every market is a quiet one; how far one
+        // scatters its sounds is not known.
+        markets.push_back({static_cast<float>(b.x), static_cast<float>(b.y), 0.0f, 0.0f});
+    }
+    // This runs every frame, but set_markets starts every market's noise script
+    // over, at a new random place. Calling it each time would reset the timers
+    // before they ever ran out, so it is called only when the region or the
+    // number of markets has changed.
+    if (active_region_index_ != ambient_region_ || markets.size() != ambient_markets_) {
+        ambient_region_ = active_region_index_;
+        ambient_markets_ = markets.size();
+        audio_->set_markets(markets);
+    }
+    audio_->update(dt);
 }
 
 void GameplayScene::render() {

@@ -32,10 +32,14 @@ const int MainMenuScene::kButtonCount =
 
 MainMenuScene::MainMenuScene(SDL_Renderer* renderer,
                               const data::DataRegistry& registry,
+                              audio::AudioSystem& audio,
+                              const input::KeyBindings& keys,
                               bool game_active)
     : renderer_(renderer),
       registry_(&registry),
-      confirm_(renderer, registry),
+      confirm_(renderer, registry, audio, keys),
+      audio_(&audio),
+      keys_(&keys),
       game_active_(game_active)
 {
     SDL_RenderSetLogicalSize(renderer_, kBaseW, kBaseH);
@@ -69,22 +73,26 @@ bool MainMenuScene::handle_event(const SDL_Event& event) {
     case SDL_MOUSEBUTTONDOWN:
         if (event.button.button == SDL_BUTTON_LEFT) {
             int idx = hit_button(event.button.x, event.button.y);
-            if (idx >= 0 && enabled(idx))
+            if (idx >= 0 && enabled(idx)) {
                 pressed_ = idx;
+                audio_->button_down();
+            }
         }
         break;
 
     case SDL_MOUSEBUTTONUP:
         if (event.button.button == SDL_BUTTON_LEFT) {
             int idx = hit_button(event.button.x, event.button.y);
-            if (pressed_ >= 0 && pressed_ == idx && enabled(idx))
+            if (pressed_ >= 0 && pressed_ == idx && enabled(idx)) {
+                audio_->button_up();
                 activate(idx);
+            }
             pressed_ = -1;
         }
         break;
 
     case SDL_KEYDOWN:
-        if (event.key.keysym.sym == SDLK_ESCAPE && !event.key.repeat) {
+        if (keys_->action(event.key) == input::Action::Back && !event.key.repeat) {
             confirm_quit();
         }
         break;
@@ -165,6 +173,7 @@ void MainMenuScene::confirm_quit() {
 
 void MainMenuScene::activate(int idx) {
     const std::string id = kButtons[idx].id;
+    audio_->play(audio::Cue::MenuClick);
     if (id == "quit") {
         confirm_quit();
     } else if (id == "resu") {

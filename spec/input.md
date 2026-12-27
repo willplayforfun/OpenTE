@@ -40,9 +40,26 @@ placement) only runs if no widget claimed the event. This is the standard
   near viewport edge) and middle-mouse-drag. All adjust
   `Camera::world_pixel_offset` ([rendering.md](rendering.md)).
 - **Zoom**: mouse wheel adjusts `Camera::zoom`, clamped per config.
-- These reuse the spike's existing arrow-key movement code
-  (`OpenTE/game/src/core/app.cpp`'s `kMoveStep` handling), generalized from
-  "move the sprite" to "move the camera".
+
+## Keyboard
+
+Game code asks `input::KeyBindings` (`game/src/input/key_bindings.*`) which
+action a key stands for, and never names a key itself. A new shortcut is a new
+`Action` with a default binding.
+
+| Action | Default keys |
+|---|---|
+| `Back` | Esc |
+| `Confirm` | Return, keypad Enter |
+| `BuildMenu` | B |
+| `TerrainView`, `RegionView`, `EpisodeView` | 1, 2, 3 |
+| `PanLeft`, `PanRight`, `PanUp`, `PanDown` | arrows, A D W S |
+| `ToggleLabels` (names over signposts) | Shift+S |
+
+A key press prefers a binding whose modifier is held; a release ignores
+modifiers, so a panning key is let go of even if Shift went down meanwhile.
+The developer-window key is not in the table. There is no rebinding screen yet
+and bindings are not saved.
 
 ## Tile picking
 

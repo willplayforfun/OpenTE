@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "audio/audio_system.h"
 #include "data/registry.h"
 #include "gameplay/construction_mode.h"
 #include "gameplay/message_stack.h"
@@ -33,7 +34,8 @@ class ConstructionController {
 public:
     ConstructionController(SDL_Renderer* renderer, const data::DataRegistry& registry,
                            sim::GameSession& session, render::SpriteCache& sprites,
-                           ui::UIManager& ui_manager, MessageStack& messages);
+                           ui::UIManager& ui_manager, MessageStack& messages,
+                           audio::AudioSystem& audio);
 
     // The menu holds callbacks to this object.
     ConstructionController(const ConstructionController&) = delete;
@@ -65,6 +67,10 @@ public:
     void on_mouse_move(int tx, int ty) { mode_.on_mouse_move(tx, ty); }
     void on_left_click();
     void on_right_click();
+    /// Advances the build menu's held scrollbar. Call once a frame.
+    void update(float dt) {
+        if (build_menu_) build_menu_->update(dt);
+    }
 
     /// The building waiting for confirmation, if any.
     std::optional<world::PlacedBuilding> pinned_building() const;
@@ -102,6 +108,7 @@ private:
     sim::GameSession* session_;
     ui::UIManager* ui_manager_;
     MessageStack* messages_;
+    audio::AudioSystem* audio_;
     int region_index_ = 0;
 
     ui::ConsSkin menu_skin_;

@@ -20,7 +20,7 @@ namespace opente::data {
 
 /// The `format_version` of the game data this build reads. Goes up together with
 /// `FORMAT_VERSION` in the extractor's `manifest.py`.
-inline constexpr int kGameDataFormatVersion = 2;
+inline constexpr int kGameDataFormatVersion = 3;
 
 struct SpriteEntry {
     std::string id;
@@ -41,10 +41,17 @@ struct MapEntry {
     std::string file;
 };
 
+struct AudioEntry {
+    std::string id;    // e.g. "soun.inte.text", "musi.menu"
+    std::string file;
+    std::string kind;  // "sound" or "music"
+};
+
 struct Manifest {
     std::vector<SpriteEntry> sprites;
     std::vector<TableEntry> tables;
     std::vector<MapEntry> maps;
+    std::vector<AudioEntry> audio;
     int format_version = 0;
 };
 

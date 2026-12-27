@@ -4,7 +4,9 @@
 
 #include <string>
 
+#include "audio/audio_system.h"
 #include "data/registry.h"
+#include "input/key_bindings.h"
 #include "render/font_cache.h"
 #include "render/texture.h"
 
@@ -15,7 +17,8 @@ class ConfirmDialog {
 public:
     enum class Choice { None, Okay, Cancel };
 
-    ConfirmDialog(SDL_Renderer* renderer, const data::DataRegistry& registry);
+    ConfirmDialog(SDL_Renderer* renderer, const data::DataRegistry& registry,
+                  audio::AudioSystem& audio, const input::KeyBindings& keys);
 
     void open(std::string title, std::string body);
     void close();
@@ -35,6 +38,8 @@ private:
     std::string body_;
     bool open_ = false;
     Choice pressed_ = Choice::None;
+    audio::AudioSystem* audio_;
+    const input::KeyBindings* keys_;
 };
 
 }  // namespace opente::ui

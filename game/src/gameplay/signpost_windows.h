@@ -17,8 +17,10 @@ namespace opente::gameplay {
 class SignpostWindows {
 public:
     SignpostWindows(const data::DataRegistry& registry, const world::World& world,
-                    render::SpriteCache& sprites, ui::UIManager& ui_manager)
-        : registry_(&registry), world_(&world), sprites_(&sprites), ui_manager_(&ui_manager) {}
+                    render::SpriteCache& sprites, ui::UIManager& ui_manager,
+                    audio::AudioSystem& audio)
+        : registry_(&registry), world_(&world), sprites_(&sprites), ui_manager_(&ui_manager),
+          audio_(&audio) {}
 
     /// Called when the player asks to go to a signpost's counterpart, with the
     /// region it is in and its tile.
@@ -39,6 +41,7 @@ private:
     const world::World* world_;
     render::SpriteCache* sprites_;
     ui::UIManager* ui_manager_;
+    audio::AudioSystem* audio_;
     std::vector<SignpostWindow*> windows_;  // owned by ui_manager_
 };
 

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "audio/audio_system.h"
 #include "render/texture.h"
 #include "ui/scaling.h"
 #include "ui/widget.h"
@@ -34,7 +35,8 @@ namespace opente::ui {
 ///     on_mode_clicked but never changes the toggle state. Always frame 0.
 class HudBars : public Widget {
 public:
-    HudBars(SDL_Renderer* renderer, const data::DataRegistry& registry);
+    HudBars(SDL_Renderer* renderer, const data::DataRegistry& registry,
+            audio::AudioSystem& audio);
 
     void layout(Rect bounds) override;
     void render(SDL_Renderer* renderer, FontCache& fonts) const override;
@@ -155,6 +157,8 @@ private:
 
     int hovered_btn_ = -1;
     int pressed_btn_ = -1;
+    Popup pressed_arrow_ = Popup::None;  // the dropdown arrow held down
+    audio::AudioSystem* audio_;
 
     // Dropdown state. The HUD owns only which popup is open and the hover
     // highlight; all game state changes go out through the callbacks.

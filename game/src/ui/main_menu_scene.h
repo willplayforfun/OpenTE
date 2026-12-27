@@ -4,8 +4,10 @@
 
 #include <string>
 
+#include "audio/audio_system.h"
 #include "core/scene.h"
 #include "data/registry.h"
+#include "input/key_bindings.h"
 #include "render/font_cache.h"
 #include "render/texture.h"
 #include "ui/confirm_dialog.h"
@@ -29,6 +31,8 @@ class MainMenuScene : public core::Scene {
 public:
     MainMenuScene(SDL_Renderer* renderer,
                   const data::DataRegistry& registry,
+                  audio::AudioSystem& audio,
+                  const input::KeyBindings& keys,
                   bool game_active);
     ~MainMenuScene() override;
 
@@ -60,6 +64,8 @@ private:
     render::Texture lbak_;
     const data::DataRegistry* registry_ = nullptr;
     ConfirmDialog confirm_;
+    audio::AudioSystem* audio_ = nullptr;
+    const input::KeyBindings* keys_ = nullptr;
     /// What the open confirmation is about.
     enum class Pending { Quit, NewGame };
     Pending pending_ = Pending::Quit;

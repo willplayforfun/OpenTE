@@ -37,7 +37,8 @@ bool SignpostWindows::open(const world::Region& region, int tx, int ty, SDL_Poin
         content.button = registry_->text("sign.labl.swit");
         ui::replace_token(content.button, "[1:region name]", destination);
 
-        auto window = std::make_unique<SignpostWindow>(*sprites_, std::move(content), anchor);
+        auto window = std::make_unique<SignpostWindow>(*sprites_, *audio_, std::move(content),
+                                                       anchor);
         windows_.push_back(window.get());
         ui_manager_->open(std::move(window), canvas.x, canvas.y);
         return true;

@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "audio/audio_system.h"
 #include "core/scene.h"
 #include "data/registry.h"
 #include "gameplay/construction_controller.h"
@@ -16,6 +17,7 @@
 #include "gameplay/message_stack.h"
 #include "gameplay/region_map_view.h"
 #include "gameplay/signpost_windows.h"
+#include "input/key_bindings.h"
 #include "render/anchored_sprite.h"
 #include "render/camera.h"
 #include "render/sprite_cache.h"
@@ -38,6 +40,8 @@ public:
     GameplayScene(SDL_Window* window,
                   SDL_Renderer* renderer,
                   const data::DataRegistry& registry,
+                  audio::AudioSystem& audio,
+                  const input::KeyBindings& keys,
                   sim::GameSession& session);
 
     ~GameplayScene();
@@ -52,7 +56,7 @@ public:
     std::string take_dev_episode() { return std::exchange(dev_episode_, {}); }
 
 private:
-    /// The three views of the world (keys 1, 2 and 3).
+    /// The three views of the world.
     enum class View { Terrain, Region, Episode };
 
     void build_world_views();
@@ -67,6 +71,11 @@ private:
     /// Centres the terrain view's camera on a tile.
     void center_on(int tx, int ty);
     void activate_region(int index);
+    void play_region_music();
+    /// Tells the audio where the view is and which markets are around it.
+    void update_audio(float dt);
+    int ambient_region_ = -1;
+    std::size_t ambient_markets_ = 0;
     render::TerrainRenderer& active_terrain_renderer() const;
     void load_sprites();
     void render_decorations();
@@ -74,7 +83,7 @@ private:
     void render_buildings();
     /// The destination region's name over each signpost.
     void render_signpost_labels();
-    bool signpost_labels_ = true;  // Shift-S
+    bool signpost_labels_ = true;
     const render::AnchoredSprite* building_sprite(const std::string& building_id);
     /// Draws a sprite standing on the ground. `offset` is in map pixels.
     void draw_on_terrain(const render::AnchoredSprite& sprite, double tx, double ty,
@@ -102,6 +111,8 @@ private:
     SDL_Renderer* renderer_ = nullptr;
     const data::DataRegistry* registry_ = nullptr;
 
+    audio::AudioSystem* audio_ = nullptr;
+    const input::KeyBindings* keys_ = nullptr;
     sim::GameSession* session_ = nullptr;
     world::World*     world_   = nullptr;  // the session's
     std::string       dev_episode_;

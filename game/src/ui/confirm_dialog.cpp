@@ -19,7 +19,9 @@ constexpr SDL_Rect kOkay = {kDialog.x + 91, kDialog.y + 132, 81, 23};
 constexpr SDL_Rect kCancel = {kDialog.x + 219, kDialog.y + 132, 81, 23};
 }  // namespace
 
-ConfirmDialog::ConfirmDialog(SDL_Renderer* renderer, const data::DataRegistry& registry) {
+ConfirmDialog::ConfirmDialog(SDL_Renderer* renderer, const data::DataRegistry& registry,
+                             audio::AudioSystem& audio, const input::KeyBindings& keys)
+    : audio_(&audio), keys_(&keys) {
     const auto art = registry.game_data_dir() / "sprites" / "ui" / "a_ui";
     back_ = render::Texture::load(renderer, art / "cdlg" / "back.png");
     button_ = render::Texture::load(renderer, art / "stdc" / "wbut.png");
@@ -47,18 +49,20 @@ ConfirmDialog::Choice ConfirmDialog::hit(int mx, int my) {
 }
 
 ConfirmDialog::Choice ConfirmDialog::handle_event(const SDL_Event& event) {
-    if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE &&
+    if (event.type == SDL_KEYDOWN && keys_->action(event.key) == input::Action::Back &&
         !event.key.repeat) {
         close();
         return Choice::Cancel;
     }
     if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
         pressed_ = hit(event.button.x, event.button.y);
+        if (pressed_ != Choice::None) audio_->button_down();
     } else if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
         const Choice choice = hit(event.button.x, event.button.y);
         const bool clicked = choice != Choice::None && choice == pressed_;
         pressed_ = Choice::None;
         if (clicked) {
+            audio_->button_up();
             close();
             return choice;
         }

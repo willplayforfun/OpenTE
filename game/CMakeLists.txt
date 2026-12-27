@@ -18,14 +18,18 @@ endif()
 
 find_package(SDL2 CONFIG REQUIRED)
 find_package(SDL2_image CONFIG REQUIRED)
+find_package(SDL2_mixer CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 
 add_executable(opente
     src/main.cpp
+    src/audio/audio_system.cpp
+    src/audio/cues.cpp
     src/core/app.cpp
     src/core/paths.cpp
     src/core/scene_manager.cpp
+    src/input/key_bindings.cpp
     src/gameplay/gameplay_scene.cpp
     src/gameplay/construction_mode.cpp
     src/gameplay/construction_controller.cpp
@@ -66,6 +70,7 @@ target_link_libraries(opente PRIVATE
     $<TARGET_NAME_IF_EXISTS:SDL2::SDL2main>
     $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
     $<IF:$<TARGET_EXISTS:SDL2_image::SDL2_image>,SDL2_image::SDL2_image,SDL2_image::SDL2_image-static>
+    $<IF:$<TARGET_EXISTS:SDL2_mixer::SDL2_mixer>,SDL2_mixer::SDL2_mixer,SDL2_mixer::SDL2_mixer-static>
     nlohmann_json::nlohmann_json
     imgui::imgui
 )
@@ -81,7 +86,7 @@ set_target_properties(opente PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin"
 )
 
-# On Windows, vcpkg-built SDL2/SDL2_image are shared DLLs; copy them next to
+# On Windows, vcpkg-built SDL2 libraries are shared DLLs; copy them next to
 # the executable so it runs without manually fiddling with PATH.
 if(WIN32)
     add_custom_command(TARGET opente POST_BUILD

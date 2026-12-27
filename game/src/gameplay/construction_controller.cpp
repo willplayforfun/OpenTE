@@ -48,12 +48,14 @@ ConstructionController::ConstructionController(SDL_Renderer* renderer,
                                                const data::DataRegistry& registry,
                                                sim::GameSession& session,
                                                render::SpriteCache& sprites,
-                                               ui::UIManager& ui_manager, MessageStack& messages)
+                                               ui::UIManager& ui_manager, MessageStack& messages,
+                                               audio::AudioSystem& audio)
     : renderer_(renderer),
       registry_(&registry),
       session_(&session),
       ui_manager_(&ui_manager),
-      messages_(&messages) {
+      messages_(&messages),
+      audio_(&audio) {
     load_build_menu_skin(sprites);
     if (const data::SpriteEntry* marker = sprites.entry("ui.m_ui.cons.endp"))
         path_marker_ = render::load_anchored_sprite(renderer, registry.game_data_dir(), *marker);
@@ -158,7 +160,7 @@ ui::BuildMenuStrings ConstructionController::build_menu_strings() const {
 void ConstructionController::open_build_menu(int canvas_w, int canvas_h) {
     if (build_menu_) return;
 
-    auto menu = std::make_unique<ui::BuildMenu>(menu_skin_);
+    auto menu = std::make_unique<ui::BuildMenu>(*audio_, menu_skin_);
     menu->set_data(build_menu_data());
     menu->set_strings(build_menu_strings());
     menu->set_path_sprites(path_pictures_);
@@ -229,14 +231,28 @@ void ConstructionController::on_left_click() {
                                                   mode_.selected_id(), mode_.cursor_tx(),
                                                   mode_.cursor_ty());
         if (refusal) messages_->show(refusal);
+        else audio_->play(audio::Cue::PlacePinned);
         return;
     }
-    finish_click(mode_.on_left_click());
+    const ConstructionPhase phase = mode_.phase();
+    const std::size_t markers = mode_.trail_markers().size();
+    const std::optional<ConstructionResult> confirmed = mode_.on_left_click();
+    // A building pinned, or a path point added.
+    if ((phase == ConstructionPhase::BuildingAiming &&
+         mode_.phase() == ConstructionPhase::BuildingPinned) ||
+        mode_.trail_markers().size() > markers)
+        audio_->play(audio::Cue::PlacePinned);
+    finish_click(confirmed);
 }
 
 void ConstructionController::on_right_click() {
+    const ConstructionPhase phase = mode_.phase();
+    const std::size_t markers = mode_.trail_markers().size();
     mode_.on_right_click();
     if (!mode_.is_active()) spawning_ = false;
+    // A pinned building or a path point taken back.
+    if (phase == ConstructionPhase::BuildingPinned || mode_.trail_markers().size() < markers)
+        audio_->play(audio::Cue::PlaceTakenBack);
     finish_click(std::nullopt);
 }
 
@@ -248,10 +264,15 @@ void ConstructionController::finish_click(const std::optional<ConstructionResult
 
 void ConstructionController::apply(const ConstructionResult& result) {
     const int owner = session_->human().number;
-    if (!result.is_path)
-        sim::build(*session_, *registry_, region_index_, result.id, result.tx, result.ty, owner);
-    else if (path_plan_ && !sim::lay_path(*session_, *registry_, region_index_, *path_plan_, owner))
-        messages_->show("path");
+    bool spent = false;
+    if (!result.is_path) {
+        spent = sim::build(*session_, *registry_, region_index_, result.id, result.tx, result.ty,
+                           owner);
+    } else if (path_plan_) {
+        spent = sim::lay_path(*session_, *registry_, region_index_, *path_plan_, owner);
+        if (!spent) messages_->show("path");
+    }
+    if (spent) audio_->play(audio::Cue::Spend);
 }
 
 void ConstructionController::cancel() {

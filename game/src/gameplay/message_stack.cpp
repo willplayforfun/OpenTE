@@ -34,6 +34,8 @@ void draw_outlined(SDL_Renderer* renderer, const render::BitmapFont& font,
 void MessageStack::show(const std::string& code, const std::string& icon) {
     const std::string key = "uist.mess." + code;
     messages_.push_back({registry_->text(key, key), icon, kSecondsShown});
+    // Errors sound different from every other kind of message.
+    audio_->play(icon == "uerr" ? audio::Cue::Error : audio::Cue::Message);
 }
 
 void MessageStack::update(float dt) {
@@ -87,6 +89,7 @@ bool MessageStack::click(render::FontCache& fonts, int left, int right, int x, i
             messages_.clear();
         else
             messages_.erase(messages_.begin() + static_cast<std::ptrdiff_t>(i));
+        audio_->play(audio::Cue::MessageDismissed);
         return true;
     }
     return false;

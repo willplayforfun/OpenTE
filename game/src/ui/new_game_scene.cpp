@@ -42,8 +42,13 @@ enum Align { kLeft, kCentre, kRight };
 
 }  // namespace
 
-NewGameScene::NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& registry)
-    : renderer_(renderer), registry_(&registry), sprites_(renderer, registry) {
+NewGameScene::NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& registry,
+                           audio::AudioSystem& audio, const input::KeyBindings& keys)
+    : renderer_(renderer),
+      registry_(&registry),
+      audio_(&audio),
+      keys_(&keys),
+      sprites_(renderer, registry) {
     SDL_RenderSetLogicalSize(renderer_, kBaseW, kBaseH);
     fonts_.init(renderer_, registry.game_data_dir() / "fonts");
 
@@ -101,9 +106,21 @@ NewGameScene::Hit NewGameScene::hit(int x, int y) const {
     return {};
 }
 
+bool NewGameScene::is_button(Part part) {
+    // The list's rows and its information box are not.
+    return part != Part::None && part != Part::Row && part != Part::Info;
+}
+
 void NewGameScene::activate(const Hit& target) {
+    // Of these screens' clicks, only the buttons that move between them sound.
+    if (target.part == Part::Select || target.part == Part::Begin || target.part == Part::Cancel)
+        audio_->play(audio::Cue::MenuClick);
+
     switch (target.part) {
-    case Part::Row: selected_ = target.index; break;
+    case Part::Row:
+        audio_->play(audio::Cue::ListRow);
+        selected_ = target.index;
+        break;
     case Part::Up: --first_row_; break;
     case Part::Down: ++first_row_; break;
     case Part::Select:
@@ -131,7 +148,7 @@ bool NewGameScene::handle_event(const SDL_Event& event) {
     switch (event.type) {
     case SDL_KEYDOWN:
         // Escape goes back a screen, like Cancel.
-        if (event.key.keysym.sym == SDLK_ESCAPE && !event.key.repeat) {
+        if (keys_->action(event.key) == input::Action::Back && !event.key.repeat) {
             activate({Part::Cancel});
             hovered_ = pressed_ = {};
         }
@@ -140,13 +157,23 @@ bool NewGameScene::handle_event(const SDL_Event& event) {
         hovered_ = hit(event.motion.x, event.motion.y);
         break;
     case SDL_MOUSEBUTTONDOWN:
-        if (event.button.button == SDL_BUTTON_LEFT)
+        if (event.button.button == SDL_BUTTON_LEFT) {
             pressed_ = hit(event.button.x, event.button.y);
+            if (is_button(pressed_.part)) audio_->button_down();
+            if (pressed_.part == Part::Up || pressed_.part == Part::Down) {
+                activate(pressed_);  // the list's arrows act at once
+                repeat_wait_ = 0.3f;
+            }
+        }
         break;
     case SDL_MOUSEBUTTONUP:
         if (event.button.button == SDL_BUTTON_LEFT) {
             const Hit target = hit(event.button.x, event.button.y);
-            if (target == pressed_) activate(target);
+            const bool arrow = pressed_.part == Part::Up || pressed_.part == Part::Down;
+            if (target == pressed_) {
+                if (is_button(target.part)) audio_->button_up();
+                if (!arrow) activate(target);
+            }
             pressed_ = {};
             hovered_ = hit(event.button.x, event.button.y);
         }
@@ -155,6 +182,19 @@ bool NewGameScene::handle_event(const SDL_Event& event) {
         break;
     }
     return false;
+}
+
+void NewGameScene::update(float dt) {
+    const bool arrow = pressed_.part == Part::Up || pressed_.part == Part::Down;
+    // hit() no longer finds an arrow once the list has reached that end.
+    if (!arrow || !(hovered_ == pressed_) || (repeat_wait_ -= dt) > 0) return;
+    const bool at_end = pressed_.part == Part::Up
+                            ? first_row_ <= 0
+                            : first_row_ + kRows >= static_cast<int>(episodes_.size());
+    if (at_end) return;
+    repeat_wait_ = 0.06f;
+    audio_->button_down();
+    activate(pressed_);
 }
 
 void NewGameScene::draw_art(const std::string& id, int x, int y) {

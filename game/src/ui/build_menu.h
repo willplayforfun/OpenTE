@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "audio/audio_system.h"
 #include "ui/panel.h"
 #include "ui/scaling.h"
 #include "ui/skin.h"
@@ -60,7 +61,7 @@ struct BuildMenuStrings {
 
 class BuildMenu : public Widget {
 public:
-    explicit BuildMenu(ConsSkin skin = {});
+    explicit BuildMenu(audio::AudioSystem& audio, ConsSkin skin = {});
 
     void layout(Rect window_bounds) override;
     void render(SDL_Renderer* renderer, FontCache& fonts) const override;
@@ -91,6 +92,8 @@ public:
 
     // Deselect the currently highlighted building row.
     void clear_selection();
+    /// Keeps scrolling while an arrow or the track is held down.
+    void update(float dt);
 
     // Callbacks — all optional; set by caller after constructing.
     std::function<void(const std::string& id)> on_item_selected;  // list row clicked
@@ -188,8 +191,14 @@ private:
     int         hover_row_     = -1;
     int         scroll_offset_ = 0;
     int         pressed_btn_   = 0;  // 0=none, 1=confirm, 2=cancel (held down)
+    int         pressed_tab_   = -1; // tab or row held down, for its release sound
+    int         pressed_row_   = -1;
+    audio::AudioSystem* audio_;
     int         pressed_arrow_ = 0;  // 0=none, 1=up, 2=down (scrollbar arrow held)
     bool        dragging_thumb_ = false;
+    int         held_page_     = 0;  // -1/+1 while the track is held above/below the thumb
+    float       repeat_wait_   = 0;  // seconds to the next step of a held scroll
+    int         mouse_x_ = 0, mouse_y_ = 0;
     int         drag_dy_       = 0;
 
     // ---------------------------------------------------------------------------

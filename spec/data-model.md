@@ -65,7 +65,7 @@ second config file.
 
 ```json
 {
-  "format_version": 2,
+  "format_version": 3,
   "generated_by": "opente-extract 0.1.0",
   "source_game_version": "...",
   "sprites": [
@@ -73,6 +73,9 @@ second config file.
   ],
   "tables": [
     { "id": "commodities", "path": "tables/commodities.json" }
+  ],
+  "audio": [
+    { "id": "soun.inte.text", "file": "audio/soun.inte.text.wav", "kind": "sound" }
   ]
 }
 ```
@@ -89,6 +92,7 @@ second config file.
   brand-new sprites/tables (e.g. a new commodity icon) that the base game
   doesn't know about by ID but generic systems (inventory icons, etc.) can
   still enumerate.
+- **`audio`** indexes the sound and music clips ([audio.md](audio.md)).
 - The manifest does **not** need to enumerate every map; maps are discovered
   by scanning `maps/*.json` (see [world-and-maps.md](world-and-maps.md)).
 

@@ -36,6 +36,7 @@ Implementation order, milestones, and temporary/placeholder notes live in
 - **Language**: C++20
 - **Build**: CMake + CMakePresets.json, dependencies via vcpkg manifest mode
 - **Rendering/input/windowing**: SDL2 + SDL2_image
+- **Audio**: SDL2_mixer (with mpg123)
 - **Data**: JSON (nlohmann::json) for all extracted tables and the manifest
 - **Extractor**: Python 3 (stdlib only for the core logic; PyInstaller for
   the distributed standalone executable)

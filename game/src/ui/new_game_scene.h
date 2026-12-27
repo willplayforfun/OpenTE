@@ -7,8 +7,10 @@
 #include <string>
 #include <vector>
 
+#include "audio/audio_system.h"
 #include "core/scene.h"
 #include "data/registry.h"
+#include "input/key_bindings.h"
 #include "render/font_cache.h"
 #include "render/sprite_cache.h"
 #include "sim/game_session.h"
@@ -21,11 +23,12 @@ namespace opente::ui {
 /// between frames.
 class NewGameScene : public core::Scene {
 public:
-    NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& registry);
+    NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& registry,
+                 audio::AudioSystem& audio, const input::KeyBindings& keys);
     ~NewGameScene() override;
 
     bool handle_event(const SDL_Event& event) override;
-    void update(float /*dt*/) override {}
+    void update(float dt) override;
     void render() override;
 
     /// Cancel on the episode list.
@@ -55,6 +58,8 @@ private:
 
     SDL_Renderer* renderer_;
     const data::DataRegistry* registry_;
+    audio::AudioSystem* audio_;
+    const input::KeyBindings* keys_;
     render::SpriteCache sprites_;
     mutable render::FontCache fonts_;
 
@@ -65,8 +70,12 @@ private:
     int family_ = 0;
     int colour_ = 1;
 
+    /// Whether pressing and releasing a part makes the button sounds.
+    static bool is_button(Part part);
+
     Hit hovered_;
     Hit pressed_;
+    float repeat_wait_ = 0;  // seconds to the next step of a held list arrow
     bool wants_cancel_ = false;
     std::optional<sim::NewGameSettings> chosen_;
 };
