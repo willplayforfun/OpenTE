@@ -14,6 +14,7 @@ enum class Action {
     Back,     // close what is open, or leave the screen
     Confirm,
     BuildMenu,
+    Pause,  // stops and restarts the game clock
     TerrainView,
     RegionView,
     EpisodeView,

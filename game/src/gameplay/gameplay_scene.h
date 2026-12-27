@@ -106,8 +106,10 @@ private:
     float view_scale() const;                      // of the current view's canvas
     SDL_Event to_ui_coords(SDL_Event event) const;  // mouse positions onto the canvas
 
-    /// Says that the game is paused while something is being placed.
-    void render_hud_overlay();
+    /// The large "Paused" notice at the bottom right, shown while the game is
+    /// paused or something is being placed. Placed from the bottom right corner
+    /// of the view's screen, in canvas coordinates.
+    void render_hud_overlay(int screen_right, int screen_bottom);
     /// The tile drawn at a screen position, allowing for its height.
     SDL_Point pick_tile_from_mouse(int screen_x, int screen_y) const;
 

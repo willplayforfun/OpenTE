@@ -10,6 +10,7 @@ KeyBindings::KeyBindings()
           {Action::Confirm, SDLK_RETURN},
           {Action::Confirm, SDLK_KP_ENTER},
           {Action::BuildMenu, SDLK_b},
+          {Action::Pause, SDLK_SPACE},
           {Action::TerrainView, SDLK_1},
           {Action::RegionView, SDLK_2},
           {Action::EpisodeView, SDLK_3},
@@ -53,6 +54,7 @@ bool KeyBindings::is_button(Action action) {
     case Action::Back:
     case Action::Confirm:
     case Action::BuildMenu:
+    case Action::Pause:
     case Action::TerrainView:
     case Action::RegionView:
     case Action::EpisodeView:

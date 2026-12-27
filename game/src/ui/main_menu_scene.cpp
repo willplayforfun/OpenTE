@@ -133,8 +133,8 @@ void MainMenuScene::render_buttons() {
         else if (is_hovered || is_pressed) color = kWhite;
         else                color = kGold;
 
-        const int text_w = font->measure_text(btn.label);
-        int text_x    = btn.rect.x + (btn.rect.w - text_w) / 2;
+        // Labels are left-aligned, so large and small buttons share one edge.
+        int text_x    = btn.rect.x;
         int baseline_y = btn.rect.y +
             (btn.rect.h + font->ascender() - font->descender()) / 2;
 

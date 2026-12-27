@@ -137,7 +137,7 @@ void HudBars::draw_label(SDL_Renderer* r, FontCache& fonts,
     const int th  = f->ascender() + f->descender();
     const int dy  = (box.h - th) / 2;
     const int by  = box.y + (dy > 0 ? dy : 0) + f->ascender();
-    const int x   = center_h ? box.x + (box.w - tw) / 2 : box.x + 4;
+    const int x   = center_h ? box.x + (box.w - tw) / 2 : box.x;
 
     SDL_Rect clip = box.to_sdl();
     SDL_RenderSetClipRect(r, &clip);
@@ -165,7 +165,7 @@ void HudBars::render(SDL_Renderer* renderer, FontCache& fonts) const {
     }
 
     // Tooltip in the bottom-bar center area. A two-line "name\nhint" tip has a
-    // half of the area for each line; a single line has all of it.
+    // half of the area for each line; a single line is centred in all of it.
     const char* tip_cstr = nullptr;
     if (hovered_btn_ >= 0 && hovered_btn_ < static_cast<int>(buttons_.size()))
         tip_cstr = buttons_[hovered_btn_].tooltip;
@@ -198,7 +198,7 @@ void HudBars::render(SDL_Renderer* renderer, FontCache& fonts) const {
 
     // Date in upper left ("1666 BC").
     draw_label(renderer, fonts, date_,
-               {sx_left(8), top_y() + 2, 130, 18}, kText);
+               {sx_left(8), top_y() + 2, 129, 18}, kText);
 
     // Speed cluster: arrow (frame 1 while its popup is open) + plain text. The
     // field chrome is already part of the topb background — no sprite is drawn
@@ -206,20 +206,20 @@ void HudBars::render(SDL_Renderer* renderer, FontCache& fonts) const {
     if (down) blit(renderer, *down, open_popup_ == Popup::Speed ? 1 : 0, 22,
                    speed_arrow_rect());
     draw_label(renderer, fonts, "Game Speed: " + speed_,
-               {sx_left(172), top_y() + 2, 250, 18}, kText);
+               {sx_left(173), top_y() + 2, 161, 18}, kText);
 
     // Region name cluster: arrow + plain region name.
     if (down) blit(renderer, *down, open_popup_ == Popup::Region ? 1 : 0, 22,
                    region_arrow_rect());
     draw_label(renderer, fonts, region_name_,
-               {sx_left(455), top_y() + 2, 300, 18}, kText);
+               {sx_left(458), top_y() + 2, 185, 18}, kText);
 
     // Gold: coin sprite on far right, number just to its left.
     if (coin) blit(renderer, *coin, 0, coin->w,
                    {sx_right(986), top_y() + 3, 12, 12});
     if (Font* f = fonts.get("sans", 10); f && !treasury_.empty()) {
         const int tw = f->measure_text(treasury_.c_str());
-        const int x  = sx_right(986) - 4 - tw;
+        const int x  = sx_right(984) - tw;
         const int y  = top_y() + 2 + f->ascender();
         f->draw_text_shadowed(renderer, treasury_.c_str(), x, y, kText);
     }

@@ -407,6 +407,11 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                                                : audio::Cue::ShortcutUp);
 
     if (event.type == SDL_KEYDOWN) {
+        if (action == input::Action::Pause) {
+            // Code 0 is PAUSE on the speed menu. A held key toggles only once.
+            if (!event.key.repeat) session_->set_speed(0);
+            return true;
+        }
         if (action == input::Action::TerrainView) { set_view(View::Terrain); return true; }
         if (action == input::Action::RegionView) { set_view(View::Region); return true; }
         if (action == input::Action::EpisodeView) { set_view(View::Episode); return true; }
@@ -573,7 +578,7 @@ void GameplayScene::render() {
     switch (view_) {
         case View::Terrain:
             render_signpost_labels();  // part of the map, under the HUD
-            render_hud_overlay();  // before UI widgets so they draw on top
+            render_hud_overlay(ui_w_, ui_h_);  // before UI widgets so they draw on top
             dev_tools_.render_zoom_overlay(renderer_, ui_manager_.fonts(), camera_.zoom, ui_w_);
             ui_manager_.render();
             messages_.render(renderer_, ui_manager_.fonts(), panel_right(), ui_w_);
@@ -581,15 +586,18 @@ void GameplayScene::render() {
         case View::Region:
             region_view_.render(renderer_, ui_manager_.fonts(), *world_, active_region_index_,
                                  active_terrain_renderer(), region_map_area());
+            render_hud_overlay(ui_w_, ui_h_);
             ui_manager_.render();
             messages_.render(renderer_, ui_manager_.fonts(), panel_right(), ui_w_);
             break;
         case View::Episode: {  // the HUD bars are hidden
             int win_w = 0, win_h = 0;
             SDL_GetWindowSize(window_, &win_w, &win_h);
-            episode_view_.render(renderer_, ui_manager_.fonts(),
-                                  static_cast<int>(std::lround(win_w / scale)),
-                                  static_cast<int>(std::lround(win_h / scale)));
+            const int canvas_w = static_cast<int>(std::lround(win_w / scale));
+            const int canvas_h = static_cast<int>(std::lround(win_h / scale));
+            episode_view_.render(renderer_, ui_manager_.fonts(), canvas_w, canvas_h);
+            // At the corner of the Episode Map's screen, centred on the canvas.
+            render_hud_overlay((canvas_w + ui::kBaseW) / 2, (canvas_h + ui::kBaseH) / 2);
             break;
         }
     }
@@ -794,21 +802,24 @@ void GameplayScene::set_zoom_centered(float new_zoom) {
     camera_.world_pixel_offset.y += cy / old_zoom - cy / new_zoom_clamped;
 }
 
-void GameplayScene::render_hud_overlay() {
-    if (!construction_.is_active()) return;
-    render::BitmapFont* font = ui_manager_.font();
+void GameplayScene::render_hud_overlay(int screen_right, int screen_bottom) {
+    const bool building = construction_.is_active();
+    if (!building && !session_->paused()) return;
+    render::BitmapFont* font = ui_manager_.fonts().get("sans", 24);
     if (!font) return;
 
-    static constexpr SDL_Color kTextColor  = {255, 220,  60, 255};
-    static constexpr SDL_Color kTextShadow = {  0,   0,   0, 255};
-
-    const char* msg = "Paused: Construction Mode";
-    const int tw = font->measure_text(msg);
-    const int asc = font->ascender();
-    font->draw_text_shadowed(renderer_, msg,
-                             ui_w_ - tw - 12,
-                             ui_h_ - asc - font->descender() - 12,
-                             kTextColor, kTextShadow);
+    // The text ends at the right edge of a box, and is centred up and down in it.
+    constexpr int kBoxH = 57;
+    constexpr int kRight = 2;    // box to the right edge of the screen
+    constexpr int kBottom = 60;  // box to the bottom edge of the screen
+    const std::string text =
+        building ? registry_->text("uist.misc.cpau", "Paused: Construction Mode")
+                 : registry_->text("uist.misc.paus", "Paused");
+    const int x = screen_right - kRight - font->measure_text(text.c_str());
+    const int box_y = screen_bottom - kBottom - kBoxH;
+    const int baseline = box_y + (kBoxH - ui::cell_height(*font)) / 2 + font->ascender();
+    font->draw_text_shadowed(renderer_, text.c_str(), x, baseline, {255, 204, 0, 255},
+                             {0, 0, 0, 255}, 2, 2);
 }
 
 SDL_Point GameplayScene::pick_tile_from_mouse(int screen_x, int screen_y) const {
