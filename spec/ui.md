@@ -209,12 +209,10 @@ implemented in `game/src/gameplay/{region,episode}_map_view.*`.
 ### Build menu
 
 - List of available buildings/pathways for the current player, grouped by
-  category (`buildings.json.category`), filtered by researched technology
-  (`technologies.json[*].unlocks`).
+  category (`buildings.json.category`). Only what the family's advances allow is
+  listed ([simulation.md](simulation.md) "Advances").
 - Clicking an entry enters `InputMode::PlacingBuilding`/`PlacingPathway`
   (see [input.md](input.md)).
-- Disabled (grayed) entries show a tooltip with the unlock requirement
-  (e.g. "Requires: <tech name>").
 - **Fonts / labels (RE-exact, `documentation/cons-panel-re.md`)**: title +
   categories + name + conf/cancel labels = `seri`; list rows + description body
   = `sans` (both small-caps faces). All label text is the verbatim

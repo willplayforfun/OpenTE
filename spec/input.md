@@ -178,6 +178,5 @@ the local human player's transactions (matches the original's behavior).
 
 ## Open questions / RE gaps
 
-Listed at the end of `building-placement-re.md`: market membership, availability
-by technology (the build menu currently lists every building of the culture),
-sprite rotations and the placing of episode-start signposts.
+Listed at the end of `building-placement-re.md`: market membership, sprite
+rotations and the placing of episode-start signposts.

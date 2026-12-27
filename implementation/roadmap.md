@@ -31,7 +31,8 @@ dev tools can still spawn resource buildings.
 
 **Advances** (`sim/advances.*`, see [simulation.md](../spec/simulation.md) and
 [ui.md](../spec/ui.md) "Advances"): panel, pop-up, messages and build-menu lock
-are in, not yet checked by the owner. `game_data` must be re-extracted (advance
+are in; the owner has checked the pop-up (the dev tools can show any
+advance's), not yet the panel's last fixes. `game_data` must be re-extracted (advance
 names, region cultures). Missing: the panel's hover hints, computer families as
 buyers. `ep02.twhe` never arrives (its prerequisite is not in the episode).
 
