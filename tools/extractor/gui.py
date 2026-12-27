@@ -25,6 +25,7 @@ from pathlib import Path
 
 from .game_directory import find_game_directory
 from .main import STEP_COUNT, ExtractionCancelled, run
+from .manifest import FORMAT_VERSION
 
 
 class GuiUnavailable(Exception):
@@ -299,6 +300,9 @@ def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
     cancel_button.pack(side="left", padx=(0, 6))
     close_button = ttk.Button(buttons, text="Close", command=lambda: on_close())
     close_button.pack(side="left")
+    # Shares the buttons' row, at the left edge.
+    ttk.Label(frame, text=f"Data Format v{FORMAT_VERSION}", foreground=_GREY).grid(
+        row=6, column=0, columnspan=3, sticky="w", pady=(0, 8))
 
     progress = ttk.Progressbar(frame, maximum=STEP_COUNT, mode="determinate")
     progress.grid(row=7, column=0, columnspan=3, sticky="ew")
