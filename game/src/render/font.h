@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -27,6 +28,11 @@ namespace opente::render {
 ///
 /// Text colour is applied via SDL_SetTextureColorMod.
 /// SDL_BLENDMODE_BLEND is set on the texture at load time.
+///
+/// Where the renderer's scale is not a whole number, point sampling would make
+/// some strokes wider than others. Text is then drawn from an atlas enlarged by
+/// the next whole number up, with hard edges, and shrunk to size with linear
+/// filtering. Only text is filtered; the rest of the art is point sampled.
 class BitmapFont {
 public:
     ~BitmapFont();
@@ -88,18 +94,39 @@ private:
         int y_off   = 0;   // baseline -> top-of-ink offset (negative = above)
     };
 
+    /// The atlas with every font pixel made a square of several, and a clear
+    /// border round each glyph so that filtering cannot pick up its neighbours.
+    struct Enlarged {
+        ~Enlarged();
+        SDL_Texture*          texture = nullptr;
+        std::vector<SDL_Rect> glyphs;  // each with its border
+    };
+    static constexpr int kMinEnlargement = 2;
+    static constexpr int kMaxEnlargement = 4;
+
     BitmapFont() = default;
+
+    /// Built when first asked for. Its texture is null if that failed.
+    const Enlarged& enlarged(SDL_Renderer* renderer, int factor) const;
+
+    /// Draws glyph `index` with the top left of its ink at (x, y).
+    void copy_glyph(SDL_Renderer* renderer, int index, int x, int y,
+                    SDL_Color color) const;
 
     // Map a Unicode codepoint to a glyph index via the dense cmap array.
     int codepoint_to_glyph(uint32_t cp) const noexcept;
 
     SDL_Texture* atlas_     = nullptr;
+    SDL_Surface* pixels_    = nullptr;  // the atlas, RGBA32, to enlarge from
     int          line_height_ = 0;
     int          ascender_    = 0;
     int          descender_   = 0;   // positive = below baseline
 
     std::vector<uint16_t> cmap_;     // dense: cmap[cp] = glyph_index
     std::vector<GlyphInfo> glyphs_;
+
+    mutable std::array<std::unique_ptr<Enlarged>,
+                       kMaxEnlargement - kMinEnlargement + 1> enlarged_;
 };
 
 }  // namespace opente::render

@@ -3,6 +3,7 @@
 #include <SDL_image.h>
 #include <SDL_log.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -43,14 +44,21 @@ uint32_t next_codepoint(const char*& s) {
     return cp;
 }
 
+constexpr int kEnlargedWidth = 2048;
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
 // BitmapFont
 // ---------------------------------------------------------------------------
 
+BitmapFont::Enlarged::~Enlarged() {
+    if (texture) SDL_DestroyTexture(texture);
+}
+
 BitmapFont::~BitmapFont() {
     if (atlas_) SDL_DestroyTexture(atlas_);
+    SDL_FreeSurface(pixels_);
 }
 
 int BitmapFont::codepoint_to_glyph(uint32_t cp) const noexcept {
@@ -90,11 +98,13 @@ std::unique_ptr<BitmapFont> BitmapFont::load(SDL_Renderer* renderer,
         return nullptr;
     }
     SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer, surf);
+    SDL_Surface* pixels = SDL_ConvertSurfaceFormat(surf, SDL_PIXELFORMAT_RGBA32, 0);
     SDL_FreeSurface(surf);
     if (!tex) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "BitmapFont: SDL_CreateTextureFromSurface failed: %s",
                      SDL_GetError());
+        SDL_FreeSurface(pixels);
         return nullptr;
     }
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
@@ -102,6 +112,7 @@ std::unique_ptr<BitmapFont> BitmapFont::load(SDL_Renderer* renderer,
     // Populate font.
     auto font = std::unique_ptr<BitmapFont>(new BitmapFont());
     font->atlas_ = tex;
+    font->pixels_ = pixels;
 
     const auto& m = j.at("metrics");
     font->ascender_   = m.at("ascender").get<int>();
@@ -131,14 +142,108 @@ std::unique_ptr<BitmapFont> BitmapFont::load(SDL_Renderer* renderer,
     return font;
 }
 
+const BitmapFont::Enlarged& BitmapFont::enlarged(SDL_Renderer* renderer, int factor) const {
+    auto& slot = enlarged_[static_cast<std::size_t>(factor - kMinEnlargement)];
+    if (slot) return *slot;
+    slot = std::make_unique<Enlarged>();
+    if (!pixels_) return *slot;
+
+    // Lay the glyphs out in rows, each with a border one pixel wide.
+    int x = 0, y = 0, row_h = 0;
+    slot->glyphs.reserve(glyphs_.size());
+    for (const GlyphInfo& g : glyphs_) {
+        const int w = std::max(g.slot_w, 0) * factor + 2;
+        const int h = std::max(g.ink_h, 0) * factor + 2;
+        if (x + w > kEnlargedWidth) {
+            x = 0;
+            y += row_h;
+            row_h = 0;
+        }
+        slot->glyphs.push_back({x, y, w, h});
+        x += w;
+        row_h = std::max(row_h, h);
+    }
+
+    SDL_Surface* big = SDL_CreateRGBSurfaceWithFormat(0, kEnlargedWidth, y + row_h, 32,
+                                                      SDL_PIXELFORMAT_RGBA32);
+    if (!big) return *slot;
+    // The ink is white everywhere, clear pixels too, so that filtering between
+    // ink and nothing does not darken the edges.
+    SDL_FillRect(big, nullptr, SDL_MapRGBA(big->format, 255, 255, 255, 0));
+
+    const auto row = [](SDL_Surface* surface, int line) {
+        return reinterpret_cast<Uint32*>(static_cast<Uint8*>(surface->pixels) +
+                                         line * surface->pitch);
+    };
+    for (std::size_t i = 0; i < glyphs_.size(); ++i) {
+        const GlyphInfo& g = glyphs_[i];
+        const SDL_Rect& cell = slot->glyphs[i];
+        for (int dy = 0; dy < cell.h - 2; ++dy) {
+            const int sy = g.atlas_y + dy / factor;
+            if (sy >= pixels_->h) break;
+            const Uint32* from = row(pixels_, sy);
+            Uint32* to = row(big, cell.y + 1 + dy) + cell.x + 1;
+            for (int dx = 0; dx < cell.w - 2; ++dx) {
+                const int sx = g.atlas_x + dx / factor;
+                if (sx >= pixels_->w) break;
+                Uint8 r = 0, gr = 0, b = 0, a = 0;
+                SDL_GetRGBA(from[sx], pixels_->format, &r, &gr, &b, &a);
+                to[dx] = SDL_MapRGBA(big->format, 255, 255, 255, a);
+            }
+        }
+    }
+
+    slot->texture = SDL_CreateTextureFromSurface(renderer, big);
+    SDL_FreeSurface(big);
+    if (!slot->texture) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "BitmapFont: cannot create an enlarged atlas: %s", SDL_GetError());
+        return *slot;
+    }
+    SDL_SetTextureBlendMode(slot->texture, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(slot->texture, SDL_ScaleModeLinear);
+    return *slot;
+}
+
+void BitmapFont::copy_glyph(SDL_Renderer* renderer, int index, int x, int y,
+                            SDL_Color color) const {
+    const GlyphInfo& g = glyphs_[static_cast<std::size_t>(index)];
+
+    float scale = 1.0f, scale_y = 1.0f;
+    SDL_RenderGetScale(renderer, &scale, &scale_y);
+    // At a whole-number scale point sampling is exact.
+    if (scale > 1.0f &&std::abs(scale - std::round(scale)) > 0.001f) {
+        const int factor = std::min(static_cast<int>(std::ceil(scale)), kMaxEnlargement);
+        const Enlarged& big = enlarged(renderer, factor);
+        if (big.texture) {
+            const SDL_Rect& src = big.glyphs[static_cast<std::size_t>(index)];
+            // Screen pixels to a pixel of the enlarged atlas.
+            const float texel = scale / factor;
+            // The ink starts on a whole screen pixel, so that a letter looks the
+            // same wherever it is; the border lies outside it.
+            const float px = std::round(x * scale) - texel;
+            const float py = std::round(y * scale) - texel;
+            const SDL_FRect dst{px / scale, py / scale,
+                                src.w * texel / scale, src.h * texel / scale};
+            SDL_SetTextureColorMod(big.texture, color.r, color.g, color.b);
+            SDL_SetTextureAlphaMod(big.texture, color.a);
+            SDL_RenderCopyF(renderer, big.texture, &src, &dst);
+            return;
+        }
+    }
+
+    const SDL_Rect src{g.atlas_x, g.atlas_y, g.slot_w, g.ink_h};
+    const SDL_Rect dst{x, y, g.slot_w, g.ink_h};
+    SDL_SetTextureColorMod(atlas_, color.r, color.g, color.b);
+    SDL_SetTextureAlphaMod(atlas_, color.a);
+    SDL_RenderCopy(renderer, atlas_, &src, &dst);
+}
+
 void BitmapFont::draw_text(SDL_Renderer* renderer,
                            const char* text,
                            int x, int baseline_y,
                            SDL_Color color) const {
     if (!atlas_ || !text) return;
-
-    SDL_SetTextureColorMod(atlas_, color.r, color.g, color.b);
-    SDL_SetTextureAlphaMod(atlas_, color.a);
 
     const char* p = text;
     while (*p) {
@@ -147,16 +252,10 @@ void BitmapFont::draw_text(SDL_Renderer* renderer,
 
         const int gi = codepoint_to_glyph(cp);
         const GlyphInfo& g = glyphs_[gi];
-        if (g.ink_h <= 0 || g.slot_w <= 0) {
-            x += g.advance;
-            continue;
-        }
-
-        // Place the glyph's ink top at baseline_y + y_off so its baseline
-        // falls at baseline_y (y_off is negative for above-baseline ink).
-        const SDL_Rect src{g.atlas_x, g.atlas_y, g.slot_w, g.ink_h};
-        const SDL_Rect dst{x, baseline_y + g.y_off, g.slot_w, g.ink_h};
-        SDL_RenderCopy(renderer, atlas_, &src, &dst);
+        // The glyph's ink top goes at baseline_y + y_off, so its baseline falls
+        // at baseline_y (y_off is negative for above-baseline ink).
+        if (g.ink_h > 0 && g.slot_w > 0)
+            copy_glyph(renderer, gi, x, baseline_y + g.y_off, color);
         x += g.advance;
     }
 }
@@ -209,37 +308,19 @@ void BitmapFont::draw_rich_text(SDL_Renderer* renderer,
         const int gi = codepoint_to_glyph(cp);
         const GlyphInfo& g = glyphs_[gi];
         if (g.ink_h <= 0 || g.slot_w <= 0) { x += g.advance; continue; }
-
-        const SDL_Rect src{g.atlas_x, g.atlas_y, g.slot_w, g.ink_h};
+        const int y = baseline_y + g.y_off;
 
         if (outline) {
             constexpr SDL_Color kOutline{0, 0, 0, 220};
-            SDL_SetTextureColorMod(atlas_, kOutline.r, kOutline.g, kOutline.b);
-            SDL_SetTextureAlphaMod(atlas_, kOutline.a);
             for (int oy = -1; oy <= 1; ++oy) {
                 for (int ox = -1; ox <= 1; ++ox) {
                     if (ox == 0 && oy == 0) continue;
-                    const SDL_Rect dst{x + ox, baseline_y + g.y_off + oy, g.slot_w, g.ink_h};
-                    SDL_RenderCopy(renderer, atlas_, &src, &dst);
+                    copy_glyph(renderer, gi, x + ox, y + oy, kOutline);
                 }
             }
-            SDL_SetTextureColorMod(atlas_, color.r, color.g, color.b);
-            SDL_SetTextureAlphaMod(atlas_, color.a);
-            { const SDL_Rect dst{x, baseline_y + g.y_off, g.slot_w, g.ink_h};
-              SDL_RenderCopy(renderer, atlas_, &src, &dst); }
-        } else if (bold) {
-            SDL_SetTextureColorMod(atlas_, color.r, color.g, color.b);
-            SDL_SetTextureAlphaMod(atlas_, color.a);
-            { const SDL_Rect dst{x, baseline_y + g.y_off, g.slot_w, g.ink_h};
-              SDL_RenderCopy(renderer, atlas_, &src, &dst); }
-            { const SDL_Rect dst{x + 1, baseline_y + g.y_off, g.slot_w, g.ink_h};
-              SDL_RenderCopy(renderer, atlas_, &src, &dst); }
-        } else {
-            SDL_SetTextureColorMod(atlas_, color.r, color.g, color.b);
-            SDL_SetTextureAlphaMod(atlas_, color.a);
-            { const SDL_Rect dst{x, baseline_y + g.y_off, g.slot_w, g.ink_h};
-              SDL_RenderCopy(renderer, atlas_, &src, &dst); }
         }
+        copy_glyph(renderer, gi, x, y, color);
+        if (bold && !outline) copy_glyph(renderer, gi, x + 1, y, color);
 
         x += g.advance;
     }
