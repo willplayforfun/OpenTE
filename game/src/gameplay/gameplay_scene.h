@@ -17,6 +17,7 @@
 #include "gameplay/anim_script.h"
 #include "gameplay/construction_controller.h"
 #include "gameplay/dev_tools.h"
+#include "gameplay/demand_windows.h"
 #include "gameplay/episode_map_view.h"
 #include "gameplay/market_windows.h"
 #include "gameplay/message_stack.h"
@@ -176,6 +177,7 @@ private:
     MarketWindows         market_windows_;
     ResourceWindows       resource_windows_;
     ProductionWindows     production_windows_;
+    DemandWindows         demand_windows_;
     DevTools               dev_tools_;
 
     bool pan_left_  = false;

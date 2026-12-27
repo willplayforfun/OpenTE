@@ -94,6 +94,11 @@ public:
     const char* upgrade_market(int region, int x, int y);
     /// The workshop whose corner is the tile, if there is one.
     const world::PlacedBuilding* workshop_at(int region, int x, int y) const;
+    /// The goods a building asks for. See `Economy::demand_rows`.
+    std::vector<DemandRow> demand_rows(int region,
+                                       const world::PlacedBuilding& building) const;
+    /// The guards a kind of building (id without the culture) allows.
+    std::vector<std::string> allowed_guards(const std::string& building) const;
     /// A building's lines and money.
     Member workings(int region, const world::PlacedBuilding& building) const;
     /// Sets a line of one of the human family's workshops. Returns nullptr, or

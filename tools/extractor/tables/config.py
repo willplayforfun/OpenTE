@@ -35,5 +35,9 @@ def extract_config(data: bytes, root: DirNode) -> dict[str, Any]:
     game = require_dir(root, "game")
     records = {table: parse_record(data, (require_dir(game, table) if table else game).offset)[0]
                for table in {table for table, _field in _CONSTANTS.values()}}
-    return {name: records[table][field].value
-            for name, (table, field) in _CONSTANTS.items()}
+    config = {name: records[table][field].value
+              for name, (table, field) in _CONSTANTS.items()}
+    # `game.dlev.<N>`: the least demand rate, in coins a tick, shown as level N.
+    levels, _next_off = parse_record(data, require_dir(game, "dlev").offset)
+    config["demand_levels"] = [field.value for field in levels.values()]
+    return config

@@ -37,6 +37,8 @@ add_executable(opente
     src/gameplay/resource_windows.cpp
     src/gameplay/production_window.cpp
     src/gameplay/production_windows.cpp
+    src/gameplay/demand_window.cpp
+    src/gameplay/demand_windows.cpp
     src/gameplay/construction_mode.cpp
     src/gameplay/construction_controller.cpp
     src/gameplay/dev_tools.cpp

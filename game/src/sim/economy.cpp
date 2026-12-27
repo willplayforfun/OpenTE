@@ -187,6 +187,9 @@ void Economy::sync(const world::World& world, const std::set<std::string>& techn
         it = standing.count(*it) ? std::next(it) : seen_.erase(it);
     for (auto it = idle_.begin(); it != idle_.end();)
         it = standing.count(it->first) ? std::next(it) : idle_.erase(it);
+    for (auto it = demands_.begin(); it != demands_.end();)
+        it = standing.count(it->first) ? std::next(it) : demands_.erase(it);
+    update_demands(world, technologies);
 
     for (int i = 0; i < world.region_count(); ++i) {
         const world::Region& region = world.region(i);
@@ -237,6 +240,86 @@ bool Economy::available(const std::string& commodity,
         technologies.count(episode_id_ + "." + entry.research_required) == 0)
         return false;
     return entry.removed_by.empty() || !available(entry.removed_by, technologies);
+}
+
+void Economy::update_demands(const world::World& world,
+                             const std::set<std::string>& technologies) {
+    for (int i = 0; i < world.region_count(); ++i) {
+        for (const world::PlacedBuilding& b : world.region(i).buildings()) {
+            const auto wanted = episode_->demand.find(tag_of(b.id));
+            if (wanted == episode_->demand.end()) continue;
+            std::vector<std::string>& goods = demands_[{i, b.x, b.y, b.id}];
+            for (const auto& [id, demand] : wanted->second) {
+                if (std::find(goods.begin(), goods.end(), id) != goods.end() ||
+                    !available(id, technologies))
+                    continue;
+                goods.push_back(id);
+                // It takes the place of the good it replaces, if that is gone.
+                const std::string& older = episode_->commodities.at(id).replaces;
+                if (!older.empty() && !available(older, technologies))
+                    goods.erase(std::remove(goods.begin(), goods.end(), older), goods.end());
+            }
+        }
+    }
+}
+
+std::vector<DemandRow> Economy::demand_rows(
+    int region, const world::PlacedBuilding& building,
+    const std::set<std::string>& technologies) const {
+    std::vector<DemandRow> rows;
+    const auto goods = demands_.find({region, building.x, building.y, building.id});
+    const auto wanted = episode_->demand.find(tag_of(building.id));
+    if (goods == demands_.end() || wanted == episode_->demand.end()) return rows;
+
+    const auto rate = [&](const std::string& id) {
+        const auto found = wanted->second.find(id);
+        return found == wanted->second.end()
+                   ? 0.0f
+                   : static_cast<float>(found->second.coins) /
+                         static_cast<float>(found->second.interval);
+    };
+    std::set<std::string> hidden;  // goods a newer one in the list stands in for
+    std::vector<std::pair<std::string, float>> listed;
+    for (const std::string& id : goods->second) {
+        if (hidden.count(id)) continue;
+        const std::string& older = episode_->commodities.at(id).replaces;
+        float total = rate(id);
+        if (!older.empty()) {
+            total += rate(older);
+            hidden.insert(older);
+        }
+        listed.emplace_back(id, total);
+    }
+
+    const std::vector<float>& levels = registry_->economy().demand_levels;
+    for (const auto& [id, total] : listed) {
+        const std::string& better = episode_->commodities.at(id).inferior_to;
+        if (hidden.count(id) || (!better.empty() && available(better, technologies)))
+            continue;
+        int level = 0;
+        for (const float least : levels) {
+            if (least > total) break;
+            ++level;
+        }
+        rows.push_back({id, std::max(level, 1)});
+    }
+    return rows;
+}
+
+std::vector<std::string> Economy::allowed_guards(
+    const std::string& building, const std::set<std::string>& technologies) const {
+    std::vector<std::string> allowed;
+    for (const std::string& id : episode_->guards) {
+        const data::Guard& guard = registry_->guard(id);
+        if (guard.produced_by_building != building) continue;
+        const std::vector<std::string>& weapons = guard.required_weapon;
+        if (weapons.empty() ||
+            std::any_of(weapons.begin(), weapons.end(), [&](const std::string& weapon) {
+                return available(weapon, technologies);
+            }))
+            allowed.push_back(id);
+    }
+    return allowed;
 }
 
 void Economy::update_goods(Market& market, const std::set<std::string>& technologies) const {

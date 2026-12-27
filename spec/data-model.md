@@ -283,6 +283,7 @@ The largest/most structurally complex table. Per episode:
     "players": [
       { "family": "Thebes Family", "region": "uegy", "x": 0, "y": 0, "money": 5000 }
     ],
+    "guards": [ "mana", "noma", "arch", "char" ],
     "commodities": {
       "brsw": {
         "inputs": [ { "commodity": "irsw", "amount": 1 } ],
@@ -487,7 +488,8 @@ keep re-prompting until valid input or cancel.
 The economy constants are listed in [simulation.md](simulation.md) "Economy
 constants"; most come from the `game` table of `data.{}`. The clone collects
 them into `tables/config.json` with descriptive names so that a balance mod can
-change them.
+change them. It also holds `demand_levels`, the least demand in coins a tick
+shown as each level of the demand window's pictures.
 
 ## Open questions / RE gaps
 

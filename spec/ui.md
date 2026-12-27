@@ -270,6 +270,22 @@ on it: the building's name, "Producing" or "Shut down", the good's icon and name
 (with the same hint as a market row), and a meter of how much of the unit in hand
 is done.
 
+### Demand window
+
+A left click on a demand building or a dwelling opens a 256-wide window: its
+name, then under "DEMANDS:" a scrolling list of the goods it asks for, each with
+its icon, a picture of how much it asks (`a_ui/dmnd/lev1`..`lev8`, by coins a
+tick against `demand_levels`) and its name. A dwelling has the population tip
+under the list, and a building that allows guards names them ("Allows Guard:
+..."); both use the taller background (`a_ui/dmnd/bbac`), others the shorter
+(`sbac`). Bridges have no window.
+
+The goods there from the start are listed by id, and later ones are added at the
+end as they become available. A newer good stands in for the one it replaces,
+whose demand counts towards the newer one's picture. A good is not listed once
+its `inferior_to` good is available. A guard is named if it needs no weapon or
+one of its weapons is available.
+
 ### Production window
 
 A left click on a workshop opens a 256-wide window (`a_ui/prod/back`): its name,

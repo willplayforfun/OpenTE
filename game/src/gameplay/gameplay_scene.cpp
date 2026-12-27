@@ -53,7 +53,8 @@ GameplayScene::GameplayScene(SDL_Window* window,
       signpost_windows_(registry, session.world(), view_sprites_, ui_manager_, audio),
       market_windows_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       resource_windows_(registry, session, view_sprites_, ui_manager_, audio),
-      production_windows_(registry, session, view_sprites_, ui_manager_, messages_, audio)
+      production_windows_(registry, session, view_sprites_, ui_manager_, messages_, audio),
+      demand_windows_(registry, session, view_sprites_, ui_manager_, audio)
 {
     load_sprites();
 
@@ -158,6 +159,7 @@ void GameplayScene::set_view(View view) {
         market_windows_.close_all();
         resource_windows_.close_all();
         production_windows_.close_all();
+        demand_windows_.close_all();
     }
     if (view != View::Terrain) {
         close_build_menu();
@@ -287,6 +289,7 @@ void GameplayScene::activate_region(int index) {
     market_windows_.close_all();
     resource_windows_.close_all();
     production_windows_.close_all();
+    demand_windows_.close_all();
     animations_.clear();
     const bool changed = index != active_region_index_;
     active_region_index_ = index;
@@ -461,6 +464,8 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
             hint = resource_windows_.hint(ui_event.motion.x, ui_event.motion.y);
         if (hint.empty())
             hint = production_windows_.hint(ui_event.motion.x, ui_event.motion.y);
+        if (hint.empty())
+            hint = demand_windows_.hint(ui_event.motion.x, ui_event.motion.y);
         hud_ptr_->set_tooltip(std::move(hint));
     }
 
@@ -485,6 +490,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                         } else if (!market_windows_.close_top() &&
                                    !resource_windows_.close_top() &&
                                    !production_windows_.close_top() &&
+                                   !demand_windows_.close_top() &&
                                    !signpost_windows_.close_top()) {
                             wants_main_menu_ = true;
                         }
@@ -560,6 +566,7 @@ void GameplayScene::update(float dt) {
     market_windows_.update(dt);
     resource_windows_.update();
     production_windows_.update();
+    demand_windows_.update(dt);
     construction_.update(dt);
     update_audio(dt);
     if (!construction_.is_active()) session_->advance(dt * 1000.0);
@@ -930,7 +937,8 @@ bool GameplayScene::open_building_window_at(int screen_x, int screen_y) {
     const int x = b->x, y = b->y;  // opening may change the building list
     return market_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_}) ||
            resource_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_}) ||
-           production_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_});
+           production_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_}) ||
+           demand_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_});
 }
 
 const world::PlacedBuilding* GameplayScene::hovered_market() const {
@@ -944,7 +952,8 @@ const world::PlacedBuilding* GameplayScene::hovered_market() const {
     // Not through the bars, a side panel or a window.
     if (uy < ui::HudBars::kTopBarH || uy >= ui_h_ - ui::HudBars::kBottomBarH ||
         ux < panel_right() || market_windows_.covers(ux, uy) ||
-        resource_windows_.covers(ux, uy) || production_windows_.covers(ux, uy))
+        resource_windows_.covers(ux, uy) || production_windows_.covers(ux, uy) ||
+        demand_windows_.covers(ux, uy))
         return nullptr;
     const world::PlacedBuilding* b = building_at(x, y);
     return b && b->radius != 0 ? b : nullptr;

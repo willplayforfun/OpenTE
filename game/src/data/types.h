@@ -359,6 +359,7 @@ struct EpisodeCommodity {
     std::string research_required;     // technology id without the episode
     std::string replaces;              // the older good this one replaces
     std::string removed_by;            // the good whose arrival removes this one
+    std::string inferior_to;           // once this is available, demand is not shown
 };
 
 inline void from_json(const nlohmann::json& j, EpisodeCommodity& c) {
@@ -370,6 +371,7 @@ inline void from_json(const nlohmann::json& j, EpisodeCommodity& c) {
     if (const auto it = j.find("obsolescence"); it != j.end()) {
         c.replaces = json_string_or(*it, "replaces", "");
         c.removed_by = json_string_or(*it, "removed_by", "");
+        c.inferior_to = json_string_or(*it, "inferior_to", "");
     }
 }
 
@@ -410,6 +412,7 @@ struct Episode {
     std::map<std::string, EpisodeCommodity> commodities;
     // By building id without the culture, then commodity.
     std::map<std::string, std::map<std::string, Demand>> demand;
+    std::vector<std::string> guards;  // the guard ids on offer, in order
     // The population check adds houses above one, removes them below the other.
     float growth_threshold = 0;
     float decline_threshold = 0;
@@ -426,6 +429,7 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
     j.at("technologies").get_to(e.technologies);
     e.commodities = j.value("commodities", std::map<std::string, EpisodeCommodity>{});
     e.demand = j.value("demand", std::map<std::string, std::map<std::string, Demand>>{});
+    j.at("guards").get_to(e.guards);
     e.path_prices = j.value("path_prices", std::map<std::string, PathPrices>{});
     e.players = j.value("players", std::vector<EpisodePlayer>{});
     // A field can be null. The type of `fallback` is the type read.
@@ -474,6 +478,8 @@ struct EconomyConfig {
     float surplus_weight = 0;      // per unit on offer, in the population check
     float surplus_weight_max = 0;
     float house_centre_pull = 0;   // how far a new house is drawn to the centre
+    // The least demand, in coins a tick, shown as each level from 1 up.
+    std::vector<float> demand_levels;
 };
 
 inline void from_json(const nlohmann::json& j, EconomyConfig& c) {
@@ -487,6 +493,7 @@ inline void from_json(const nlohmann::json& j, EconomyConfig& c) {
     j.at("surplus_weight").get_to(c.surplus_weight);
     j.at("surplus_weight_max").get_to(c.surplus_weight_max);
     j.at("house_centre_pull").get_to(c.house_centre_pull);
+    j.at("demand_levels").get_to(c.demand_levels);
 }
 
 }  // namespace opente::data

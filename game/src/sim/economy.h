@@ -64,6 +64,12 @@ struct Market {
     long long founded = 0;  // the tick it was built
 };
 
+/// A good a building asks for, as its window lists it.
+struct DemandRow {
+    std::string commodity;
+    int level = 1;  // how much it asks, 1 and up
+};
+
 /// A market's population check put houses up or took one down.
 struct HouseEvent {
     bool built = false;
@@ -121,6 +127,15 @@ public:
                   LineMode mode);
     /// The building at a tile now belongs to another family.
     void set_owner(int region, int x, int y, int owner);
+    /// The goods a building asks for, whether or not it is in a market: those
+    /// there from the start by id, then each as it became available. A good a
+    /// newer one stands in for has no row; its demand counts towards the newer.
+    std::vector<DemandRow> demand_rows(int region, const world::PlacedBuilding& building,
+                                       const std::set<std::string>& technologies) const;
+    /// The episode's guards that a kind of building (id without the culture)
+    /// allows: those whose weapon, if they need one, can be had.
+    std::vector<std::string> allowed_guards(const std::string& building,
+                                            const std::set<std::string>& technologies) const;
 
 private:
     // Which building: region, x, y and id. The id tells a building from one
@@ -152,6 +167,9 @@ private:
     void run_workshop(Tick& tick, Member& member);
     void order_inputs(Tick& tick, Member& member);
     void add_demand(Tick& tick, Member& member);
+    /// Adds the newly available goods to the end of each building's demands.
+    void update_demands(const world::World& world,
+                        const std::set<std::string>& technologies);
     void trade(Tick& tick);
 
     void check_population(Tick& tick);
@@ -175,6 +193,7 @@ private:
     std::map<int, int> payments_;  // by family
     std::vector<HouseEvent> house_events_;
     std::map<Key, Member> idle_;  // buildings with lines that are in no market
+    std::map<Key, std::vector<std::string>> demands_;  // goods asked for, in order
     int player_ = 0;
     int last_number_ = 0;
 };

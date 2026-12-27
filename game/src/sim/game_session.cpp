@@ -245,6 +245,15 @@ const world::PlacedBuilding* GameSession::workshop_at(int region, int x, int y) 
     return nullptr;
 }
 
+std::vector<DemandRow> GameSession::demand_rows(
+    int region, const world::PlacedBuilding& building) const {
+    return economy_.demand_rows(region, building, technologies_);
+}
+
+std::vector<std::string> GameSession::allowed_guards(const std::string& building) const {
+    return economy_.allowed_guards(building, technologies_);
+}
+
 Member GameSession::workings(int region, const world::PlacedBuilding& building) const {
     return economy_.workings(region, building, technologies_);
 }

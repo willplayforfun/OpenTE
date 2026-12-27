@@ -175,6 +175,8 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
             "merchants": table("merc", _extract_merchants, []),
             "technologies": [f"{ep}.{tag}" for tag, _fields in technologies],
             "demand": table("dmnd", _extract_demand, {}),
+            # The guards this episode offers, in the game's order.
+            "guards": flatten(fv(ep_fields, "guar")),
             "players": table("play", _extract_players, []),
             "path_prices": table("path", _extract_path_prices, {}),
         }
