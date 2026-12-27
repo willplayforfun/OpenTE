@@ -69,7 +69,7 @@ jobs:
 
       - name: Build standalone extractor
         working-directory: tools
-        run: pyinstaller --onefile --name opente-extract run_extractor.py
+        run: pyinstaller --onefile --name opente-extract --icon ../OpenTE.ico --add-data "../OpenTE.ico;." run_extractor.py
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7

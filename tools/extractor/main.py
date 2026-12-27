@@ -62,6 +62,14 @@ ProgressCallback = Callable[[int, int, str, float], None]
 STEP_COUNT = 13
 
 
+class ExtractionCancelled(BaseException):
+    """Raised from a progress callback or the log stream to stop `run()`.
+
+    Derives from BaseException so the `except Exception` blocks inside the
+    extraction can't swallow it.
+    """
+
+
 class _Steps:
     def __init__(self, callback: ProgressCallback | None) -> None:
         self._callback = callback
@@ -182,6 +190,7 @@ def _extract_maps(
     data_root: DirNode,
     episodes: dict[str, dict[str, Any]],
     output_dir: Path,
+    on_item: Callable[[int, int], None] | None = None,
 ) -> list[MapEntry]:
     maps_dir = output_dir / "maps"
     maps_dir.mkdir(parents=True, exist_ok=True)
@@ -192,7 +201,7 @@ def _extract_maps(
 
     map_entries = []
 
-    for map_id, episode, file_stem, ep_region in discovered:
+    for i, (map_id, episode, file_stem, ep_region) in enumerate(discovered, 1):
         map_data, map_footer = load(game_dir.maps_dir / f"{file_stem}.{{}}")
         map_root = parse_tree(map_data, map_footer)
 
@@ -204,6 +213,8 @@ def _extract_maps(
         relative_path = Path("maps") / f"{map_id}.json"
         write_json(output_dir / relative_path, result)
         map_entries.append(MapEntry(id=map_id, file=str(relative_path).replace("\\", "/")))
+        if on_item is not None:
+            on_item(i, len(discovered))
 
     return map_entries
 
@@ -232,7 +243,8 @@ def run(game_dir: GameDirectory, output_dir: Path,
     steps.begin("Extracting maps")
     print("Discovering and extracting maps...")
 
-    map_entries = _extract_maps(game_dir, data_data, data_root, tables["episodes"], output_dir)
+    map_entries = _extract_maps(game_dir, data_data, data_root, tables["episodes"], output_dir,
+                              steps.item)
     print(f"  {len(map_entries)} maps extracted")
     for entry in map_entries:
         print(f"    {entry.id} -> {entry.file}")

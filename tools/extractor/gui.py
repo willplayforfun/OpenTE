@@ -11,15 +11,20 @@ main thread alone.
 """
 from __future__ import annotations
 
+import base64
 import contextlib
+import json
+import os
 import queue
 import re
+import struct
 import sys
 import threading
 import traceback
 from pathlib import Path
 
 from .game_directory import find_game_directory
+from .main import STEP_COUNT, ExtractionCancelled, run
 
 
 class GuiUnavailable(Exception):
@@ -39,11 +44,14 @@ class _QueueWriter:
     the log with hundreds of overwritten lines.
     """
 
-    def __init__(self, sink: "queue.Queue[tuple]") -> None:
+    def __init__(self, sink: "queue.Queue[tuple]", cancel: threading.Event | None = None) -> None:
         self._sink = sink
+        self._cancel = cancel
         self._line = ""
 
     def write(self, text: str) -> int:
+        if self._cancel is not None and self._cancel.is_set():
+            raise ExtractionCancelled()
         for token in re.split(r"(\r|\n)", text):
             if token == "\n":
                 self._sink.put(("log", self._line))
@@ -86,6 +94,82 @@ _ORANGE = "#c76a00"
 _GREY = "#777777"
 _BLUE = "#1a73e8"
 _BLUE_ACTIVE = "#1558b8"
+
+
+_ICON_NAME = "OpenTE.ico"
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _icon_path() -> Path | None:
+    """Finds OpenTE.ico: bundled with the packaged executable, else at the repo root."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+    path = base / _ICON_NAME
+    return path if path.is_file() else None
+
+
+def _icon_png(ico: bytes) -> bytes | None:
+    """Returns the largest PNG-encoded image inside an .ico file, if any."""
+    _reserved, kind, count = struct.unpack_from("<HHH", ico, 0)
+    if kind != 1:
+        return None
+    best, best_size = None, -1
+    for i in range(count):
+        width, _h, _c, _r, _planes, _bpp, size, offset = struct.unpack_from("<BBBBHHII", ico, 6 + 16 * i)
+        image = ico[offset:offset + size]
+        if image.startswith(_PNG_SIGNATURE) and (width or 256) > best_size:
+            best, best_size = image, width or 256
+    return best
+
+
+def _set_window_icon(root, tk) -> None:
+    """Gives the window the OpenTE icon; a missing or unreadable icon is not an error."""
+    path = _icon_path()
+    if path is None:
+        return
+    try:
+        if sys.platform == "win32":
+            root.iconbitmap(default=str(path))
+            return
+        png = _icon_png(path.read_bytes())
+        if png is not None:
+            image = tk.PhotoImage(data=base64.b64encode(png))
+            root.iconphoto(True, image)
+            root._icon_image = image  # keep a reference so Tk doesn't drop it
+    except (tk.TclError, OSError, struct.error):
+        pass
+
+
+def _settings_path() -> Path:
+    """Per-user file remembering the folders chosen in the last run."""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return base / "OpenTE" / "extractor.json"
+
+
+def _load_settings() -> dict[str, str]:
+    try:
+        data = json.loads(_settings_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {key: value for key, value in data.items()
+            if key in ("game_dir", "output_dir") and isinstance(value, str)}
+
+
+def _save_settings(game_dir: str, output_dir: str) -> None:
+    """Remembers the folders for next time; failing to write is not an error."""
+    path = _settings_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"game_dir": game_dir, "output_dir": output_dir}, indent=2),
+                        encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _clean(text: str) -> Path:
@@ -144,24 +228,26 @@ def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
     """Opens the extractor window and blocks until it is closed."""
     tk, filedialog, messagebox, scrolledtext, ttk = _import_tk()
 
-    from .main import STEP_COUNT, run
-
     try:
         root = tk.Tk()
     except tk.TclError as e:
         raise GuiUnavailable(str(e)) from e
 
     root.title("OpenTE Extractor")
+    _set_window_icon(root, tk)
     root.minsize(560, 420)
 
-    game_var = tk.StringVar(value=game_dir or "")
-    out_var = tk.StringVar(value=output or str(Path(_DEFAULT_OUTPUT).resolve()))
+    # Folders given on the command line win over the ones remembered from last time.
+    saved = _load_settings()
+    game_var = tk.StringVar(value=game_dir or saved.get("game_dir", ""))
+    out_var = tk.StringVar(value=output or saved.get("output_dir")
+                           or str(Path(_DEFAULT_OUTPUT).resolve()))
     out_problem = tk.StringVar()
     out_note = tk.StringVar()
     step_var = tk.StringVar(value="Ready.")
 
     events: "queue.Queue[tuple]" = queue.Queue()
-    state = {"running": False, "finished": False, "game_ok": False, "out_ok": False,
+    state = {"running": False, "finished": False, "cancelling": False, "game_ok": False, "out_ok": False,
              "step": "", "detail": ""}
 
     frame = ttk.Frame(root, padding=12)
@@ -209,6 +295,8 @@ def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
     extract_button = tk.Button(buttons, text="Extract", relief="flat", borderwidth=0,
                                padx=16, pady=4, cursor="hand2")
     extract_button.pack(side="left", padx=(0, 6))
+    cancel_button = ttk.Button(buttons, text="Cancel", command=lambda: cancel())
+    cancel_button.pack(side="left", padx=(0, 6))
     close_button = ttk.Button(buttons, text="Close", command=lambda: on_close())
     close_button.pack(side="left")
 
@@ -241,6 +329,8 @@ def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
         else:
             extract_button.configure(state="disabled", background="#d9d9d9",
                                      disabledforeground="#8a8a8a")
+        cancel_button.configure(
+            state="normal" if running and not state["cancelling"] else "disabled")
         close_button.configure(state="normal" if state["finished"] else "disabled")
 
     def revalidate(*_args) -> None:
@@ -261,15 +351,23 @@ def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
     game_var.trace_add("write", revalidate)
     out_var.trace_add("write", revalidate)
 
-    def worker(found, output_dir: Path) -> None:
-        writer = _QueueWriter(events)
+    cancel_flag = {"event": threading.Event()}
+
+    def worker(found, output_dir: Path, cancel_event: threading.Event) -> None:
+        writer = _QueueWriter(events, cancel_event)
+
+        def report(step: int, total: int, label: str, fraction: float) -> None:
+            if cancel_event.is_set():
+                raise ExtractionCancelled()
+            events.put(("step", step, total, label, fraction))
+
         try:
             with contextlib.redirect_stdout(writer), contextlib.redirect_stderr(writer):
-                run(found, output_dir,
-                    progress=lambda step, total, label, fraction: events.put(
-                        ("step", step, total, label, fraction)))
+                run(found, output_dir, progress=report)
             writer.finish()
             events.put(("done", output_dir))
+        except ExtractionCancelled:
+            events.put(("cancelled", output_dir))
         except Exception as e:  # report anything, so the window never just hangs
             writer.finish()
             for line in traceback.format_exc().rstrip().split("\n"):
@@ -281,15 +379,26 @@ def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
         if found is None or not state["out_ok"]:
             return
         output_dir = Path(out_var.get().strip().strip('"')).expanduser()
+        _save_settings(str(found.path), str(output_dir))
         state["running"] = True
         state["finished"] = False
+        state["cancelling"] = False
         progress.configure(value=0)
         step_var.set("Starting...")
         log.configure(state="normal")
         log.delete("1.0", "end")
         log.configure(state="disabled")
         refresh_controls()
-        threading.Thread(target=worker, args=(found, output_dir), daemon=True).start()
+        cancel_flag["event"] = threading.Event()
+        threading.Thread(target=worker, args=(found, output_dir, cancel_flag["event"]),
+                         daemon=True).start()
+
+    def cancel() -> None:
+        if state["running"] and not state["cancelling"]:
+            state["cancelling"] = True
+            cancel_flag["event"].set()
+            step_var.set("Cancelling...")
+            refresh_controls()
 
     extract_button.configure(command=start)
 
@@ -300,6 +409,8 @@ def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
                 kind = event[0]
                 if kind == "log":
                     append_log(event[1])
+                elif kind in ("step", "detail") and state["cancelling"]:
+                    pass  # progress still queued from before the cancel was noticed
                 elif kind == "step":
                     _, step, total, label, fraction = event
                     progress.configure(value=step if label == "Done" else step - 1 + fraction)
@@ -317,6 +428,12 @@ def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
                     progress.configure(value=STEP_COUNT)
                     step_var.set(f"Finished. Data written to {event[1]}")
                     revalidate()
+                elif kind == "cancelled":
+                    state["running"] = False
+                    state["cancelling"] = False
+                    append_log("Extraction cancelled.")
+                    step_var.set("Cancelled. The output folder may be incomplete.")
+                    revalidate()
                 elif kind == "failed":
                     state["running"] = False
                     step_var.set("Extraction failed.")
@@ -329,11 +446,13 @@ def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
         root.after(_POLL_MS, poll)
 
     def on_close() -> None:
-        if state["running"] and not messagebox.askyesno(
-                "OpenTE Extractor",
-                "Extraction is still running. Quit anyway? The output folder will be incomplete.",
-                parent=root):
-            return
+        if state["running"]:
+            if not messagebox.askyesno(
+                    "OpenTE Extractor",
+                    "Extraction is still running. Quit anyway? The output folder will be incomplete.",
+                    parent=root):
+                return
+            cancel_flag["event"].set()
         root.destroy()
 
     root.protocol("WM_DELETE_WINDOW", on_close)
