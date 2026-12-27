@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..containers.container import DirNode, find_child
+from ..containers.container import DirNode, find_dir, require_dir, subdirs
 from .common import fv, iter_table_records
 
 
@@ -24,37 +24,22 @@ def _as_list(value: Any) -> list[Any]:
 
 def extract_technologies(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
     """Returns `{"<ep>.<id>": {...}, ...}` for every per-episode advance."""
-    tech_entry = find_child(root, "tech")
-    if tech_entry is None or tech_entry.dir is None:
-        raise ValueError("'tech' table not found in data.{}")
-
-    epis_entry = find_child(root, "epis")
-    if epis_entry is None or epis_entry.dir is None:
-        raise ValueError("'epis' table not found in data.{}")
-
     # episode -> {id -> flavor text}, from `tech.<ep>.<id>.long`
     descriptions: dict[str, dict[str, str]] = {}
-    for ep_entry in tech_entry.dir.children:
-        if ep_entry.kind != "dir" or ep_entry.dir is None:
-            continue
-        ep = ep_entry.tag
-        descriptions[ep] = {}
-        for tag, fields in iter_table_records(data, ep_entry.dir):
+    for ep_dir in subdirs(require_dir(root, "tech")):
+        descriptions[ep_dir.tag] = {}
+        for tag, fields in iter_table_records(data, ep_dir):
             long_text = fv(fields, "long")
             if long_text is not None:
-                descriptions[ep][tag] = long_text
+                descriptions[ep_dir.tag][tag] = long_text
 
     technologies: dict[str, dict[str, Any]] = {}
-    for ep_entry in epis_entry.dir.children:
-        if ep_entry.kind != "dir" or ep_entry.dir is None:
+    for ep_dir in subdirs(require_dir(root, "epis")):
+        ep = ep_dir.tag
+        tech_dir = find_dir(ep_dir, "tech")
+        if tech_dir is None:
             continue
-        ep = ep_entry.tag
-
-        ep_tech_entry = find_child(ep_entry.dir, "tech")
-        if ep_tech_entry is None or ep_tech_entry.dir is None:
-            continue
-
-        for tag, fields in iter_table_records(data, ep_tech_entry.dir):
+        for tag, fields in iter_table_records(data, tech_dir):
             technologies[f"{ep}.{tag}"] = {
                 "name": "",
                 "flavor_text": descriptions.get(ep, {}).get(tag, ""),

@@ -134,3 +134,16 @@ def find_dir(node: DirNode, *path: str) -> DirNode | None:
             return None
         node = entry.dir
     return node
+
+
+def require_dir(node: DirNode, *path: str) -> DirNode:
+    """As `find_dir`, but raises ValueError if the directory is missing."""
+    found = find_dir(node, *path)
+    if found is None:
+        raise ValueError(f"'{'.'.join(path)}' not found under '{node.tag}'")
+    return found
+
+
+def subdirs(node: DirNode) -> list[DirNode]:
+    """The child directories of `node`, leaving out its leaves."""
+    return [child.dir for child in node.children if child.dir is not None]

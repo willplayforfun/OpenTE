@@ -18,6 +18,10 @@
 
 namespace opente::data {
 
+/// The `format_version` of the game data this build reads. Goes up together with
+/// `FORMAT_VERSION` in the extractor's `manifest.py`.
+inline constexpr int kGameDataFormatVersion = 2;
+
 struct SpriteEntry {
     std::string id;
     std::string file;
@@ -54,7 +58,8 @@ public:
 class DataRegistry {
 public:
     /// Loads `manifest.json` and every table listed in it from
-    /// `game_data_dir`. Throws `DataError` on missing/unparsable files.
+    /// `game_data_dir`. Throws `DataError` on missing/unparsable files, or if the
+    /// data was made for another version of the game.
     static DataRegistry load(const std::filesystem::path& game_data_dir);
 
     const std::filesystem::path& game_data_dir() const { return game_data_dir_; }

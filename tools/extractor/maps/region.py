@@ -30,7 +30,7 @@ import base64
 import struct
 from typing import Any
 
-from ..containers.container import DirNode, find_child
+from ..containers.container import DirNode, find_dir, require_dir, subdirs
 from ..containers.record import Field, parse_record
 
 # Terrain types (world-and-maps.md). Index into
@@ -120,19 +120,15 @@ def _special_point(fields: dict[str, Any], x: float | None,
 def _grouped_special_points(map_data: bytes, map_root: DirNode) -> list[dict[str, Any]]:
     """Signposts filed in `grou` (the episode-start placement pool) instead of
     `elem`, e.g. both of Lower Egypt's links to Upper Egypt."""
-    grou = find_child(map_root, "grou")
-    if grou is None or grou.dir is None:
+    grou = find_dir(map_root, "grou")
+    if grou is None:
         return []
     points = []
-    for group in grou.dir.children:
-        if group.kind != "dir" or group.dir is None:
-            continue
-        for child in group.dir.children:
-            if child.kind != "dir" or child.dir is None:
-                continue
-            fields, _next_off = parse_record(map_data, child.dir.offset)
+    for group in subdirs(grou):
+        for record in subdirs(group):
+            fields, _next_off = parse_record(map_data, record.offset)
             if getattr(fields.get("type"), "value", None) == "sppi":
-                points.append(_special_point(fields, *_decode_loca(map_data, child.dir.offset, fields)))
+                points.append(_special_point(fields, *_decode_loca(map_data, record.offset, fields)))
     return points
 
 
@@ -215,19 +211,14 @@ def _decode_loca(data: bytes, header_off: int, fields: dict[str, Field]) -> tupl
 def _load_city_names(data: bytes, data_root: DirNode, culture: str) -> dict[int, str]:
     """Returns `{1-based index: city name}` from `Data/data.{}`'s
     `beac.<culture>` table."""
-    beac_entry = find_child(data_root, "beac")
-    if beac_entry is None or beac_entry.dir is None:
-        return {}
-    cset_entry = find_child(beac_entry.dir, culture)
-    if cset_entry is None or cset_entry.dir is None:
+    culture_dir = find_dir(data_root, "beac", culture)
+    if culture_dir is None:
         return {}
 
     names: dict[int, str] = {}
-    for child in cset_entry.dir.children:
-        if child.kind != "dir" or child.dir is None:
-            continue
-        idx = struct.unpack_from("<I", data, child.abs_off + 4)[0]
-        fields, _next_off = parse_record(data, child.dir.offset)
+    for record in subdirs(culture_dir):
+        idx = struct.unpack_from("<I", data, record.offset + 4)[0]
+        fields, _next_off = parse_record(data, record.offset)
         name_field = fields.get("name")
         # Guard: only store if value is a real string (field.value can be None
         # for unrecognised field encodings; storing None would cause
@@ -240,13 +231,11 @@ def _load_city_names(data: bytes, data_root: DirNode, culture: str) -> dict[int,
 
 def get_map_culture(map_data: bytes, map_root: DirNode) -> str:
     """Return the first `regi.cult` value found in the map file, or ``''``."""
-    elem_entry = find_child(map_root, "elem")
-    if elem_entry is None or elem_entry.dir is None:
+    elem = find_dir(map_root, "elem")
+    if elem is None:
         return ""
-    for child in elem_entry.dir.children:
-        if child.kind != "dir" or child.dir is None:
-            continue
-        fields, _next_off = parse_record(map_data, child.dir.offset)
+    for record in subdirs(elem):
+        fields, _next_off = parse_record(map_data, record.offset)
         tf = fields.get("type")
         if tf is None:
             continue
@@ -274,16 +263,14 @@ def extract_map(
     `tables/episodes.py` (used for region `id`/`name`); `data_data`/
     `data_root` are `Data/data.{}` (used to resolve city names via `beac`).
     """
-    mapp_entry = find_child(map_root, "mapp")
-    if mapp_entry is None or mapp_entry.dir is None:
-        raise ValueError("'mapp' not found in map file")
-    mapp_fields, _next_off = parse_record(map_data, mapp_entry.dir.offset)
+    mapp = require_dir(map_root, "mapp")
+    mapp_fields, _next_off = parse_record(map_data, mapp.offset)
 
     width = mapp_fields["wide"].value
     height = mapp_fields["high"].value
 
     terr_field = mapp_fields["terr"]
-    terr_off = mapp_entry.dir.offset + terr_field.raw_rel
+    terr_off = mapp.offset + terr_field.raw_rel
     raw_terrain = map_data[terr_off:terr_off + terr_field.size]
     terrain_types = bytes(_terrain_type_for_value(v) for v in raw_terrain)
 
@@ -293,30 +280,24 @@ def extract_map(
     texture_indices = bytes(_texture_page(v) for v in raw_terrain)
 
     alti_field = mapp_fields["alti"]
-    alti_off = mapp_entry.dir.offset + alti_field.raw_rel
+    alti_off = mapp.offset + alti_field.raw_rel
     raw_alti = map_data[alti_off:alti_off + alti_field.size]
 
     # Per-tile network connectivity, 6 bytes a tile, matching world::TileConnectivity.
-    connectivity_grid = _decode_path_brid(map_data, mapp_entry.dir.offset, mapp_fields, width, height)
-
-    elem_entry = find_child(map_root, "elem")
-    if elem_entry is None or elem_entry.dir is None:
-        raise ValueError("'elem' not found in map file")
+    connectivity_grid = _decode_path_brid(map_data, mapp.offset, mapp_fields, width, height)
 
     decorations: list[dict[str, Any]] = []
     bepe_records: list[dict[str, Any]] = []
     regi_records: list[dict[str, Any]] = []
     special_points: list[dict[str, Any]] = []
 
-    for child in elem_entry.dir.children:
-        if child.kind != "dir" or child.dir is None:
-            continue
-        fields, _next_off = parse_record(map_data, child.dir.offset)
+    for record in subdirs(require_dir(map_root, "elem")):
+        fields, _next_off = parse_record(map_data, record.offset)
         type_field = fields.get("type")
         if type_field is None:
             continue  # the table's "+1 spillover" trailing directory header
         elem_type = type_field.value
-        x, y = _decode_loca(map_data, child.dir.offset, fields)
+        x, y = _decode_loca(map_data, record.offset, fields)
 
         if elem_type == "flop":
             culture = getattr(fields.get("cult"), "value", None) or ""

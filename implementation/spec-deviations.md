@@ -165,18 +165,13 @@ justification is asserted rather than confirmed.
 - **Spec**: [entities.md](../spec/entities.md) "Pathfinding" → "Cost"
 - **What the spec says**: The original's A* pathfinder uses uniform cost
   (1000/tile, network-agnostic) — network choice doesn't bias route search.
-  The `movement_costs` table (from `epis.<ep>.path`) is real, decoded data,
-  but **what consumes it in the original is unidentified**. The clone uses
-  `movement_costs` as A* edge costs, which is framed as an unconfirmed
-  stand-in.
-- **What's needed**: Find what game system actually reads the movement-costs
-  data. It could be UI cost estimates, AI route scoring, or per-network
-  speed — not routing.
-- **Impact**: If the original routes uniformly, the clone's cost-biased A*
-  produces different trade routes — merchants would prefer existing roads in
-  the clone but not in the original. This is a gameplay-visible difference.
-- **Note**: `movement_costs` is now known to be the construction price table
-  (EXE `0x5469c0`); whether routing also reads it is unchecked.
+  The `path_prices` table (from `epis.<ep>.path`) is the price of laying a path
+  (EXE `0x5469c0`). Whether route search reads it as well is unchecked.
+- **What's needed**: Check whether anything besides construction reads that
+  table before giving it a role in routing.
+- **Impact**: If the original routes uniformly, price-biased A* would produce
+  different trade routes — merchants would prefer existing roads in the clone
+  but not in the original. This is a gameplay-visible difference.
 - **Status**: **Open**.
 
 ### 11. Path-cache invalidation scope

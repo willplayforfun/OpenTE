@@ -165,31 +165,15 @@ goal) request:
   item 10): the original's actual A* `DefaultCostCalculator` used a flat
   per-tile cost of 1000 for every network type — i.e. for the *vehicle
   pathfinder itself*, network choice doesn't bias the route search; routing
-  is uniform-cost. Separately, `epis.<ep>.path` (now decoded as
-  `episodes.json.movement_costs`, see [data-model.md](data-model.md)) gives
-  real, per-pathway-type, per-underlying-network costs (e.g. a
-  Trail-network transporter pays 2 to cross open ground but 0 if a road is
-  already there; a Canal-network transporter pays 20-50 off-canal but 0
-  on-canal). These are **two different systems**, and **`movement_costs`'s
-  real consumer in the original was never identified** — it could be UI cost
-  estimates, AI route scoring, or per-network speed rather than A* cost.
+  is uniform-cost. `episodes.json.path_prices` (`epis.<ep>.path`, see
+  [data-model.md](data-model.md)) is the price of *laying* a path. Whether route
+  search reads it too has not been checked, so don't use it as an edge cost
+  until it has: merchants would then prefer existing roads where the original
+  may route straight across open ground, which players would notice.
 
-  The clone currently uses `movement_costs` as its A* edge-cost table (keyed
-  by the transporter's `path_type` and the destination tile's network). **This
-  is a stand-in pending identification of `movement_costs`'s real consumer,
-  not a confirmed-deliberate departure from the original.** If the original
-  really does route uniformly and only varies *speed* by network/transporter,
-  then AI merchants and the player's pathfinder in the original take routes
-  the clone's `movement_costs`-weighted A* would never choose (e.g. the
-  original might happily route across open ground where the clone insists on
-  detouring via an existing road) — a player-visible difference in trade-route
-  behavior, not just an internal implementation detail. Until
-  `movement_costs`'s consumer is found, do not treat the clone's
-  richer-routing choice as settled; see Open questions. Per-network
-  *speed* (tiles/tick, from `transporters.json`'s `by_episode.<ep>.speed`,
-  see `transporters.json`) remains a separate *transporter* property controlling how fast a
-  given path is traversed regardless of how this gap resolves. Diagonal steps
-  cost `sqrt(2) * base_cost` as usual.
+  Per-network *speed* (tiles/tick, from `transporters.json`'s
+  `by_episode.<ep>.speed`) is a separate *transporter* property controlling how
+  fast a given path is traversed. Diagonal steps cost `sqrt(2) * base_cost`.
 - **Heuristic**: Chebyshev or octile distance to the goal (admissible for
   8-directional uniform-cost grids).
 - **Multi-network paths**: a merchant may need to traverse Trail then Road

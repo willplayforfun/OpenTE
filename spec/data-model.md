@@ -65,7 +65,7 @@ second config file.
 
 ```json
 {
-  "format_version": 1,
+  "format_version": 2,
   "generated_by": "opente-extract 0.1.0",
   "source_game_version": "...",
   "sprites": [
@@ -297,7 +297,7 @@ The largest/most structurally complex table. Per episode:
     "demand": {
       "dwel": { "rice": { "weight": 1, "amount": 4 }, "slkc": { "weight": 1, "amount": 6 } }
     },
-    "movement_costs": {
+    "path_prices": {
       "trai": { "none": 2, "road": 0, "trai": 0, "rail": 0, "cana": 50, "wate": 50 },
       "road": { "none": 5, "road": 0, "trai": 3, "rail": 0, "cana": 50, "wate": 50 },
       "rail": { "none": 0, "road": 0, "trai": 0, "rail": 0, "cana": 0, "wate": 0 },
@@ -345,19 +345,12 @@ The largest/most structurally complex table. Per episode:
   the shape is solid). This directly drives
   [simulation.md](simulation.md)'s production/consumption model — no more
   "raw bytes" placeholder.
-- **`movement_costs`** (original `epis.<ep>.path`, renamed from
-  `trade_paths` — it is **not** trade routes) is **resolved**: a
-  per-pathway-type movement-cost matrix. Each key (`trai`/`road`/`rail`/
-  `cana`) is a pathway/network type a transporter can use; its value gives
-  the cost of traversing a tile carrying that network type, indexed by
-  *which* underlying network is present on the tile
-  (`none`/`road`/`trai`/`rail`/`cana`/`wate`). E.g. `trai.none=2` (crossing
-  open ground costs 2 for a Trail-network transporter) but `trai.road=0`
-  (free if a road is already there); `cana.none=20`, `cana.road=50` (canal
-  transporters pay heavily off-canal). See
-  [world-and-maps.md](world-and-maps.md)/[entities.md](entities.md) for how
-  this interacts with the original's separately-decoded (and uniform-cost)
-  A* `DefaultCostCalculator`.
+- **`path_prices`** (original `epis.<ep>.path`): the price per tile of laying a
+  path. Each key (`trai`/`road`/`rail`/`cana`) is the type being laid; its value
+  gives the price by what is already on the tile
+  (`none`/`road`/`trai`/`rail`/`cana`/`wate`). E.g. a road costs 5 on open
+  ground, 3 over a trail and nothing over a road. See
+  [input.md](input.md) "Pathway construction".
 
 Fields used by the map views: `map_art` (Episode Map art name,
 `a_ui/wmap/<map_art>`), `rank` (Merchant Prince value; the screen shows it
@@ -520,6 +513,6 @@ would want to tweak.
 - **`game` table** (global engine constants like cursor timing/UI colors) —
   not modeled; the clone has its own UI/engine config.
 
-(Resolved: `epis.<ep>.dmnd` -> `demand`, `epis.<ep>.path` -> `movement_costs`,
+(Resolved: `epis.<ep>.dmnd` -> `demand`, `epis.<ep>.path` -> `path_prices`,
 and transporter speed/capacity/network-access -> `transporters.json`'s
 `by_episode.<ep>.speed` — see "Table catalog" above.)

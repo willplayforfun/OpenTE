@@ -5,6 +5,8 @@
 #include <imgui_impl_sdl2.h>
 #include <imgui_impl_sdlrenderer2.h>
 
+#include <string>
+
 #include "core/paths.h"
 #include "gameplay/gameplay_scene.h"
 #include "ui/main_menu_scene.h"
@@ -15,6 +17,12 @@ namespace opente::core {
 
 namespace {
 constexpr const char* kWindowTitle = "OpenTE";
+
+/// Tells the player why the game cannot start.
+void show_startup_error(SDL_Window* window, const std::string& message) {
+    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", message.c_str());
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kWindowTitle, message.c_str(), window);
+}
 }  // namespace
 
 App::App() = default;
@@ -57,20 +65,17 @@ bool App::init(const std::filesystem::path& executable_path) {
     const std::optional<std::filesystem::path> game_data_dir =
         find_game_data_dir(executable_path);
     if (!game_data_dir) {
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                    "No game_data/ directory found next to the executable. "
-                    "Run the extractor first (see tools/extractor/main.py). "
-                    "Continuing with no map loaded.");
-        return true;
+        show_startup_error(window_, "There is no game_data folder next to the game.\n\n"
+                                    "Run the extractor first.");
+        return false;
     }
 
     try {
         registry_ = data::DataRegistry::load(*game_data_dir);
     } catch (const std::exception& e) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                     "Failed to load game data from '%s': %s",
-                     game_data_dir->string().c_str(), e.what());
-        return true;
+        show_startup_error(window_, "The game data in " + game_data_dir->string() +
+                                        " could not be loaded.\n\n" + e.what());
+        return false;
     }
 
     IMGUI_CHECKVERSION();
@@ -200,9 +205,11 @@ App::~App() {
     main_menu_.reset();
     gameplay_scene_.reset();
 
-    ImGui_ImplSDLRenderer2_Shutdown();
-    ImGui_ImplSDL2_Shutdown();
-    ImGui::DestroyContext();
+    if (ImGui::GetCurrentContext()) {  // not there if `init` failed
+        ImGui_ImplSDLRenderer2_Shutdown();
+        ImGui_ImplSDL2_Shutdown();
+        ImGui::DestroyContext();
+    }
 
     if (renderer_) SDL_DestroyRenderer(renderer_);
     if (window_)   SDL_DestroyWindow(window_);

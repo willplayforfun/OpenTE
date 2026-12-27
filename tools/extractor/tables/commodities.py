@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..containers.container import DirNode, find_child, read_record
+from ..containers.container import DirNode, read_record, require_dir
 from ..containers.record import parse_record
 
 
@@ -20,16 +20,13 @@ def extract_commodities(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]
     reaches the table's own trailing directory header. The end can't be found by
     tag, as a record's id may equal the table's.
     """
-    comm_entry = find_child(root, "comm")
-    if comm_entry is None or comm_entry.dir is None:
-        raise ValueError("'comm' table not found in data.{}")
-    comm_node = comm_entry.dir
+    comm_dir = require_dir(root, "comm")
 
-    table_off = min(child.abs_off for child in comm_node.children)
+    table_off = min(child.abs_off for child in comm_dir.children)
 
     commodities: dict[str, dict[str, Any]] = {}
     off = table_off
-    while off < comm_node.offset:
+    while off < comm_dir.offset:
         flag, tag, _rel, _count = read_record(data, off)
         if flag != 1:
             break

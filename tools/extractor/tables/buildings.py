@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..containers.container import DirNode, find_child
+from ..containers.container import DirNode, find_dir, require_dir
 from ..containers.record import parse_record
 from ..sprites.buildings import find_flag_offsets
 from .common import fv, iter_table_records
@@ -42,20 +42,11 @@ def _get_footprint(bldg_data: bytes, bldg_root: DirNode,
        culture that has the building.
     """
     def _read_futx_futy(culture_key: str, bldg_key: str) -> dict[str, int] | None:
-        ce = find_child(bldg_root, culture_key)
-        if ce is None or ce.dir is None:
-            return None
-        be = find_child(ce.dir, bldg_key)
-        if be is None or be.dir is None:
-            return None
-        rot0 = find_child(be.dir, "rot0")
-        if rot0 is None or rot0.dir is None:
-            return None
         for layer in ("terr", "regi"):
-            le = find_child(rot0.dir, layer)
-            if le is None or le.dir is None:
+            layer_dir = find_dir(bldg_root, culture_key, bldg_key, "rot0", layer)
+            if layer_dir is None:
                 continue
-            fields, _ = parse_record(bldg_data, le.abs_off)
+            fields, _ = parse_record(bldg_data, layer_dir.offset)
             fx = fields.get("futx")
             fy = fields.get("futy")
             if fx is not None and fy is not None:
@@ -101,23 +92,15 @@ def extract_buildings(data: bytes, root: DirNode,
         container), not from `data.{}`. Pass `bldg_data`/`bldg_root` to get
         real dimensions; without them every building defaults to 1×1.
     """
-    bldg_entry = find_child(root, "bldg")
-    if bldg_entry is None or bldg_entry.dir is None:
-        raise ValueError("'bldg' table not found in data.{}")
-    data_bldg_root = bldg_entry.dir
-
-    defa_entry = find_child(data_bldg_root, "defa")
-    if defa_entry is None or defa_entry.dir is None:
-        raise ValueError("'bldg.defa' table not found in data.{}")
-    defa_records = {tag: fields for tag, fields in iter_table_records(data, defa_entry.dir)}
+    table = require_dir(root, "bldg")
+    defa_records = dict(iter_table_records(data, require_dir(table, "defa")))
 
     buildings: dict[str, dict[str, Any]] = {}
     for culture in CULTURE_SETS:
-        cset_entry = find_child(data_bldg_root, culture)
-        if cset_entry is None or cset_entry.dir is None:
+        culture_dir = find_dir(table, culture)
+        if culture_dir is None:
             continue
-
-        for tag, fields in iter_table_records(data, cset_entry.dir):
+        for tag, fields in iter_table_records(data, culture_dir):
             base_fields = defa_records.get(tag, {})
             look = fv(fields, "look")
 
@@ -158,9 +141,5 @@ def extract_buildings(data: bytes, root: DirNode,
 def extract_map_colors(data: bytes, root: DirNode) -> dict[str, list[int]]:
     """`game.colo` RGB triples. `unse` paints the buildings hidden in the
     Region Map's map keys; `pla1`..`pla4` are the player colours."""
-    game = find_child(root, "game")
-    colo = find_child(game.dir, "colo") if game and game.dir else None
-    if colo is None or colo.dir is None:
-        raise ValueError("'game.colo' table not found in data.{}")
     return {tag: [fv(fields, c, 0) for c in ("redd", "gree", "blue")]
-            for tag, fields in iter_table_records(data, colo.dir)}
+            for tag, fields in iter_table_records(data, require_dir(root, "game", "colo"))}

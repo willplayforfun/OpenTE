@@ -13,19 +13,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..containers.container import DirNode, find_child
+from ..containers.container import DirNode, require_dir
 from .common import iter_table_records
 
 
 def extract_events(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
     """Returns `{event_id: {"name": ..., "params": {...}}, ...}` for every
     record in `even`."""
-    even_entry = find_child(root, "even")
-    if even_entry is None or even_entry.dir is None:
-        raise ValueError("'even' table not found in data.{}")
-
     events: dict[str, dict[str, Any]] = {}
-    for tag, fields in iter_table_records(data, even_entry.dir):
+    for tag, fields in iter_table_records(data, require_dir(root, "even")):
         params = {name: field.value for name, field in fields.items() if name != "name"}
         events[tag] = {
             "name": fields.get("name").value if "name" in fields else "",

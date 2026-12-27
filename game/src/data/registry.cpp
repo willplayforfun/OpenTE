@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <fstream>
+#include <string>
 
 namespace opente::data {
 
@@ -61,6 +62,10 @@ DataRegistry DataRegistry::load(const std::filesystem::path& game_data_dir) {
 
     const std::filesystem::path manifest_path = game_data_dir / "manifest.json";
     registry.manifest_ = read_json(manifest_path).get<Manifest>();
+    if (registry.manifest_.format_version != kGameDataFormatVersion)
+        throw DataError("The data has format version " +
+                        std::to_string(registry.manifest_.format_version) + ", but the game needs " +
+                        std::to_string(kGameDataFormatVersion) + ". Run the extractor again.");
 
     for (const TableEntry& entry : registry.manifest_.tables) {
         const nlohmann::json table = read_json(game_data_dir / entry.file);

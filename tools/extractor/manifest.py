@@ -2,9 +2,9 @@
 the game executable.
 
 `format_version` lets the game detect a stale or incompatible `game_data/`
-directory (e.g. produced by an older extractor) and prompt the user to
-re-run extraction. Bump it whenever the layout or schema of `game_data/`
-changes in a way the game needs to know about.
+directory (e.g. produced by an older extractor) and refuse to load it. Bump it,
+and `kGameDataFormatVersion` in the game's `data/registry.h`, whenever the
+layout or schema of `game_data/` changes in a way the game needs to know about.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 
 
 @dataclass

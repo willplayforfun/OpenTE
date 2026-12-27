@@ -8,13 +8,13 @@ See `spec/data-model.md` ("`tables/episodes.json`").
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
-from ..containers.container import DirNode, find_child
+from ..containers.container import DirNode, find_dir, require_dir, subdirs
 from ..containers.record import parse_record
 from .common import fv, iter_table_records
 
-_MOVEMENT_NETWORKS = ("none", "road", "trai", "rail", "cana", "wate")
+_PATH_PRICE_COLUMNS = ("none", "road", "trai", "rail", "cana", "wate")
 
 
 def _extract_inputs(inpu_value: Any) -> list[dict[str, Any]]:
@@ -79,11 +79,11 @@ def _extract_demand(data: bytes, dmnd_dir: DirNode) -> dict[str, dict[str, dict[
     return demand
 
 
-def _extract_movement_costs(data: bytes, path_dir: DirNode) -> dict[str, dict[str, Any]]:
-    movement_costs: dict[str, dict[str, Any]] = {}
-    for tag, fields in iter_table_records(data, path_dir):
-        movement_costs[tag] = {net: fv(fields, net, 0) for net in _MOVEMENT_NETWORKS}
-    return movement_costs
+def _extract_path_prices(data: bytes, path_dir: DirNode) -> dict[str, dict[str, Any]]:
+    """`path.<type>`: the price per tile of laying a path of that type, by what
+    is already on the tile."""
+    return {tag: {column: fv(fields, column, 0) for column in _PATH_PRICE_COLUMNS}
+            for tag, fields in iter_table_records(data, path_dir)}
 
 
 def _extract_regions(data: bytes, regi_dir: DirNode) -> list[dict[str, Any]]:
@@ -122,32 +122,16 @@ def _extract_players(data: bytes, play_dir: DirNode) -> list[dict[str, Any]]:
 
 def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
     """Returns `{episode_id: {...}, ...}` for every episode in `epis`."""
-    epis_entry = find_child(root, "epis")
-    if epis_entry is None or epis_entry.dir is None:
-        raise ValueError("'epis' table not found in data.{}")
-
     episodes: dict[str, dict[str, Any]] = {}
-    for ep_entry in epis_entry.dir.children:
-        if ep_entry.kind != "dir" or ep_entry.dir is None:
-            continue
-        ep = ep_entry.tag
-        ep_dir = ep_entry.dir
-
+    for ep_dir in subdirs(require_dir(root, "epis")):
+        ep = ep_dir.tag
         ep_fields, _next_off = parse_record(data, ep_dir.offset)
 
-        comm_entry = find_child(ep_dir, "comm")
-        merc_entry = find_child(ep_dir, "merc")
-        tech_entry = find_child(ep_dir, "tech")
-        dmnd_entry = find_child(ep_dir, "dmnd")
-        path_entry = find_child(ep_dir, "path")
-        regi_entry = find_child(ep_dir, "regi")
-        play_entry = find_child(ep_dir, "play")
-        sign_entry = find_child(ep_dir, "sign")
+        def table(tag: str, extract: Callable[[bytes, DirNode], Any], missing: Any) -> Any:
+            table_dir = find_dir(ep_dir, tag)
+            return extract(data, table_dir) if table_dir is not None else missing
 
-        technologies = []
-        if tech_entry is not None and tech_entry.dir is not None:
-            technologies = [f"{ep}.{tag}" for tag, _fields in iter_table_records(data, tech_entry.dir)]
-
+        technologies = table("tech", iter_table_records, [])
         episodes[ep] = {
             "name": fv(ep_fields, "titl", ""),
             "desc": fv(ep_fields, "desc", ""),
@@ -169,14 +153,14 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
             "late_tick": fv(ep_fields, "late", 0),
             "trade_ratio": fv(ep_fields, "itra", 0),
             "late_trade_ratio": fv(ep_fields, "ltra", 0),
-            "signs": _extract_signs(data, sign_entry.dir) if sign_entry and sign_entry.dir else {},
-            "regions": _extract_regions(data, regi_entry.dir) if regi_entry and regi_entry.dir else [],
-            "commodities": _extract_commodities(data, comm_entry.dir) if comm_entry and comm_entry.dir else {},
-            "merchants": _extract_merchants(data, merc_entry.dir) if merc_entry and merc_entry.dir else [],
-            "technologies": technologies,
-            "demand": _extract_demand(data, dmnd_entry.dir) if dmnd_entry and dmnd_entry.dir else {},
-            "players": _extract_players(data, play_entry.dir) if play_entry and play_entry.dir else [],
-            "movement_costs": _extract_movement_costs(data, path_entry.dir) if path_entry and path_entry.dir else {},
+            "signs": table("sign", _extract_signs, {}),
+            "regions": table("regi", _extract_regions, []),
+            "commodities": table("comm", _extract_commodities, {}),
+            "merchants": table("merc", _extract_merchants, []),
+            "technologies": [f"{ep}.{tag}" for tag, _fields in technologies],
+            "demand": table("dmnd", _extract_demand, {}),
+            "players": table("play", _extract_players, []),
+            "path_prices": table("path", _extract_path_prices, {}),
         }
 
     return episodes

@@ -360,7 +360,7 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
     j.at("technologies").get_to(e.technologies);
     e.commodities = j.value("commodities", nlohmann::json::object());
     e.demand = j.value("demand", nlohmann::json::object());
-    e.path_prices = j.value("movement_costs", std::map<std::string, PathPrices>{});
+    e.path_prices = j.value("path_prices", std::map<std::string, PathPrices>{});
     e.players = j.value("players", std::vector<EpisodePlayer>{});
     // A field can be null. The type of `fallback` is the type read.
     const auto number = [&j]<typename T>(const char* key, T fallback) {

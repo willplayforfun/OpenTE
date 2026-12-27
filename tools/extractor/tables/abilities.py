@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..containers.container import DirNode, find_child
+from ..containers.container import DirNode, require_dir
 from ..containers.record import iter_records
 from .common import fv
 
@@ -19,15 +19,12 @@ _NUM_ABILITIES = 13
 
 def extract_abilities(data: bytes, root: DirNode) -> list[dict[str, Any]]:
     """Returns a 13-element list (index 0-12) of ability dicts."""
-    abil_entry = find_child(root, "abil")
-    if abil_entry is None or abil_entry.dir is None:
-        raise ValueError("'abil' table not found in data.{}")
-    abil_node = abil_entry.dir
+    abil_dir = require_dir(root, "abil")
 
-    table_off = min(child.abs_off for child in abil_node.children)
+    table_off = min(child.abs_off for child in abil_dir.children)
 
     abilities: list[dict[str, Any]] = []
-    for idx, (_tag, _off, fields) in enumerate(iter_records(data, table_off, len(abil_node.children))):
+    for idx, (_tag, _off, fields) in enumerate(iter_records(data, table_off, len(abil_dir.children))):
         if idx >= _NUM_ABILITIES:
             break  # the 14th "record" is the table's own directory spillover
         abilities.append({

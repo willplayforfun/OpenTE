@@ -1,5 +1,9 @@
 # Simulation
 
+> **Out of date (2026-12-26):** the economy sections below misread several
+> parts of the model (demand, stock, population, substitution). Do not
+> implement from them; they are to be rewritten before Stage 4.
+
 This document specifies the clone's per-tick simulation: the economy
 (price/stock) model, production/consumption, technology progression, and
 the episode/event system. The economy formula is **deliberately ported**

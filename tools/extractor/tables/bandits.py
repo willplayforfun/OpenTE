@@ -6,18 +6,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..containers.container import DirNode, find_child
+from ..containers.container import DirNode, require_dir
 from .common import fv, iter_table_records
 
 
 def extract_bandits(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
     """Returns `{bandit_id: {...}, ...}` for every record in `band`."""
-    band_entry = find_child(root, "band")
-    if band_entry is None or band_entry.dir is None:
-        raise ValueError("'band' table not found in data.{}")
-
     bandits: dict[str, dict[str, Any]] = {}
-    for tag, fields in iter_table_records(data, band_entry.dir):
+    for tag, fields in iter_table_records(data, require_dir(root, "band")):
         bandits[tag] = {
             "name": fv(fields, "name", ""),
             "desc": fv(fields, "desc", ""),

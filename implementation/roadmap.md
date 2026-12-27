@@ -23,7 +23,9 @@ sources in the RE project's `flags-re.md`). `game_data` must be re-extracted.
 Workshop flags hang still until Stage 4 gives them production: they must wave
 while the workshop is producing.
 
-**Next: Stage 4** (economy simulation). Settle its open rules first (see Stage 4).
+**Next: Stage 4** (economy simulation). The core rules are decoded (RE project's
+`economy-re.md`) and differ from the current spec: rewrite `spec/simulation.md`
+and settle the remaining open rules before coding.
 
 **Region Map and Episode Map** (keys 2 and 3, bottom-bar buttons) are
 implemented and checked by the owner; see [ui.md](../spec/ui.md) "Map views".
@@ -244,7 +246,7 @@ delete them — git history retains the record).
 
 **Note (2026-06-11):** Stage 1's map extraction and Stage 4's
 economy/production work can use real decoded data: `episodes.json.demand` (per-building commodity demand),
-`episodes.json.movement_costs` (the price of laying each pathway type), and
+`episodes.json.path_prices` (the price of laying each pathway type), and
 `transporters.json.by_episode.<ep>` (per-episode transporter
 speed/capacity/network-access) are all resolved — see
 [data-model.md](../spec/data-model.md)'s Table catalog. Terrain-band ->
