@@ -209,10 +209,14 @@ the inputs still missing.
 
 ### Resource buildings
 
-On each finished unit the owner pays `cost` and the unit is offered for sale.
-A building the local player does not own continues if `profitable(rfuz)`;
-otherwise it stops unless its good's price has risen over the price history. A
-stopped one restarts under the same test. `rfuz = 0.2`.
+Farms, mines and other resource buildings cannot be owned.
+
+On each finished unit `cost` is charged and the unit is offered for sale. The
+building continues if `profitable(rfuz)`; otherwise it stops unless its good's
+price has risen over the price history. A stopped one restarts under the same
+test. `rfuz = 0.2`.
+
+**Open:** with no owner, who pays `cost` and receives the sale money.
 
 ## Population
 

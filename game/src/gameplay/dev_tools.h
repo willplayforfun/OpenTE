@@ -35,6 +35,7 @@ public:
     std::function<void(const std::string& id)> on_episode_selected;
     std::function<void(int index)> on_region_selected;
     std::function<void(float zoom)> on_zoom_selected;
+    std::function<void(const std::string& building_id)> on_spawn_selected;
 
     void toggle() { show_main_ = !show_main_; }
     void render(SDL_Renderer* renderer, render::FontCache& fonts, const State& state);
@@ -45,6 +46,7 @@ public:
 private:
     void render_main(const State& state);
     void render_episode_section(const State& state);
+    void render_spawn_section(const State& state);
     void render_terrain_section(render::TerrainRenderer& terrain);
     void render_interface_section(const State& state);
     void render_font_test(SDL_Renderer* renderer, render::FontCache& fonts);

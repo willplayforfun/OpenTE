@@ -23,6 +23,9 @@ sources in the RE project's `flags-re.md`). `game_data` must be re-extracted.
 Workshop flags hang still until Stage 4 gives them production: they must wave
 while the workshop is producing.
 
+The dev tools can spawn farms, mines and other resource buildings, to set up
+markets for testing. Episodes don't create their starting ones yet.
+
 **Next: Stage 4** (economy simulation).
 [simulation.md](../spec/simulation.md) has the market rules; settle any point it
 marks **Open** before implementing that point.

@@ -18,6 +18,12 @@ namespace opente::sim {
 bool build(GameSession& session, const data::DataRegistry& registry, int region_index,
            const std::string& building_id, int x, int y, int owner);
 
+/// Developer tool: puts down a resource building, unowned and free, destroying
+/// the dwellings under it. Returns nullptr, or the `uist.mess.<code>` key of why
+/// it may not stand there.
+const char* spawn_resource(GameSession& session, const data::DataRegistry& registry,
+                           int region_index, const std::string& building_id, int x, int y);
+
 /// Lays a planned path in the region it was planned for, paid by the family
 /// numbered `owner`. Dwellings in its way are destroyed. Returns false, changing
 /// nothing, if they cannot afford it.

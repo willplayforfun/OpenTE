@@ -195,8 +195,16 @@ void ConstructionController::sync_build_menu() {
 // Input
 // ---------------------------------------------------------------------------
 
+void ConstructionController::begin_spawn(const std::string& building_id) {
+    cancel_and_deselect();
+    mode_.enter_building(building_id);
+    spawning_ = true;
+    sync_build_menu();
+}
+
 void ConstructionController::on_item_selected(const std::string& id) {
     if (id.empty()) return;
+    spawning_ = false;
     if (std::find(kPathTypes.begin(), kPathTypes.end(), id) != kPathTypes.end()) {
         mode_.enter_trail(id);
         start_path_plan(id);
@@ -215,10 +223,20 @@ void ConstructionController::on_item_selected(const std::string& id) {
     sync_build_menu();
 }
 
-void ConstructionController::on_left_click() { finish_click(mode_.on_left_click()); }
+void ConstructionController::on_left_click() {
+    if (spawning_) {
+        const char* refusal = sim::spawn_resource(*session_, *registry_, region_index_,
+                                                  mode_.selected_id(), mode_.cursor_tx(),
+                                                  mode_.cursor_ty());
+        if (refusal) messages_->show(refusal);
+        return;
+    }
+    finish_click(mode_.on_left_click());
+}
 
 void ConstructionController::on_right_click() {
     mode_.on_right_click();
+    if (!mode_.is_active()) spawning_ = false;
     finish_click(std::nullopt);
 }
 
@@ -238,6 +256,7 @@ void ConstructionController::apply(const ConstructionResult& result) {
 
 void ConstructionController::cancel() {
     mode_.exit();
+    spawning_ = false;
     path_plan_.reset();
     cursor_plan_.reset();
     sync_build_menu();
@@ -352,8 +371,12 @@ std::vector<render::OverlayTileSet> ConstructionController::building_overlays() 
 
     render::OverlayTileSet own = footprint_overlay(placed);
     own.exclusion_shape_id = placed.radius;
-    own.is_valid = pinned || !world::check_placement(region(), registry_->buildings(), type->second,
-                                                     placed.x, placed.y, session_->money());
+    const char* refusal =
+        spawning_ ? world::check_spawn(region(), registry_->buildings(), type->second, placed.x,
+                                       placed.y)
+                  : world::check_placement(region(), registry_->buildings(), type->second,
+                                           placed.x, placed.y, session_->money());
+    own.is_valid = pinned || !refusal;
     own.show_footprint = !pinned;  // its sprite is there instead
     overlays.push_back(own);
 

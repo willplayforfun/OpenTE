@@ -22,6 +22,11 @@ PlacedBuilding make_placed(const std::string& id, const data::Building& type, in
 const char* check_placement(const Region& region, const BuildingTable& table,
                             const data::Building& type, int x, int y, int money);
 
+/// As `check_placement` for a resource building, which no one buys: only the
+/// ground must be free and suitable, inside a market's radius or not.
+const char* check_spawn(const Region& region, const BuildingTable& table,
+                        const data::Building& type, int x, int y);
+
 /// Dwellings give way to whatever is built over them.
 bool is_dwelling(const BuildingTable& table, const PlacedBuilding& b);
 

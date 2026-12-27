@@ -4,6 +4,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <map>
+#include <utility>
 
 #include "render/iso.h"
 #include "ui/hud.h"
@@ -29,6 +31,9 @@ void DevTools::render_main(const State& state) {
 
     if (ImGui::CollapsingHeader("Episode", ImGuiTreeNodeFlags_DefaultOpen))
         render_episode_section(state);
+    ImGui::Separator();
+
+    if (ImGui::CollapsingHeader("Spawn farms and mines")) render_spawn_section(state);
     ImGui::Separator();
 
     if (ImGui::CollapsingHeader("Terrain")) render_terrain_section(state.terrain);
@@ -82,6 +87,25 @@ void DevTools::render_episode_section(const State& state) {
             if (ImGui::Selectable(state.world.region(i).name().c_str(), selected))
                 on_region_selected(i);
             if (selected) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndListBox();
+    }
+}
+
+void DevTools::render_spawn_section(const State& state) {
+    ImGui::TextWrapped("Pick one, then left-click the map. Right-click or Escape stops.");
+
+    const std::string& culture = state.world.region(state.region_index).culture_set();
+    std::map<std::pair<std::string, std::string>, std::string> by_name;  // (name, id) -> id
+    for (const auto& [id, building] : state.registry.buildings())
+        if (building.type == "bres" && building.culture_set == culture)
+            by_name.emplace(std::make_pair(building.name, id), id);
+
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginListBox("##spawnlist", ImVec2(0, 160))) {
+        for (const auto& [key, id] : by_name) {
+            const std::string label = key.first + "##" + id;
+            if (ImGui::Selectable(label.c_str())) on_spawn_selected(id);
         }
         ImGui::EndListBox();
     }

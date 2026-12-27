@@ -241,6 +241,13 @@ const char* check_placement(const Region& region, const BuildingTable& table,
     return nullptr;
 }
 
+const char* check_spawn(const Region& region, const BuildingTable& table,
+                        const data::Building& type, int x, int y) {
+    const PlacedBuilding placed = make_placed("", type, x, y);
+    if (const char* why = check_footprint(region, table, type, placed)) return why;
+    return type.aqua ? check_shore(region, type, placed) : nullptr;
+}
+
 std::vector<bool> path_blockers(const Region& region, const BuildingTable& table,
                                 const std::string& path_type) {
     std::vector<bool> blocked(static_cast<std::size_t>(region.width()) * region.height());

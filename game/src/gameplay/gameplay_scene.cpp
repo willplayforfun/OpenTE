@@ -51,6 +51,10 @@ GameplayScene::GameplayScene(SDL_Window* window,
     dev_tools_.on_episode_selected = [this](const std::string& id) { dev_episode_ = id; };
     dev_tools_.on_region_selected = [this](int index) { activate_region(index); };
     dev_tools_.on_zoom_selected = [this](float zoom) { set_zoom_centered(zoom); };
+    dev_tools_.on_spawn_selected = [this](const std::string& id) {
+        set_view(View::Terrain);
+        construction_.begin_spawn(id);
+    };
 
     signpost_windows_.on_travel = [this](int region, int tx, int ty) {
         set_view(View::Terrain);
@@ -433,6 +437,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                     return true;
                 break;
             }
+            if (io.WantCaptureMouse) return false;  // a click on a developer window
             const SDL_Point tile = pick_tile_from_mouse(event.button.x, event.button.y);
             construction_.on_mouse_move(tile.x, tile.y);
             if (event.button.button == SDL_BUTTON_LEFT) construction_.on_left_click();

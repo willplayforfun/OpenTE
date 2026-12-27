@@ -53,6 +53,10 @@ public:
     /// The menu's right edge on the UI canvas, 0 while it is closed.
     int build_menu_right() const;
 
+    /// Developer tool: each left click puts down this resource building, unowned
+    /// and free, until cancelled.
+    void begin_spawn(const std::string& building_id);
+
     /// Abandons the construction. The menu stays open.
     void cancel();
     /// As `cancel`, and the menu no longer highlights the building or path.
@@ -106,6 +110,7 @@ private:
     std::set<std::string> shown_tips_;
 
     ConstructionMode mode_;
+    bool spawning_ = false;  // `mode_` holds a building from `begin_spawn`
     std::optional<world::PathwayPlan> path_plan_;
     std::optional<world::PathwayPlan> cursor_plan_;  // for the tile below
     int cursor_plan_tx_ = -1;
