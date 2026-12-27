@@ -11,15 +11,13 @@ namespace opente::ui {
 static constexpr SDL_Color kGold   = {252, 189,  47, 255};
 // Hover/pressed text: plain white.
 static constexpr SDL_Color kWhite  = {255, 255, 255, 255};
-// Greyed-out for disabled buttons.
-static constexpr SDL_Color kDim    = {100,  75,  19, 160};
 // Drop shadow behind all button text.
 static constexpr SDL_Color kShadow = {  0,   0,   0, 255};
 const MainMenuScene::Button MainMenuScene::kButtons[] = {
     // id      rect                    label           pt  enabled
     {"game", {655, 135, 354, 30}, "New Game",    24, true },
     {"load", {655, 184, 354, 30}, "Load Game",   24, true },
-    {"tuto", {655, 239, 354, 30}, "Tutorial",    24, true },
+    {"tuto", {655, 239, 354, 30}, "Learn to Play", 24, true },
     {"quit", {655, 293, 354, 30}, "Quit",        24, true },
     {"save", {655, 344, 354, 30}, "Save Game",   24, false},  // not implemented
     {"resu", {655, 395, 354, 30}, "Resume",      24, false},  // needs a game
@@ -120,18 +118,17 @@ void MainMenuScene::render_background() {
 
 void MainMenuScene::render_buttons() {
     for (int i = 0; i < kButtonCount; ++i) {
+        // Unavailable buttons are not shown; the others keep their places.
+        if (!enabled(i)) continue;
         const Button& btn = kButtons[i];
-        const bool is_hovered = (hovered_ == i) && enabled(i);
-        const bool is_pressed = (pressed_ == i) && enabled(i);
+        const bool is_hovered = hovered_ == i;
+        const bool is_pressed = pressed_ == i;
 
         render::BitmapFont* font = fonts_.get("seri", btn.font_pt);
         if (!font) continue;
 
-        // Disabled → dim gold; hover/press → white; normal → gold.
-        SDL_Color color;
-        if (!enabled(i))    color = kDim;
-        else if (is_hovered || is_pressed) color = kWhite;
-        else                color = kGold;
+        // Hover/press → white; normal → gold.
+        const SDL_Color color = is_hovered || is_pressed ? kWhite : kGold;
 
         // Labels are left-aligned, so large and small buttons share one edge.
         int text_x    = btn.rect.x;

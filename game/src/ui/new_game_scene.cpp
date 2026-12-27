@@ -172,7 +172,12 @@ bool NewGameScene::handle_event(const SDL_Event& event) {
             const bool arrow = pressed_.part == Part::Up || pressed_.part == Part::Down;
             if (target == pressed_) {
                 if (is_button(target.part)) audio_->button_up();
-                if (!arrow) activate(target);
+                // Double-clicking the selected episode is the same as Select.
+                if (target.part == Part::Row && target.index == selected_ &&
+                    event.button.clicks >= 2)
+                    activate({Part::Select});
+                else if (!arrow)
+                    activate(target);
             }
             pressed_ = {};
             hovered_ = hit(event.button.x, event.button.y);

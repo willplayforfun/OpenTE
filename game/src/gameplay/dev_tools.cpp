@@ -43,6 +43,8 @@ DevTools::DevTools()
 void DevTools::render(SDL_Renderer* renderer, render::FontCache& fonts, const State& state) {
     if (show_font_test_) render_font_test(renderer, fonts);
     if (show_main_) render_main(state);
+    if (show_spawn_) render_spawn(state);
+    if (show_advance_) render_advance(state);
     if (show_lighting_) render_lighting(state.terrain);
 }
 
@@ -54,10 +56,8 @@ void DevTools::render_main(const State& state) {
         render_episode_section(state);
     ImGui::Separator();
 
-    if (ImGui::CollapsingHeader("Spawn farms and mines")) render_spawn_section(state);
-    ImGui::Separator();
-
-    if (ImGui::CollapsingHeader("Test advance pop-up")) render_advance_section(state);
+    if (ImGui::Button("Spawn farms and mines...")) show_spawn_ = true;
+    if (ImGui::Button("Test advance pop-up...")) show_advance_ = true;
     ImGui::Separator();
 
     if (ImGui::CollapsingHeader("Terrain")) render_terrain_section(state.terrain);
@@ -116,7 +116,10 @@ void DevTools::render_episode_section(const State& state) {
     }
 }
 
-void DevTools::render_spawn_section(const State& state) {
+void DevTools::render_spawn(const State& state) {
+    ImGui::SetNextWindowSize({scaled(320), 0}, ImGuiCond_FirstUseEver);
+    ImGui::Begin("Spawn farms and mines", &show_spawn_);
+    follow_ui_scale();
     ImGui::TextWrapped("Pick one, then left-click the map. Right-click or Escape stops.");
 
     const std::string& culture = state.world.region(state.region_index).culture_set();
@@ -133,9 +136,13 @@ void DevTools::render_spawn_section(const State& state) {
         }
         ImGui::EndListBox();
     }
+    ImGui::End();
 }
 
-void DevTools::render_advance_section(const State& state) {
+void DevTools::render_advance(const State& state) {
+    ImGui::SetNextWindowSize({scaled(320), 0}, ImGuiCond_FirstUseEver);
+    ImGui::Begin("Test advance pop-up", &show_advance_);
+    follow_ui_scale();
     ImGui::TextWrapped("Pick one to see its pop-up. Its buttons only close it.");
     ImGui::SetNextItemWidth(-1);
     if (ImGui::BeginListBox("##advancelist", ImVec2(0, scaled(160)))) {
@@ -145,6 +152,7 @@ void DevTools::render_advance_section(const State& state) {
         }
         ImGui::EndListBox();
     }
+    ImGui::End();
 }
 
 void DevTools::render_terrain_section(render::TerrainRenderer& terrain) {

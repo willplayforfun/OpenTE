@@ -49,14 +49,16 @@ public:
 private:
     void render_main(const State& state);
     void render_episode_section(const State& state);
-    void render_spawn_section(const State& state);
-    void render_advance_section(const State& state);
+    void render_spawn(const State& state);
+    void render_advance(const State& state);
     void render_terrain_section(render::TerrainRenderer& terrain);
     void render_interface_section(const State& state);
     void render_font_test(SDL_Renderer* renderer, render::FontCache& fonts);
     void render_lighting(render::TerrainRenderer& terrain);
 
     bool show_main_         = false;
+    bool show_spawn_        = false;
+    bool show_advance_      = false;
     bool show_lighting_     = false;
     bool show_font_test_    = false;
     bool show_zoom_overlay_ = false;

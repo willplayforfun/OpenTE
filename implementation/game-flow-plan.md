@@ -52,8 +52,9 @@ Also settled (2026-12-26):
 - A new game opens centred on the chosen family's headquarters.
 - Confirming "Abandon Game" ends the old game at once; cancelling out of New
   Game then returns to the main menu with nothing to resume.
-- Escape on the New Game screens does what Cancel does. The mouse wheel and
-  double-click do nothing.
+- Escape on the New Game screens does what Cancel does. The mouse wheel does
+  nothing. Double-click does nothing, except (owner, 2026-12-27) that on the
+  selected episode it does what Select does.
 
 ## Ownership flags (done)
 
