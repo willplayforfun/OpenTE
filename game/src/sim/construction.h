@@ -24,6 +24,11 @@ bool build(GameSession& session, const data::DataRegistry& registry, int region_
 const char* spawn_resource(GameSession& session, const data::DataRegistry& registry,
                            int region_index, const std::string& building_id, int x, int y);
 
+/// Puts `placed`, a building of `type`, on the map: the dwellings under it go,
+/// as does the decoration, and the ground changes. Nothing is checked or paid.
+void put_up(world::Region& region, const data::DataRegistry& registry,
+            const data::Building& type, world::PlacedBuilding placed);
+
 /// Lays a planned path in the region it was planned for, paid by the family
 /// numbered `owner`. Dwellings in its way are destroyed. Returns false, changing
 /// nothing, if they cannot afford it.

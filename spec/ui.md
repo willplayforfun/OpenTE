@@ -261,12 +261,22 @@ shows the tip `uist.mess.bmar` / `rivp`.
 While a building is being placed, every existing market's radius is drawn in
 yellow; the pending market's own radius is orange.
 
-### Tech/advance dialog
+### Advances
 
-List of researchable technologies for the current episode
-([data-model.md](data-model.md)'s `technologies.json`), filtered to those
-with `available_at_tick <= current_tick` and not yet researched. Shows cost
-and `unlocks` summary; clicking researches (deducts cost).
+**Panel** (toolbar button; the clock keeps running): two lists, "New Advances"
+(for sale, then those another family keeps) and "Owned" (bought first, then free
+or licensed), each in the episode's order. Selecting a row shows the advance's
+name and a description: prerequisites, pathways, transporters, buildings and
+commodities it brings, then its text. A for-sale row has a Purchase button; an
+advance the family has alone has a License button when there are rivals. A
+button that would do nothing is not shown. Flag marks show who has an exclusive
+advance.
+
+**Pop-up** "A New Advance": when a paid advance goes on sale and the family can
+pay, with Purchase and Reject. The clock stands still while it is open.
+Rejected or unaffordable advances are announced by a message.
+
+The rules are in [simulation.md](simulation.md) "Advances".
 
 ## Notifications / toasts
 

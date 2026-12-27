@@ -230,7 +230,9 @@ struct Technology {
     std::string episode;
     int cost = 0;
     int available_at_tick = 0;
+    std::vector<std::string> prerequisites;  // technology ids
     TechnologyUnlocks unlocks;
+    int exclusive_ticks = 0;  // how long its first buyer has it alone
 };
 
 inline void from_json(const nlohmann::json& j, Technology& t) {
@@ -239,7 +241,12 @@ inline void from_json(const nlohmann::json& j, Technology& t) {
     t.episode = j.value("episode", "");
     t.cost = j.value("cost", 0);
     t.available_at_tick = j.value("available_at_tick", 0);
+    t.prerequisites = j.value("prerequisites", std::vector<std::string>{});
     j.at("unlocks").get_to(t.unlocks);
+    if (const auto extra = j.find("extra"); extra != j.end()) {
+        const auto excl = extra->find("excl");
+        if (excl != extra->end() && excl->is_number()) t.exclusive_ticks = excl->get<int>();
+    }
 }
 
 // --- episodes.json -------------------------------------------------------------
@@ -251,6 +258,8 @@ struct EpisodeRegion {
     std::string music;
     int x = 0;
     int y = 0;
+    // How many buildings of each of the map's site groups stand, by group.
+    std::vector<int> quotas;
 };
 
 inline void from_json(const nlohmann::json& j, EpisodeRegion& r) {
@@ -260,6 +269,7 @@ inline void from_json(const nlohmann::json& j, EpisodeRegion& r) {
     r.music = j.value("music", "");
     r.x = j.value("x", 0);
     r.y = j.value("y", 0);
+    r.quotas = j.value("quotas", std::vector<int>{});
 }
 
 struct Merchant {

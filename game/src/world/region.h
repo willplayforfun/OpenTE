@@ -75,6 +75,7 @@ struct PlacedBuilding {
     int height = 1;
     int radius = 0;  // market radius shape (4/6/8/10); 0 = not a market
     int owner = 0;   // the family's `play` record number (1-4); 0 = unowned
+    int rotation = 0;  // which way it faces, 0-3
 };
 
 class Region {
@@ -149,6 +150,11 @@ public:
     }
 
     const std::vector<MapRegion>& regions() const { return regions_; }
+    /// The places where buildings may yet appear. A new game first holds every
+    /// one the map names; `sim::populate` leaves those still to be unlocked.
+    const std::vector<BuildingSite>& sites() const { return sites_; }
+    void set_sites(std::vector<BuildingSite> sites) { sites_ = std::move(sites); }
+
     const std::vector<Decoration>& decorations() const { return decorations_; }
     const std::vector<City>& cities() const { return cities_; }
     const std::vector<SpecialPoint>& special_points() const { return special_points_; }
@@ -171,6 +177,7 @@ private:
     std::vector<PlacedBuilding> buildings_;
     std::vector<City> cities_;
     std::vector<SpecialPoint> special_points_;
+    std::vector<BuildingSite> sites_;
 };
 
 }  // namespace opente::world

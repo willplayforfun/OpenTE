@@ -27,6 +27,11 @@ const char* check_placement(const Region& region, const BuildingTable& table,
 const char* check_spawn(const Region& region, const BuildingTable& table,
                         const data::Building& type, int x, int y);
 
+/// Whether a building of `type` can appear by itself at `(x, y)`: every tile
+/// must suit it and hold no path, signpost or building, dwellings included.
+/// Decoration does not count.
+bool site_clear(const Region& region, const data::Building& type, int x, int y);
+
 /// Dwellings give way to whatever is built over them.
 bool is_dwelling(const BuildingTable& table, const PlacedBuilding& b);
 

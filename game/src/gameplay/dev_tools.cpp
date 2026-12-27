@@ -57,6 +57,9 @@ void DevTools::render_main(const State& state) {
     if (ImGui::CollapsingHeader("Spawn farms and mines")) render_spawn_section(state);
     ImGui::Separator();
 
+    if (ImGui::CollapsingHeader("Test advance pop-up")) render_advance_section(state);
+    ImGui::Separator();
+
     if (ImGui::CollapsingHeader("Terrain")) render_terrain_section(state.terrain);
     ImGui::Separator();
     if (ImGui::Button("Lighting controls...")) show_lighting_ = true;
@@ -127,6 +130,18 @@ void DevTools::render_spawn_section(const State& state) {
         for (const auto& [key, id] : by_name) {
             const std::string label = key.first + "##" + id;
             if (ImGui::Selectable(label.c_str())) on_spawn_selected(id);
+        }
+        ImGui::EndListBox();
+    }
+}
+
+void DevTools::render_advance_section(const State& state) {
+    ImGui::TextWrapped("Pick one to see its pop-up. Its buttons only close it.");
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginListBox("##advancelist", ImVec2(0, scaled(160)))) {
+        for (const std::string& id : state.advances) {
+            const std::string label = state.registry.technology(id).name + "##" + id;
+            if (ImGui::Selectable(label.c_str())) on_advance_preview(id);
         }
         ImGui::EndListBox();
     }

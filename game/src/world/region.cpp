@@ -185,6 +185,7 @@ Region Region::load(const std::filesystem::path& path) {
     region.decorations_ = map.decorations;
     region.cities_ = map.cities;
     region.special_points_ = map.special_points;
+    region.sites_ = map.sites;
     return region;
 }
 

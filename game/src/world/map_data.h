@@ -89,6 +89,25 @@ inline void from_json(const nlohmann::json& j, SpecialPoint& p) {
     p.rotation = j.value("rotation", 0);
 }
 
+/// A place a farm, mine, workshop or demand building may stand.
+struct BuildingSite {
+    int group = 0;  // index into the region's quotas
+    std::string culture;
+    std::string spec;  // building id without the culture
+    int rotation = 0;
+    double x = 0;
+    double y = 0;
+};
+
+inline void from_json(const nlohmann::json& j, BuildingSite& s) {
+    j.at("group").get_to(s.group);
+    j.at("culture").get_to(s.culture);
+    j.at("spec").get_to(s.spec);
+    s.rotation = j.value("rotation", 0);
+    s.x = j.value("x", 0.0);
+    s.y = j.value("y", 0.0);
+}
+
 struct TerrainData {
     std::string encoding;
     std::string data;  // base64, encoding-dependent (see region.h)
@@ -161,6 +180,7 @@ struct MapFile {
     std::vector<Decoration> decorations;
     std::vector<City> cities;
     std::vector<SpecialPoint> special_points;
+    std::vector<BuildingSite> sites;
 };
 
 inline void from_json(const nlohmann::json& j, MapFile& m) {
@@ -187,6 +207,8 @@ inline void from_json(const nlohmann::json& j, MapFile& m) {
     m.decorations = j.value("decorations", std::vector<Decoration>{});
     m.cities = j.value("cities", std::vector<City>{});
     m.special_points = j.value("special_points", std::vector<SpecialPoint>{});
+    // Required: maps extracted without it would start with no buildings.
+    j.at("sites").get_to(m.sites);
 }
 
 }  // namespace opente::world

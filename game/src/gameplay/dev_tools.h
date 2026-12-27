@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "data/registry.h"
 #include "render/font_cache.h"
@@ -28,6 +29,7 @@ public:
         int canvas_w;  // UI canvas
         int canvas_h;
         float ui_scale;
+        const std::vector<std::string>& advances;  // ids, the episode's order
     };
 
     DevTools();
@@ -36,6 +38,7 @@ public:
     std::function<void(int index)> on_region_selected;
     std::function<void(float zoom)> on_zoom_selected;
     std::function<void(const std::string& building_id)> on_spawn_selected;
+    std::function<void(const std::string& advance_id)> on_advance_preview;
 
     void toggle() { show_main_ = !show_main_; }
     void render(SDL_Renderer* renderer, render::FontCache& fonts, const State& state);
@@ -47,6 +50,7 @@ private:
     void render_main(const State& state);
     void render_episode_section(const State& state);
     void render_spawn_section(const State& state);
+    void render_advance_section(const State& state);
     void render_terrain_section(render::TerrainRenderer& terrain);
     void render_interface_section(const State& state);
     void render_font_test(SDL_Renderer* renderer, render::FontCache& fonts);

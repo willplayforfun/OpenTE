@@ -30,11 +30,15 @@ void change_ground(world::Region& region, const data::Building& type, int x, int
     else if (type.dirt == "reso") region.set_ground(x, y, 10);
 }
 
-/// Puts `placed` on the map in place of the dwellings under it.
-void put_up(world::Region& region, const data::Building& type, world::PlacedBuilding placed) {
-    // Only dwellings can be in the way here.
-    for (std::size_t i = region.buildings().size(); i-- > 0;)
-        if (overlap(region.buildings()[i], placed)) region.remove_building(i);
+}  // namespace
+
+void put_up(world::Region& region, const data::DataRegistry& registry,
+            const data::Building& type, world::PlacedBuilding placed) {
+    for (std::size_t i = region.buildings().size(); i-- > 0;) {
+        const world::PlacedBuilding& other = region.buildings()[i];
+        if (world::is_dwelling(registry.buildings(), other) && overlap(other, placed))
+            region.remove_building(i);
+    }
 
     for (int ty = placed.y; ty < placed.y + placed.height; ++ty) {
         for (int tx = placed.x; tx < placed.x + placed.width; ++tx) {
@@ -44,8 +48,6 @@ void put_up(world::Region& region, const data::Building& type, world::PlacedBuil
     }
     region.add_building(std::move(placed));
 }
-
-}  // namespace
 
 bool build(GameSession& session, const data::DataRegistry& registry, int region_index,
            const std::string& building_id, int x, int y, int owner) {
@@ -58,7 +60,7 @@ bool build(GameSession& session, const data::DataRegistry& registry, int region_
         return false;
     world::PlacedBuilding placed = world::make_placed(building_id, type, x, y);
     placed.owner = owner;
-    put_up(region, type, std::move(placed));
+    put_up(region, registry, type, std::move(placed));
     payer->money -= type.build_cost;
     return true;
 }
@@ -70,7 +72,7 @@ const char* spawn_resource(GameSession& session, const data::DataRegistry& regis
     const data::Building& type = it->second;
     world::Region& region = session.world().region(region_index);
     if (const char* why = world::check_spawn(region, registry.buildings(), type, x, y)) return why;
-    put_up(region, type, world::make_placed(building_id, type, x, y));
+    put_up(region, registry, type, world::make_placed(building_id, type, x, y));
     return nullptr;
 }
 

@@ -248,19 +248,23 @@ So a town grows when what its people want is cheap and in surplus.
 The house type is random among the dwelling types. Running events apply to the
 new house.
 
-## Technology progression
+## Advances
 
-- Each player has a set of `researched` technology IDs (see
-  [world-and-maps.md](world-and-maps.md) save format).
-- A technology becomes **available to research** once
-  `tick >= available_at_tick` (from `technologies.json`) for the current
-  episode — this models the original's `dela` field (tech offered at a
-  given game-tick).
-- Researching costs `cost` coins, deducted from the player's treasury
-  immediately on research (no original "build queue" complexity needed for
-  techs).
-- On research, `unlocks.buildings`/`.transporters`/`.pathways` become
-  available in the relevant menus ([ui.md](ui.md)) for that player.
+- An advance comes due at tick `available_at_tick` once its prerequisites are
+  held. While a prerequisite is one family's alone, only that family and its
+  licensees can go further.
+- A free advance is then everyone's. A paid one goes on sale.
+- The first buyer of an advance with `extra.excl` > 0 has it alone for that many
+  ticks, after which it is free to all; with 0 a purchase frees it at once.
+- While one family has it alone, it may offer licences. The fee, paid to that
+  family, is the cost times the share of the exclusive time left, in whole
+  twentieths.
+- A family can build what its advances bring (dwellings need none). A pathway
+  type can be laid once any family has its advance.
+- Unowned buildings that an advance brings appear when it first comes into use
+  ([world-and-maps.md](world-and-maps.md) "Starting buildings").
+- Advances free and due on the first day are held, and paid ones on sale, when
+  the game starts.
 
 ## Episodes & events
 

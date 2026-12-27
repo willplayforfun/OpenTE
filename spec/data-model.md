@@ -238,18 +238,15 @@ gameplay numbers.
     "episode": "ep03",
     "cost": 1200,
     "available_at_tick": 600,
+    "prerequisites": [],
     "unlocks": { "buildings": [], "transporters": [], "pathways": [] }
   }
 }
 ```
 
-`excl` (confirmed values: `0` or `600`) is **not** carried forward as-is —
-its purpose is still unconfirmed: `0` consistently appears on the small set
-of "free at start" advances, `600` on the rest, but at least one
-counter-example (`tinc`, `pric=0`) means it's not simply "this advance costs
-money". The extractor should pass it through as an opaque `extra.excl` field
-until its meaning is confirmed, rather than mapping it to a named field that
-might be wrong.
+`name` comes from `tech.<id>`; `flavor_text` is the episode's own where there is
+one, else the common one. `extra.excl` is how many ticks the first buyer has the
+advance alone ([simulation.md](simulation.md) "Advances").
 
 ### `tables/abilities.json` (from `abil`, 13 entries, indices 0-12)
 
@@ -272,7 +269,7 @@ The largest/most structurally complex table. Per episode:
 {
   "ep03": {
     "name": "...",
-    "regions": [ ... ],
+    "regions": [ { "id": "uegy", "quotas": [0, 20, 15], "...": "..." } ],
     "start_year": -2000,
     "end_year": -1150,
     "ticks_per_year": 25,

@@ -3,11 +3,15 @@
 // The state of one game in progress: the world, the clock and calendar, and the
 // families. It has no SDL in it; scenes are views over it.
 
+#include <cstdint>
 #include <memory>
+#include <random>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "data/registry.h"
+#include "sim/advances.h"
 #include "world/world.h"
 
 namespace opente::sim {
@@ -17,6 +21,7 @@ struct NewGameSettings {
     std::string episode_id;
     int family = 0;  // index into the episode's players
     int colour = 1;  // 1..4: yellow, red, blue, teal (`pla1`..`pla4`)
+    std::uint32_t seed = 0;  // for the starting buildings; 0 picks one at random
 };
 
 struct Player {
@@ -40,7 +45,8 @@ public:
     /// Speed codes are 8.8 fixed point, so this is 1x.
     static constexpr int kNormalSpeed = 0x100;
 
-    /// Builds a fresh game. Null if the episode cannot be loaded.
+    /// Builds a fresh game. Null if the episode cannot be loaded. The session
+    /// keeps reading `registry`, which must outlive it.
     static std::unique_ptr<GameSession> start(const data::DataRegistry& registry,
                                               const NewGameSettings& settings);
 
@@ -64,6 +70,16 @@ public:
     long long tick() const { return tick_; }
     int year() const { return year_; }  // negative is BC
 
+    const Advances& advances() const { return advances_; }
+    /// Buys or licenses an advance for the human family. False if it is not on
+    /// sale to them or they cannot pay.
+    bool buy_advance(const std::string& id);
+    /// Offers an advance the human family has alone to the others.
+    void offer_advance(const std::string& id);
+    std::vector<AdvanceEvent> take_advance_events() { return advances_.take_events(); }
+    /// While set, the clock stands still: a question is on screen.
+    void hold_clock(bool held) { held_ = held; }
+
     /// PAUSE toggles; picking a speed also resumes.
     void set_speed(int code);
     int speed() const { return speed_; }
@@ -72,6 +88,10 @@ public:
 private:
     GameSession() = default;
     void step();
+    /// The building quotas of a region, by site group.
+    std::vector<int> quotas(int region_index) const;
+    /// Puts up what the advances that have just come into use allow.
+    void welcome_advances();
     /// Finds the headquarters of `play` record `family` (0-based).
     void find_home(int family);
     /// Puts each headquarters on its region's building list. Those that belong
@@ -79,6 +99,12 @@ private:
     void add_headquarters(const data::DataRegistry& registry);
 
     std::string episode_id_;
+    const data::DataRegistry* registry_ = nullptr;
+    Advances advances_;
+    std::set<std::string> technologies_;  // in use by some family
+    bool populated_ = false;              // the starting buildings are up
+    bool held_ = false;
+    std::mt19937 random_;
     world::World world_;
     std::vector<Player> players_;
     std::size_t human_ = 0;

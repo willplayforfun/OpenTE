@@ -49,6 +49,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
       messages_(registry, view_sprites_, audio),
       construction_(renderer, registry, session, view_sprites_, ui_manager_, messages_,
                     audio),
+      advances_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       signpost_windows_(registry, session.world(), view_sprites_, ui_manager_, audio)
 {
     load_sprites();
@@ -56,6 +57,9 @@ GameplayScene::GameplayScene(SDL_Window* window,
     dev_tools_.on_episode_selected = [this](const std::string& id) { dev_episode_ = id; };
     dev_tools_.on_region_selected = [this](int index) { activate_region(index); };
     dev_tools_.on_zoom_selected = [this](float zoom) { set_zoom_centered(zoom); };
+    dev_tools_.on_advance_preview = [this](const std::string& id) {
+        advances_.preview_dialog(id);
+    };
     dev_tools_.on_spawn_selected = [this](const std::string& id) {
         set_view(View::Terrain);
         construction_.begin_spawn(id);
@@ -83,12 +87,13 @@ GameplayScene::GameplayScene(SDL_Window* window,
         if (tag == "terr") { set_view(View::Terrain); return; }
         if (tag == "regi") { set_view(View::Region); return; }
         if (tag == "worl") { set_view(View::Episode); return; }
-        // The rest toggle the side panels, of which only the build menu exists
-        // yet. The HUD has already updated its active mode.
-        if (tag == "cons" && hud_ptr_->active_mode() == "cons")
-            construction_.open_build_menu(ui_w_, ui_h_);
-        else
-            close_build_menu();
+        // The rest toggle the side panels, of which only the build menu and
+        // Advances exist yet. The HUD has already updated its active mode.
+        const std::string& active = hud_ptr_->active_mode();
+        if (active != "cons") construction_.close_build_menu();
+        if (active != "tech") advances_.close_panel();
+        if (active == "cons") construction_.open_build_menu(ui_w_, ui_h_);
+        if (active == "tech") advances_.open_panel(ui_w_, ui_h_);
     };
     // Top-bar Game-Speed dropdown; code 0 is PAUSE.
     hud->on_speed_selected = [this](int code, const std::string&) {
@@ -135,11 +140,21 @@ void GameplayScene::close_build_menu() {
     if (hud_ptr_->active_mode() == "cons") hud_ptr_->set_active_mode("");
 }
 
+void GameplayScene::close_advances() {
+    advances_.close_panel();
+    if (hud_ptr_->active_mode() == "tech") hud_ptr_->set_active_mode("");
+}
+
+int GameplayScene::panel_right() const {
+    return std::max(construction_.build_menu_right(), advances_.panel_right());
+}
+
 void GameplayScene::set_view(View view) {
     if (view != view_) signpost_windows_.close_all();
     if (view != View::Terrain) {
         close_build_menu();
-        pan_left_ = pan_right_ = pan_up_ = pan_down_ = false;
+        close_advances();
+        pan_left_ =pan_right_ = pan_up_ = pan_down_ = false;
     }
     if (view == View::Region && view_ != View::Region) region_view_.reset();
     view_ = view;
@@ -255,6 +270,7 @@ void GameplayScene::activate_region(int index) {
     const bool reopen_menu = construction_.build_menu_open() && index != active_region_index_;
     if (reopen_menu) construction_.close_build_menu();
     construction_.set_region(index);
+    advances_.set_region(index);
     if (reopen_menu) construction_.open_build_menu(ui_w_, ui_h_);
     signpost_windows_.close_all();
     const bool changed = index != active_region_index_;
@@ -373,6 +389,17 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
     if (io.WantCaptureMouse && event.type == SDL_MOUSEWHEEL)
         return false;
 
+    // A question about a new advance holds everything else up.
+    if (advances_.dialog_open()) {
+        const bool input = event.type == SDL_KEYDOWN || event.type == SDL_KEYUP ||
+                           event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEWHEEL ||
+                           event.type == SDL_MOUSEBUTTONDOWN ||
+                           event.type == SDL_MOUSEBUTTONUP;
+        if (!input) return false;
+        advances_.handle_dialog_event(ui_event);
+        return true;
+    }
+
     std::optional<input::Action> action;
     if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) action = keys_->action(event.key);
     if (action && input::KeyBindings::is_button(*action) && !event.key.repeat)
@@ -393,7 +420,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
 
     if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
         !io.WantCaptureMouse &&
-        messages_.click(ui_manager_.fonts(), construction_.build_menu_right(), ui_w_,
+        messages_.click(ui_manager_.fonts(), panel_right(), ui_w_,
                         ui_event.button.x, ui_event.button.y))
         return true;
 
@@ -413,6 +440,8 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                             construction_.cancel_and_deselect();
                         } else if (construction_.build_menu_open()) {
                             close_build_menu();
+                        } else if (advances_.panel_open()) {
+                            close_advances();
                         } else if (!signpost_windows_.close_top()) {
                             wants_main_menu_ = true;
                         }
@@ -423,6 +452,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                         if (construction_.build_menu_open()) {
                             close_build_menu();
                         } else {
+                            close_advances();
                             hud_ptr_->set_active_mode("cons");
                             construction_.open_build_menu(ui_w_, ui_h_);
                         }
@@ -481,8 +511,11 @@ void GameplayScene::update(float dt) {
     construction_.update(dt);
     update_audio(dt);
     if (!construction_.is_active()) session_->advance(dt * 1000.0);
-    update_hud_state();
     messages_.update(dt);
+    advances_.update(dt);
+    update_hud_state();
+    // Keys let go while the question is up are never seen.
+    if (advances_.dialog_open()) pan_left_ = pan_right_ = pan_up_ = pan_down_ = false;
     const float distance = kPanSpeed * dt / camera_.zoom;
     if (pan_left_)  camera_.world_pixel_offset.x -= distance;
     if (pan_right_) camera_.world_pixel_offset.x += distance;
@@ -543,13 +576,13 @@ void GameplayScene::render() {
             render_hud_overlay();  // before UI widgets so they draw on top
             dev_tools_.render_zoom_overlay(renderer_, ui_manager_.fonts(), camera_.zoom, ui_w_);
             ui_manager_.render();
-            messages_.render(renderer_, ui_manager_.fonts(), construction_.build_menu_right(), ui_w_);
+            messages_.render(renderer_, ui_manager_.fonts(), panel_right(), ui_w_);
             break;
         case View::Region:
             region_view_.render(renderer_, ui_manager_.fonts(), *world_, active_region_index_,
                                  active_terrain_renderer(), region_map_area());
             ui_manager_.render();
-            messages_.render(renderer_, ui_manager_.fonts(), construction_.build_menu_right(), ui_w_);
+            messages_.render(renderer_, ui_manager_.fonts(), panel_right(), ui_w_);
             break;
         case View::Episode: {  // the HUD bars are hidden
             int win_w = 0, win_h = 0;
@@ -560,11 +593,13 @@ void GameplayScene::render() {
             break;
         }
     }
+    advances_.render_dialog(renderer_, ui_manager_.fonts());
     SDL_RenderSetScale(renderer_, 1.0f, 1.0f);
 
     dev_tools_.render(renderer_, ui_manager_.fonts(),
                       {*registry_, *world_, session_->episode_id(), active_region_index_,
-                       active_terrain_renderer(), camera_.zoom, ui_w_, ui_h_, ui_scale_});
+                       active_terrain_renderer(), camera_.zoom, ui_w_, ui_h_, ui_scale_,
+                       session_->advances().ids()});
 }
 
 // ---------------------------------------------------------------------------
@@ -680,7 +715,8 @@ void GameplayScene::render_buildings() {
                          return a.x + a.y + a.width + a.height < b.x + b.y + b.width + b.height;
                      });
     for (const world::PlacedBuilding& b : draws) {
-        if (const render::AnchoredSprite* sprite = building_sprite(b.id))
+        const std::string facing = b.rotation ? ".rot" + std::to_string(b.rotation) : "";
+        if (const render::AnchoredSprite* sprite = building_sprite(b.id + facing))
             draw_on_terrain(*sprite, b.x, b.y);
         if (b.owner != kNoFlags) render_flags(b);
     }

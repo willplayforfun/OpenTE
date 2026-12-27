@@ -12,7 +12,7 @@ from typing import Any, Callable
 
 from ..containers.container import DirNode, find_dir, require_dir, subdirs
 from ..containers.record import parse_record
-from .common import fv, iter_table_records
+from .common import flatten, fv, iter_table_records
 
 _PATH_PRICE_COLUMNS = ("none", "road", "trai", "rail", "cana", "wate")
 
@@ -96,6 +96,8 @@ def _extract_regions(data: bytes, regi_dir: DirNode) -> list[dict[str, Any]]:
             "music": fv(fields, "musi"),
             "x": fv(fields, "xcoo"),
             "y": fv(fields, "ycoo"),
+            # How many buildings of each of the map's site groups stand.
+            "quotas": flatten(fv(fields, "grou")),
         })
     return regions
 

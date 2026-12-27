@@ -248,6 +248,18 @@ const char* check_spawn(const Region& region, const BuildingTable& table,
     return type.aqua ? check_shore(region, type, placed) : nullptr;
 }
 
+bool site_clear(const Region& region, const data::Building& type, int x, int y) {
+    const PlacedBuilding placed = make_placed("", type, x, y);
+    for (int tx = placed.x; tx < placed.x + placed.width; ++tx) {
+        for (int ty = placed.y; ty < placed.y + placed.height; ++ty) {
+            if (check_tile(region, type, tx, ty) || signpost_on(region, tx, ty)) return false;
+            for (const PlacedBuilding& other : region.buildings())
+                if (covers(other, tx, ty)) return false;
+        }
+    }
+    return true;
+}
+
 std::vector<bool> path_blockers(const Region& region, const BuildingTable& table,
                                 const std::string& path_type) {
     std::vector<bool> blocked(static_cast<std::size_t>(region.width()) * region.height());

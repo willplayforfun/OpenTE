@@ -132,6 +132,31 @@ def _grouped_special_points(map_data: bytes, map_root: DirNode) -> list[dict[str
     return points
 
 
+def _building_sites(map_data: bytes, map_root: DirNode) -> list[dict[str, Any]]:
+    """The places a farm, mine, workshop or demand building may stand, from
+    `grou`. Each group's tag is its index into the region's quotas."""
+    grou = find_dir(map_root, "grou")
+    if grou is None:
+        return []
+    sites = []
+    for group in subdirs(grou):
+        index = int.from_bytes(group.tag.encode("latin1"), "big")
+        for record in subdirs(group):
+            fields, _next_off = parse_record(map_data, record.offset)
+            if getattr(fields.get("type"), "value", None) != "regi":
+                continue  # signposts, and the trailing directory header
+            x, y = _decode_loca(map_data, record.offset, fields)
+            sites.append({
+                "group": index,
+                "culture": getattr(fields.get("cult"), "value", None) or "",
+                "spec": getattr(fields.get("spec"), "value", None) or "",
+                "rotation": getattr(fields.get("rota"), "value", None) or 0,
+                "x": x or 0.0,
+                "y": y or 0.0,
+            })
+    return sites
+
+
 def _decode_path_brid(
     map_data: bytes, header_off: int, mapp_fields: dict[str, Field], width: int, height: int
 ) -> bytes:
@@ -230,20 +255,11 @@ def _load_city_names(data: bytes, data_root: DirNode, culture: str) -> dict[int,
 
 
 def get_map_culture(map_data: bytes, map_root: DirNode) -> str:
-    """Return the first `regi.cult` value found in the map file, or ``''``."""
-    elem = find_dir(map_root, "elem")
-    if elem is None:
-        return ""
-    for record in subdirs(elem):
-        fields, _next_off = parse_record(map_data, record.offset)
-        tf = fields.get("type")
-        if tf is None:
-            continue
-        if tf.value == "regi":
-            cv = getattr(fields.get("cult"), "value", None) or ""
-            if cv:
-                return cv
-    return ""
+    """The culture set of a map, from its root record: what is built, named and
+    drawn there. `chi1` if the map names none. (The `cult` of a `regi` element
+    is something else, and differs on some maps.)"""
+    fields, _next_off = parse_record(map_data, map_root.offset)
+    return getattr(fields.get("cult"), "value", None) or "chi1"
 
 
 def extract_map(
@@ -255,7 +271,6 @@ def extract_map(
     episode_regions: list[dict[str, Any]],
     data_data: bytes,
     data_root: DirNode,
-    fallback_culture: str = "",
 ) -> dict[str, Any]:
     """Returns a `maps/<map_id>.json` dict for one `Maps/*.{}` file.
 
@@ -322,7 +337,6 @@ def extract_map(
             special_points.append(_special_point(fields, x, y))
         elif elem_type == "regi":
             regi_records.append({
-                "culture_set": getattr(fields.get("cult"), "value", None) or "",
                 "starting_player": getattr(fields.get("owne"), "value", None) or 0,
                 "x": x or 0.0,
                 "y": y or 0.0,
@@ -331,20 +345,21 @@ def extract_map(
 
     special_points += _grouped_special_points(map_data, map_root)
 
+    culture_set = get_map_culture(map_data, map_root)
+
     regions: list[dict[str, Any]] = []
     for i, regi in enumerate(regi_records):
         ep_region = episode_regions[i] if i < len(episode_regions) else {}
         regions.append({
-            "id": ep_region.get("id", regi["culture_set"]),
-            "culture_set": regi["culture_set"],
+            "id": ep_region.get("id", culture_set),
+            "culture_set": culture_set,
             "starting_player": regi["starting_player"],
             "headquarters": {"x": regi["x"], "y": regi["y"], "rotation": regi["rotation"]},
         })
 
     cities: list[dict[str, Any]] = []
     if bepe_records:
-        culture_set = regi_records[0]["culture_set"] if regi_records else fallback_culture
-        city_names = _load_city_names(data_data, data_root, culture_set) if culture_set else {}
+        city_names = _load_city_names(data_data, data_root, culture_set)
         for bepe in bepe_records:
             # city_names.get(key, fallback) only uses the fallback when the key
             # is absent; use `or` so a stored None also falls back to the string.
@@ -357,8 +372,6 @@ def extract_map(
             })
 
     name = episode_regions[0]["name"] if episode_regions else map_id
-
-    culture_set = regi_records[0]["culture_set"] if regi_records else fallback_culture
 
     return {
         "id": map_id,
@@ -393,4 +406,5 @@ def extract_map(
         "decorations": decorations,
         "cities": cities,
         "special_points": special_points,
+        "sites": _building_sites(map_data, map_root),
     }

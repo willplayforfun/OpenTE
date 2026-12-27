@@ -67,9 +67,11 @@ public:
     void on_mouse_move(int tx, int ty) { mode_.on_mouse_move(tx, ty); }
     void on_left_click();
     void on_right_click();
-    /// Advances the build menu's held scrollbar. Call once a frame.
+    /// Advances the build menu's held scrollbar and lists what new advances
+    /// allow. Call once a frame.
     void update(float dt) {
         if (build_menu_) build_menu_->update(dt);
+        refresh_build_menu();
     }
 
     /// The building waiting for confirmation, if any.
@@ -85,6 +87,7 @@ private:
 
     void load_build_menu_skin(render::SpriteCache& sprites);
     ui::BuildMenuData build_menu_data() const;
+    void refresh_build_menu();
     ui::BuildMenuStrings build_menu_strings() const;
     /// Shows the state of the construction on the menu.
     void sync_build_menu();
@@ -115,6 +118,7 @@ private:
     std::map<std::string, ui::SkinSprite> path_pictures_;  // by path type
     ui::BuildMenu* build_menu_ = nullptr;  // owned by ui_manager_
     std::set<std::string> shown_tips_;
+    unsigned shown_revision_ = 0;  // of the advances the menu lists
 
     ConstructionMode mode_;
     bool spawning_ = false;  // `mode_` holds a building from `begin_spawn`

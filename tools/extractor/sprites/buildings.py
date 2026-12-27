@@ -21,8 +21,9 @@ _ROTATIONS = ("rot0", "rot1", "rot2", "rot3")
 _LAYERS = ("terr", "regi")
 
 
-def _find_pla0(building_dir: DirNode) -> ChildEntry | None:
-    for rot in _ROTATIONS:
+def _find_pla0(building_dir: DirNode,
+               rotations: tuple[str, ...] = _ROTATIONS) -> ChildEntry | None:
+    for rot in rotations:
         for layer in _LAYERS:
             layer_dir = find_dir(building_dir, rot, layer)
             if layer_dir is None:
@@ -106,12 +107,13 @@ def find_flag_offsets(bldg_root: DirNode, culture: str, building_id: str, buildi
 
 
 def _find_building_sprite(bldg_root: DirNode, culture: str, building_id: str,
-                          look: str | None, shared_look: bool) -> ChildEntry | None:
+                          look: str | None, shared_look: bool,
+                          rotations: tuple[str, ...] = _ROTATIONS) -> ChildEntry | None:
     """Returns the leaf of the building's placed sprite, or None."""
     building_dir = find_dir(bldg_root, "cher" if shared_look else culture, look or building_id)
     if building_dir is None:
         return None
-    return _find_pla0(building_dir)
+    return _find_pla0(building_dir, rotations)
 
 
 def extract_building_sprites(bldg_data: bytes, bldg_root: DirNode,
@@ -119,7 +121,8 @@ def extract_building_sprites(bldg_data: bytes, bldg_root: DirNode,
                              output_dir: Path) -> list[SpriteEntry]:
     """Exports every building in every culture set (`buildings` is the exported
     table), the ownership flags and the signposts. The ids are
-    `bldg.<culture>.<building>`, `bldg.flag.pla<colour>.<frame>` and
+    `bldg.<culture>.<building>` (with `.rot<n>` added for each further way it
+    can face), `bldg.flag.pla<colour>.<frame>` and
     `bldg.cher.<signpost>.rot<rotation>`."""
     entries: list[SpriteEntry] = []
 
@@ -132,8 +135,12 @@ def extract_building_sprites(bldg_data: bytes, bldg_root: DirNode,
 
     for key, building in sorted(buildings.items()):
         culture, building_id = key.split(".", 1)
-        export(_find_building_sprite(bldg_root, culture, building_id, building.get("look"),
-                                     building.get("shared_look", False)), f"bldg.{key}")
+        source = (bldg_root, culture, building_id, building.get("look"),
+                  building.get("shared_look", False))
+        export(_find_building_sprite(*source), f"bldg.{key}")
+        if building.get("type") != "sipo":  # signposts are exported below
+            for rotation in _ROTATIONS[1:]:
+                export(_find_building_sprite(*source, (rotation,)), f"bldg.{key}.{rotation}")
     for colour in range(_FLAG_COLOURS):
         for frame in range(_FLAG_FRAMES):
             if not export(_find_flag_frame(bldg_root, colour, frame),

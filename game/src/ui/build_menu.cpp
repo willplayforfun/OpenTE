@@ -125,11 +125,14 @@ BuildMenu::BuildMenu(audio::AudioSystem& audio, ConsSkin skin)
 void BuildMenu::set_data(const BuildMenuData& data) {
     for (int t = 0; t < kNumTabs; ++t)
         tab_entries_[t] = data.tabs[t];
-    // Reset selection state when data changes.
-    selected_id_.clear();
-    selected_row_  = -1;
-    scroll_offset_ = 0;
-    hover_row_     = -1;
+    // The selection stays on the same entry, whose row may have moved.
+    selected_row_ = -1;
+    const auto& entries = active_entries();
+    for (int i = 0; i < static_cast<int>(entries.size()); ++i)
+        if (entries[static_cast<std::size_t>(i)].id == selected_id_) selected_row_ = i;
+    if (selected_row_ < 0) selected_id_.clear();
+    hover_row_ = -1;
+    clamp_scroll();
 }
 
 void BuildMenu::set_strings(BuildMenuStrings strings) {

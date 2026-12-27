@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..containers.container import DirNode, find_dir, require_dir, subdirs
-from .common import fv, iter_table_records
+from .common import flatten, fv, iter_table_records
 
 
 def _as_list(value: Any) -> list[Any]:
@@ -24,9 +24,14 @@ def _as_list(value: Any) -> list[Any]:
 
 def extract_technologies(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
     """Returns `{"<ep>.<id>": {...}, ...}` for every per-episode advance."""
-    # episode -> {id -> flavor text}, from `tech.<ep>.<id>.long`
+    # `tech.<id>` names every advance and describes it; `tech.<ep>.<id>.long`
+    # describes it afresh for one episode.
+    tech_root = require_dir(root, "tech")
+    common = dict(iter_table_records(data, tech_root))
     descriptions: dict[str, dict[str, str]] = {}
-    for ep_dir in subdirs(require_dir(root, "tech")):
+    for ep_dir in subdirs(tech_root):
+        if ep_dir.tag in common and "long" in common[ep_dir.tag]:
+            continue  # an advance, not an episode
         descriptions[ep_dir.tag] = {}
         for tag, fields in iter_table_records(data, ep_dir):
             long_text = fv(fields, "long")
@@ -41,11 +46,13 @@ def extract_technologies(data: bytes, root: DirNode) -> dict[str, dict[str, Any]
             continue
         for tag, fields in iter_table_records(data, tech_dir):
             technologies[f"{ep}.{tag}"] = {
-                "name": "",
-                "flavor_text": descriptions.get(ep, {}).get(tag, ""),
+                "name": fv(common.get(tag, {}), "name", tag),
+                "flavor_text": descriptions.get(ep, {}).get(tag)
+                               or fv(common.get(tag, {}), "long", ""),
                 "episode": ep,
                 "cost": fv(fields, "pric", 0),
                 "available_at_tick": fv(fields, "dela", 0),
+                "prerequisites": [f"{ep}.{i}" for i in flatten(fv(fields, "prer"))],
                 "unlocks": {
                     "buildings": _as_list(fv(fields, "bldg")),
                     "transporters": _as_list(fv(fields, "unit")),

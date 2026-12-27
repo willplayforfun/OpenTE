@@ -32,6 +32,16 @@ def iter_table_records(data: bytes, node: DirNode) -> Iterator[tuple[str, dict[s
         yield tag, fields
 
 
+def flatten(value: Any) -> list[Any]:
+    """A field value as a flat list: references come as one value, a tuple, or a
+    tuple of pairs, depending on their length."""
+    if value is None:
+        return []
+    if not isinstance(value, tuple):
+        return [value]
+    return [item for part in value for item in flatten(part)]
+
+
 def fv(fields: dict[str, Field], name: str, default: Any = None) -> Any:
     """Returns `fields[name].value`, or `default` if `name` isn't present."""
     field = fields.get(name)

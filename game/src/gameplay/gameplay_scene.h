@@ -11,6 +11,7 @@
 #include "audio/audio_system.h"
 #include "core/scene.h"
 #include "data/registry.h"
+#include "gameplay/advances_controller.h"
 #include "gameplay/construction_controller.h"
 #include "gameplay/dev_tools.h"
 #include "gameplay/episode_map_view.h"
@@ -61,6 +62,9 @@ private:
 
     void build_world_views();
     void close_build_menu();
+    void close_advances();
+    /// The right edge of whichever side panel is open, 0 if none.
+    int panel_right() const;
     /// Shows the session's date, speed and treasury on the HUD.
     void update_hud_state();
     void set_view(View view);
@@ -139,7 +143,8 @@ private:
     EpisodeMapView         episode_view_;
     MessageStack           messages_;
     ConstructionController construction_;
-    SignpostWindows        signpost_windows_;
+    AdvancesController     advances_;
+    SignpostWindows       signpost_windows_;
     DevTools               dev_tools_;
 
     bool pan_left_  = false;

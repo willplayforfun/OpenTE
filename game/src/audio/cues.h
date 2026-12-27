@@ -26,6 +26,9 @@ enum class Cue {
     Spend,
     Error,
     Message,
+    // Advances.
+    AdvanceOffered,  // the pop-up opening
+    LicenceOffered,  // the License button
     // Map events, heard from where they happen.
     CharacterPaid,
     CharacterEarned,

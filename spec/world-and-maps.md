@@ -63,12 +63,17 @@ pathfinding ([entities.md](entities.md)) and building placement
   ],
   "special_points": [
     { "id": "wafr", "kind": "spro", "x": 10, "y": 90, "culture": "per2" }
+  ],
+  "sites": [
+    { "group": 1, "culture": "chi1", "spec": "mill", "rotation": 0, "x": 30, "y": 41 }
   ]
 }
 ```
 
 Notes:
 
+- **`culture_set`** is the map's own culture (its root record), which decides
+  what is built, named and drawn there.
 - **`terrain.data`** is a 1-byte-per-tile, row-major grid of **terrain type
   IDs** (0-255), matching the original `mapp.terr` grid 1:1 in spirit. The
   clone defines its **own small enum** of terrain types (e.g. `deep_water`,
@@ -124,11 +129,41 @@ Notes:
 - **`regions`** describe per-player starting areas within a map (some
   episodes are multi-region). `headquarters` is the starting depot/HQ
   placement.
-- **`cities`**/**`special_points`** seed the initial set of named markets
-  and special-resource sites; gameplay then spawns/grows entities on top of
-  these (see [entities.md](entities.md)).
+- **`sites`** are the places a farm, mine, workshop or demand building may
+  stand (see "Starting buildings"). The building is `<culture>.<spec>`; the
+  culture can differ from the map's, as with foreign goods.
 - This format is the **scenario/initial-state** format. **Save games** are a
   separate format layered on top — see "Save format" below.
+
+## Starting buildings
+
+No one places farms, mines, workshops or demand buildings at the start of a
+game: each map names many places for them, in groups, and the episode's region
+says how many of each group stand (`regions[].quotas[group]`). Markets, depots
+and merchants are only ever made by players.
+
+A building is **allowed** if it is a dwelling or a headquarters, or a technology
+the families hold lists it. At the start, technologies that are free, due at
+tick 0 and have their prerequisites are held. Then, per group:
+
+- Sites of buildings not yet allowed wait. Markets are dropped instead.
+- Of the rest, the quota is picked at random and built, without any placement
+  check. The others are gone.
+
+**Later technologies.** A free technology is held by everyone once the clock
+reaches its `available_at_tick` and its prerequisites are held. A paid one is
+held once bought. Either way, for each group with waiting sites for the
+buildings it lists, up to the quota are picked at random (buildings already
+standing do not count against it). A picked site is built on if clear: every
+tile suits the building and holds no path, signpost or building, dwellings
+included; decoration does not matter. A blocked site is passed over for
+another. Only when no clear site is left are blocked ones used, last first: the
+building goes to the first clear spot on the squares around the site, smallest
+first, each walked clockwise from its top-left corner, up to 1000 places.
+
+All of these buildings are unowned. `rotation` (0-3) picks the sprite, `rot0`
+to `rot3`; the footprint does not change. Signposts are filed among the sites in
+the game's data but are always present, so they are in `special_points`.
 
 ## Terrain & the pathway connectivity grid
 

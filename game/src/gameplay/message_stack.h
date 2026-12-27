@@ -22,6 +22,8 @@ public:
 
     /// Adds the `uist.mess.<code>` text. `icon` is a `ui.d_ui.bcmi` sprite.
     void show(const std::string& code, const std::string& icon = "uerr");
+    /// As `show`, with the text already put together.
+    void show_text(const std::string& text, const std::string& icon);
     void update(float dt);
 
     /// `left` and `right` are the edges of the free part of the UI canvas.

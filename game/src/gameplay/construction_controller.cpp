@@ -89,6 +89,13 @@ void ConstructionController::set_region(int region_index) {
     region_index_ = region_index;
 }
 
+void ConstructionController::refresh_build_menu() {
+    if (build_menu_ && shown_revision_ != session_->advances().revision()) {
+        shown_revision_ = session_->advances().revision();
+        build_menu_->set_data(build_menu_data());
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Build menu
 // ---------------------------------------------------------------------------
@@ -114,18 +121,35 @@ void ConstructionController::load_build_menu_skin(render::SpriteCache& sprites) 
 }
 
 ui::BuildMenuData ConstructionController::build_menu_data() const {
+    // What the advances allow: a path type once any family has its advance, a
+    // building once the human family can use one that brings it.
+    const sim::Advances& advances = session_->advances();
+    const int family = session_->human().number;
+    std::set<std::string> paths;
+    std::set<std::string> buildings = {"dwel"};  // needs no advance
+    for (const std::string& id : advances.ids()) {
+        const data::TechnologyUnlocks& unlocks = registry_->technology(id).unlocks;
+        if (advances.held_by_anyone(id))
+            paths.insert(unlocks.pathways.begin(), unlocks.pathways.end());
+        if (sim::usable(advances.standing(id, family)))
+            buildings.insert(unlocks.buildings.begin(), unlocks.buildings.end());
+    }
+
     ui::BuildMenuData data;
-    data.tabs[0] = {
+    const ui::BuildMenuEntry path_entries[] = {
         {"trai", "Trail",    "", 0, true},
         {"road", "Road",     "", 0, true},
         {"rail", "Railway",  "", 0, true},
         {"cana", "Canal",    "", 0, true},
     };
+    for (const ui::BuildMenuEntry& entry : path_entries)
+        if (paths.contains(entry.id)) data.tabs[0].push_back(entry);
 
     // The other tabs list the region's own culture set, by building type.
     const std::string& culture = region().culture_set();
     for (const auto& [id, building] : registry_->buildings()) {
         if (building.culture_set != culture) continue;
+        if (!buildings.contains(id.substr(id.rfind('.') + 1))) continue;
         int tab = -1;
         if (building.type == "mark") tab = 1;
         else if (building.type == "bdep" || building.type == "ware") tab = 2;
@@ -161,6 +185,7 @@ void ConstructionController::open_build_menu(int canvas_w, int canvas_h) {
     if (build_menu_) return;
 
     auto menu = std::make_unique<ui::BuildMenu>(*audio_, menu_skin_);
+    shown_revision_ = session_->advances().revision();
     menu->set_data(build_menu_data());
     menu->set_strings(build_menu_strings());
     menu->set_path_sprites(path_pictures_);

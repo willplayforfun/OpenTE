@@ -34,6 +34,7 @@ add_executable(opente
     src/gameplay/construction_mode.cpp
     src/gameplay/construction_controller.cpp
     src/gameplay/dev_tools.cpp
+    src/gameplay/advances_controller.cpp
     src/gameplay/message_stack.cpp
     src/gameplay/signpost_window.cpp
     src/gameplay/signpost_windows.cpp
@@ -42,6 +43,8 @@ add_executable(opente
     src/data/registry.cpp
     src/sim/construction.cpp
     src/sim/game_session.cpp
+    src/sim/advances.cpp
+    src/sim/population.cpp
     src/render/font.cpp
     src/render/font_cache.cpp
     src/render/anchored_sprite.cpp
@@ -57,6 +60,9 @@ add_executable(opente
     src/ui/panel.cpp
     src/ui/manager.cpp
     src/ui/hud.cpp
+    src/ui/advance_dialog.cpp
+    src/ui/advances_panel.cpp
+    src/ui/scroll_area.cpp
     src/ui/build_menu.cpp
     src/ui/main_menu_scene.cpp
     src/ui/confirm_dialog.cpp

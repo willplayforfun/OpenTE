@@ -23,8 +23,17 @@ sources in the RE project's `flags-re.md`). `game_data` must be re-extracted.
 Workshop flags hang still until Stage 4 gives them production: they must wave
 while the workshop is producing.
 
-The dev tools can spawn farms, mines and other resource buildings, to set up
-markets for testing. Episodes don't create their starting ones yet.
+**Starting buildings** (`sim/population.*`, see
+[world-and-maps.md](../spec/world-and-maps.md) "Starting buildings"): each game
+starts with its farms, mines, workshops, demand buildings and dwellings, and free
+technologies add theirs as they arrive. `game_data` must be re-extracted. The
+dev tools can still spawn resource buildings.
+
+**Advances** (`sim/advances.*`, see [simulation.md](../spec/simulation.md) and
+[ui.md](../spec/ui.md) "Advances"): panel, pop-up, messages and build-menu lock
+are in, not yet checked by the owner. `game_data` must be re-extracted (advance
+names, region cultures). Missing: the panel's hover hints, computer families as
+buyers. `ep02.twhe` never arrives (its prerequisite is not in the episode).
 
 **Next: Stage 4** (economy simulation).
 [simulation.md](../spec/simulation.md) has the market rules; settle any point it
@@ -60,7 +69,7 @@ placement and its messages in game.
 Deliberate deviations: build mode stays active after a pathway; the building
 footprint turns red on illegal spots.
 
-Not done: build menu gating by technology, difficulty choice (medium is used),
+Not done: difficulty choice (medium is used),
 11 buildings without a sprite (`mon1`/`mon2` markets and caravansary,
 `eur3`/`eur4` school).
 
@@ -153,8 +162,7 @@ starting money, market radius highlights and on-screen messages. The rules are
 in [input.md](../spec/input.md) and the RE project's
 `building-placement-re.md`; the owner has tested it in game.
 
-Carried forward: build menu gating by technology (Stage 6), difficulty choice,
-the 11 missing sprites.
+Carried forward: difficulty choice, the 11 missing sprites.
 
 ## Stage 3 — Pathways & connectivity — DONE
 
@@ -200,8 +208,7 @@ react.
 
 ## Stage 6 — Technology, episodes, events
 
-- Tech research UI + unlock-gating of build menu
-  ([simulation.md](../spec/simulation.md), [ui.md](../spec/ui.md)).
+- ~~Advances UI + unlock-gating of build menu~~ done early.
 - Episode definition loading (`episodes.json`), episode-end condition.
 - A small set of scripted/random events with real `EventEffect`
   implementations (start with 2-3, e.g. a price-shock event and a
@@ -245,8 +252,6 @@ delete them — git history retains the record).
 | Terrain band -> terrain-type mapping is coarse/approximate | Stage 1 | [world-and-maps.md](../spec/world-and-maps.md) Open questions |
 | ~~Road/trail tiles use flat debug overlay, not real connection-sprite variants~~ **RESOLVED** — Stage D network decal pass fully implemented: `TileConnectivity` struct, three LUT arrays (`kTrailLUT`/`kCanalLUT`/`kRailLUT`), per-culture network atlases (`terrain.<c>.trail1`/`trail2`/`canal`/`rail`) extracted and loaded, `render_network_decal()` / `draw_network_conn()` in `terrain_renderer.cpp`. Construction-mode preview uses `render_preview_path()` (rasterizes segments on-the-fly, no Region mutation). | Stage 3 | [rendering.md](../spec/rendering.md) |
 | Merchant orders issued manually, no AI | Stage 5 | [opponent-ai.md](../spec/opponent-ai.md) |
-| Only the headquarters and player-built buildings are in `Region::buildings()`; buildings pre-placed on a map are not yet loaded into it | Stage 2 | [world-and-maps.md](../spec/world-and-maps.md) |
-| Starting buildings/resources/merchants for a region: extract real `enti` table from a matching save where available; otherwise scatter `bres` per `epis.<ep>.regi.<id>.grou` quotas on non-water tiles | Stage 1 | RE episode population (`documentation/00-roadmap.md` §10, in progress) |
 | UI is flat-color placeholders; UI sprites (`a_ui`/`d_ui`/`m_ui`) are extracted but not wired into widgets | All UI stages | [ui.md](../spec/ui.md) Open questions (extraction done, wiring pending) |
 | Single-region only | Stages 1-7 | Stage 8 |
 | Shore-overlay UV mapping (`kShoreUvIndex` cell -> diamond-quad UV rect) is a documented square-to-diamond approximation pending visual validation against the original; edge-blend (`tran` atlas, Stage B) per-direction corner rotation (`kEdgeBlendK`) is now derived from `0x42acf0`'s disassembly but the vertex-to-screen-corner and array-slot-to-direction conventions are assumed, not confirmed -- pending visual validation, and only the `ep01_china`/`chi1` `tran` atlas is extracted (other palettes' `tran`/`tr14`/`tr15`/`tr17` not yet per-episode); ~~"decal" pass (Stage D) deferred indefinitely pending Stage 3 pathway rendering~~ **Stage D DONE** (see row above) | Stage 1 (terrain-blending-plan.md Stages A-C/D/E done) | [rendering.md](../spec/rendering.md#texture-edge-blending-and-shore-overlays), [terrain-blending-plan.md](terrain-blending-plan.md) |
