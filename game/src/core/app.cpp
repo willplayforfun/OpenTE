@@ -5,6 +5,7 @@
 #include <imgui_impl_sdl2.h>
 #include <imgui_impl_sdlrenderer2.h>
 
+#include <cmath>
 #include <string>
 
 #include "core/paths.h"
@@ -22,6 +23,26 @@ constexpr const char* kWindowTitle = "OpenTE";
 void show_startup_error(SDL_Window* window, const std::string& message) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", message.c_str());
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kWindowTitle, message.c_str(), window);
+}
+
+/// Sizes the developer windows' font and spacing for a UI scale. The font is
+/// rebuilt at the new size rather than stretched, so it stays sharp. Must not be
+/// called between ImGui's NewFrame and Render.
+void scale_dev_ui(float scale) {
+    ImFontConfig font;
+    font.SizePixels  = std::round(13.0f * scale);  // the built-in font is 13px
+    font.OversampleH = 1;
+    font.OversampleV = 1;
+    font.PixelSnapH  = true;
+
+    ImGui_ImplSDLRenderer2_DestroyFontsTexture();  // remade by the next frame
+    ImGui::GetIO().Fonts->Clear();
+    ImGui::GetIO().Fonts->AddFontDefault(&font);
+
+    ImGuiStyle style;
+    ImGui::StyleColorsDark(&style);
+    style.ScaleAllSizes(scale);
+    ImGui::GetStyle() = style;
 }
 }  // namespace
 
@@ -81,7 +102,6 @@ bool App::init(const std::filesystem::path& executable_path) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
-    ImGui::StyleColorsDark();
     ImGui_ImplSDL2_InitForSDLRenderer(window_, renderer_);
     ImGui_ImplSDLRenderer2_Init(renderer_);
 
@@ -187,6 +207,14 @@ void App::show_game() {
 }
 
 void App::render() {
+    int window_w = 0, window_h = 0;
+    SDL_GetWindowSize(window_, &window_w, &window_h);
+    const float scale = ui::fitted_ui_scale(window_w, window_h);
+    if (scale != dev_ui_scale_) {
+        dev_ui_scale_ = scale;
+        scale_dev_ui(scale);
+    }
+
     ImGui_ImplSDLRenderer2_NewFrame();
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();

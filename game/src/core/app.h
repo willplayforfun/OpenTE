@@ -56,6 +56,7 @@ private:
     SceneManager scene_manager_;  // points at one of the scenes
 
     bool running_ = false;
+    float dev_ui_scale_ = 0.0f;  // the UI scale the developer windows are sized for
 };
 
 }  // namespace opente::core

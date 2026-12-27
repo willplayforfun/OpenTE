@@ -13,6 +13,26 @@
 
 namespace opente::gameplay {
 
+namespace {
+/// A length given in pixels at 1x, at the current UI scale.
+float scaled(float pixels) { return pixels * ImGui::GetFontSize() / 13.0f; }
+
+/// Resizes the current window when the UI scale changes, to fit its contents'
+/// new size. Call right after Begin.
+void follow_ui_scale() {
+    if (ImGui::IsWindowCollapsed()) return;  // caught up when expanded
+    ImGuiStorage* storage = ImGui::GetStateStorage();
+    const ImGuiID id = ImGui::GetID("##font_size");
+    const float size = ImGui::GetFontSize();
+    const float last = storage->GetFloat(id, size);
+    if (last != size) {
+        const ImVec2 window = ImGui::GetWindowSize();
+        ImGui::SetWindowSize({window.x * size / last, window.y * size / last});
+    }
+    storage->SetFloat(id, size);
+}
+}  // namespace
+
 DevTools::DevTools()
     : defaults_{render::kSlopeGradientScale,
                 render::kAmbientR,
@@ -28,6 +48,7 @@ void DevTools::render(SDL_Renderer* renderer, render::FontCache& fonts, const St
 
 void DevTools::render_main(const State& state) {
     ImGui::Begin("Dev Tools", &show_main_);
+    follow_ui_scale();
 
     if (ImGui::CollapsingHeader("Episode", ImGuiTreeNodeFlags_DefaultOpen))
         render_episode_section(state);
@@ -66,7 +87,7 @@ void DevTools::render_episode_section(const State& state) {
                         region.name().c_str(), region.culture_set().c_str());
 
     ImGui::SetNextItemWidth(-1);
-    if (ImGui::BeginListBox("##eplist", ImVec2(0, 120))) {
+    if (ImGui::BeginListBox("##eplist", ImVec2(0, scaled(120)))) {
         for (const auto& [id, episode] : state.registry.episodes()) {
             const bool selected = id == state.episode_id;
             char label[64];
@@ -81,7 +102,7 @@ void DevTools::render_episode_section(const State& state) {
     ImGui::Separator();
     ImGui::TextUnformatted("Regions:");
     ImGui::SetNextItemWidth(-1);
-    if (ImGui::BeginListBox("##reglist", ImVec2(0, 80))) {
+    if (ImGui::BeginListBox("##reglist", ImVec2(0, scaled(80)))) {
         for (int i = 0; i < state.world.region_count(); ++i) {
             const bool selected = i == state.region_index;
             if (ImGui::Selectable(state.world.region(i).name().c_str(), selected))
@@ -102,7 +123,7 @@ void DevTools::render_spawn_section(const State& state) {
             by_name.emplace(std::make_pair(building.name, id), id);
 
     ImGui::SetNextItemWidth(-1);
-    if (ImGui::BeginListBox("##spawnlist", ImVec2(0, 160))) {
+    if (ImGui::BeginListBox("##spawnlist", ImVec2(0, scaled(160)))) {
         for (const auto& [key, id] : by_name) {
             const std::string label = key.first + "##" + id;
             if (ImGui::Selectable(label.c_str())) on_spawn_selected(id);
@@ -195,7 +216,7 @@ void DevTools::render_font_test(SDL_Renderer* renderer, render::FontCache& fonts
 
     y += 4;
     ImGui::SetNextWindowPos({static_cast<float>(x), static_cast<float>(y)});
-    ImGui::SetNextWindowSize({500, 0});
+    ImGui::SetNextWindowSize({scaled(500), 0});
     ImGui::SetNextWindowBgAlpha(0.0f);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, {0, 0, 0, 0});
     ImGui::Begin("##font_info", nullptr,
@@ -209,6 +230,7 @@ void DevTools::render_font_test(SDL_Renderer* renderer, render::FontCache& fonts
 
 void DevTools::render_lighting(render::TerrainRenderer& terrain) {
     ImGui::Begin("Lighting controls", &show_lighting_);
+    follow_ui_scale();
     ImGui::TextWrapped(
         "Adjust the terrain slope-shading lighting in realtime. Changes "
         "rebuild the per-vertex mesh colors immediately.");
