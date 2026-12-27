@@ -3,8 +3,11 @@ the game executable.
 
 `format_version` lets the game detect a stale or incompatible `game_data/`
 directory (e.g. produced by an older extractor) and refuse to load it. Bump it,
-and `kGameDataFormatVersion` in the game's `data/registry.h`, whenever the
-layout or schema of `game_data/` changes in a way the game needs to know about.
+and `kGameDataFormatVersion` in the game's `data/registry.h`, in the same
+commit, whenever the extractor's output changes in any way the game reads:
+a new or renamed file or field, a changed meaning or unit, a new table. If in
+doubt, bump it. Forgetting means players with old data get a confusing load
+error instead of the "run the extractor again" message.
 """
 from __future__ import annotations
 
@@ -12,7 +15,7 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-FORMAT_VERSION = 3
+FORMAT_VERSION = 4
 
 
 @dataclass

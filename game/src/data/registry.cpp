@@ -69,10 +69,17 @@ DataRegistry DataRegistry::load(const std::filesystem::path& game_data_dir) {
 
     const std::filesystem::path manifest_path = game_data_dir / "manifest.json";
     registry.manifest_ = read_json(manifest_path).get<Manifest>();
-    if (registry.manifest_.format_version != kGameDataFormatVersion)
-        throw DataError("The data has format version " +
-                        std::to_string(registry.manifest_.format_version) + ", but the game needs " +
-                        std::to_string(kGameDataFormatVersion) + ". Run the extractor again.");
+    const int found_version = registry.manifest_.format_version;
+    if (found_version < kGameDataFormatVersion)
+        throw DataError("The game data is out of date (version " + std::to_string(found_version) +
+                        "; this game needs version " + std::to_string(kGameDataFormatVersion) +
+                        ").\n\nRun the extractor again to update it.");
+    if (found_version > kGameDataFormatVersion)
+        throw DataError("The game data was made by a newer extractor (version " +
+                        std::to_string(found_version) + "; this game needs version " +
+                        std::to_string(kGameDataFormatVersion) +
+                        ").\n\nUpdate OpenTE, or extract again with the extractor that "
+                        "came with this game.");
 
     for (const TableEntry& entry : registry.manifest_.tables) {
         const nlohmann::json table = read_json(game_data_dir / entry.file);
