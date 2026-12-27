@@ -124,6 +124,8 @@ const sim::Market* MarketWindow::market() const {
 }
 
 std::string MarketWindow::name(const sim::Market& market) const {
+    for (const world::PlacedBuilding& b : session_->world().region(market.region).buildings())
+        if (b.x == market.x && b.y == market.y && !b.name.empty()) return b.name;
     return registry_->building(market.id).name;
 }
 

@@ -236,7 +236,7 @@ Choices made by the project owner; do not "fix" these.
 
 See `documentation/map-views-re.md` in the RE project. Missing because the
 systems behind them don't exist yet: the Episode Map's score rows and
-"Scores as of [date]" line; market name labels; the right-click building windows. For Escape in them, see "Escape and windows".
+"Scores as of [date]" line; the right-click building windows. For Escape in them, see "Escape and windows".
 
 ---
 

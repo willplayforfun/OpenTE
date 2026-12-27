@@ -61,6 +61,14 @@ bool build(GameSession& session, const data::DataRegistry& registry, int region_
     world::PlacedBuilding placed = world::make_placed(building_id, type, x, y);
     placed.owner = owner;
     put_up(region, registry, type, std::move(placed));
+    if (const int shape = region.buildings().back().radius; shape != 0) {
+        // A market within an emporium's radius of a city takes its plain name.
+        const auto largest = registry.buildings().find(region.culture_set() + ".empo");
+        region.name_market(region.buildings().size() - 1,
+                           largest == registry.buildings().end()
+                               ? shape
+                               : largest->second.exclusion_shape_id);
+    }
     payer->money -= type.build_cost;
     return true;
 }

@@ -195,13 +195,23 @@ void RegionMapView::render_map(SDL_Renderer* renderer, const world::Region& regi
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-/// Signposts are labelled with the region they lead to. Markets belong here
-/// too, once they have names.
+/// Markets are labelled with their names, signposts with the region they lead
+/// to.
 void RegionMapView::render_labels(SDL_Renderer* renderer, render::FontCache& fonts,
                                   const world::World& world, int region_index,
                                   const render::TerrainRenderer& terrain,
                                   const ui::Rect& area) const {
     const world::Region& region = world.region(region_index);
+    const auto label = [&](int col, int row, const std::string& text) {
+        const SDL_Point at = position_of(region, terrain, area, col, row);
+        // The label is a child of the map view, so the view's own offset is
+        // added again to the projected screen position.
+        ui::draw_line(renderer, fonts.get("clea", 8), text,
+                      {at.x - 116, at.y - 40 + area.y, 233, 25}, kLabelColor, true, 1);
+    };
+    for (const world::PlacedBuilding& b : region.buildings())
+        if (!b.name.empty()) label(b.x, b.y, b.name);
+
     const auto episode = registry_->episodes().find(region.episode());
     if (episode == registry_->episodes().end()) return;
     for (const world::SpecialPoint& sign : region.special_points()) {
@@ -209,12 +219,8 @@ void RegionMapView::render_labels(SDL_Renderer* renderer, render::FontCache& fon
         if (entry == episode->second.signs.end()) continue;
         const auto mate = world.find_signpost(entry->second.mate);
         if (!mate) continue;
-        const SDL_Point at = position_of(region, terrain, area, static_cast<int>(sign.x),
-                                         static_cast<int>(sign.y));
-        // The label is a child of the map view, so the view's own offset is
-        // added again to the projected screen position.
-        ui::draw_line(renderer, fonts.get("clea", 8), world.region(mate->region).name(),
-                  {at.x - 116, at.y - 40 + area.y, 233, 25}, kLabelColor, true, 1);
+        label(static_cast<int>(sign.x), static_cast<int>(sign.y),
+              world.region(mate->region).name());
     }
 }
 

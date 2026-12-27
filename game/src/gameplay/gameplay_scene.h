@@ -96,8 +96,8 @@ private:
     void render_bridges();
     void render_buildings();
     /// The destination region's name over each signpost.
-    void render_signpost_labels();
-    bool signpost_labels_ = true;
+    void render_name_labels();
+    bool name_labels_ = true;
     const render::AnchoredSprite* building_sprite(const std::string& building_id);
     /// Draws a sprite standing on the ground. `offset` is in map pixels.
     void draw_on_terrain(const render::AnchoredSprite& sprite, double tx, double ty,

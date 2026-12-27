@@ -126,6 +126,10 @@ def parse_record(data: bytes, header_off: int) -> tuple[dict[str, Field], int]:
             value = struct.unpack("<f", struct.pack("<i", rel))[0]
         elif entry_flag == FieldFlag.SMALL_INT:
             value = rel
+        elif entry_flag == FieldFlag.STRING and size <= 4:
+            # A string this short is held in the entry itself.
+            inline = struct.pack("<i", rel)[:size].split(b"\x00")[0]
+            value = inline.decode("latin1", "replace")
         elif entry_flag == FieldFlag.STRING:
             soff = header_off + rel
             value = _read_cstring(data, soff) if 0 <= soff < len(data) else None

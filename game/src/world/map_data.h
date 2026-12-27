@@ -179,6 +179,7 @@ struct MapFile {
     std::vector<MapRegion> regions;
     std::vector<Decoration> decorations;
     std::vector<City> cities;
+    std::vector<std::string> spare_city_names;
     std::vector<SpecialPoint> special_points;
     std::vector<BuildingSite> sites;
 };
@@ -206,6 +207,7 @@ inline void from_json(const nlohmann::json& j, MapFile& m) {
     m.regions = j.value("regions", std::vector<MapRegion>{});
     m.decorations = j.value("decorations", std::vector<Decoration>{});
     m.cities = j.value("cities", std::vector<City>{});
+    m.spare_city_names = j.value("spare_city_names", std::vector<std::string>{});
     m.special_points = j.value("special_points", std::vector<SpecialPoint>{});
     // Required: maps extracted without it would start with no buildings.
     j.at("sites").get_to(m.sites);

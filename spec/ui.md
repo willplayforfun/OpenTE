@@ -256,8 +256,12 @@ Pointing at a row's icon or name says what the good is and who makes it ("...
 is a food resource." / "These are produced by: ..."). A queue icon of a farm or
 mine is only named, as those are never owned.
 
-**Open:** market names (the window shows the kind of building until they exist)
-and the order of goods within a group.
+A market is named when built, after the nearest city: its plain name within an
+emporium's radius, else its compass form ("Eastern Mycenae"), one neighbouring
+form, then the region's spare names. No name is given twice. Names label markets
+in the terrain view and on the region map.
+
+A game starts with no markets. Within a group, goods are in commodity-id order.
 
 ### Resource window
 

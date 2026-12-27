@@ -254,6 +254,21 @@ def _load_city_names(data: bytes, data_root: DirNode, culture: str) -> dict[int,
     return names
 
 
+def _load_spare_city_names(data: bytes, data_root: DirNode, culture: str) -> list[str]:
+    """The other names in `Data/data.{}`'s `beac.<culture>` table (`alte`), in
+    table order. Markets take these once the names from nearby cities are used."""
+    culture_dir = find_dir(data_root, "beac", culture)
+    if culture_dir is None:
+        return []
+    names: list[str] = []
+    for record in subdirs(culture_dir):
+        fields, _next_off = parse_record(data, record.offset)
+        field = fields.get("alte")
+        if field is not None and isinstance(field.value, str) and field.value:
+            names.append(field.value)
+    return names
+
+
 def get_map_culture(map_data: bytes, map_root: DirNode) -> str:
     """The culture set of a map, from its root record: what is built, named and
     drawn there. `chi1` if the map names none. (The `cult` of a `regi` element
@@ -405,6 +420,7 @@ def extract_map(
         "regions": regions,
         "decorations": decorations,
         "cities": cities,
+        "spare_city_names": _load_spare_city_names(data_data, data_root, culture_set),
         "special_points": special_points,
         "sites": _building_sites(map_data, map_root),
     }

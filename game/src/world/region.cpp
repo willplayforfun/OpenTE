@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <stdexcept>
 
@@ -184,6 +186,7 @@ Region Region::load(const std::filesystem::path& path) {
     region.regions_ = map.regions;
     region.decorations_ = map.decorations;
     region.cities_ = map.cities;
+    region.spare_city_names_ = map.spare_city_names;
     region.special_points_ = map.special_points;
     region.sites_ = map.sites;
     return region;
@@ -199,6 +202,70 @@ void Region::clear_decorations(int tx, int ty) {
     std::erase_if(decorations_, [&](const Decoration& d) {
         return static_cast<int>(d.x) == tx && static_cast<int>(d.y) == ty;
     });
+}
+
+void Region::name_market(std::size_t index, int city_reach) {
+    buildings_[index].name = next_market_name(buildings_[index], city_reach);
+}
+
+/// In order of preference: the nearest city's own name, if it is within
+/// `city_reach`; its compass form for where the market lies; a second form next
+/// to that one; the next spare name of the region.
+std::string Region::next_market_name(const PlacedBuilding& market, int city_reach) {
+    // Positions are the centres of the footprints; a city's is one tile.
+    const double market_x = market.x + market.width / 2.0;
+    const double market_y = market.y + market.height / 2.0;
+
+    std::size_t nearest = cities_.size();
+    double best = 0;
+    for (std::size_t i = 0; i < cities_.size(); ++i) {
+        const double away = std::hypot(cities_[i].x + 0.5 - market_x, cities_[i].y + 0.5 - market_y);
+        if (nearest == cities_.size() || away < best) {
+            nearest = i;
+            best = away;
+        }
+    }
+
+    if (nearest < cities_.size()) {
+        const City& city = cities_[nearest];
+        const auto take = [&](int form) { return names_taken_.insert({nearest, form}).second; };
+        const auto named = [&](int form) {
+            if (form < 0) return city.name;
+            std::string name = direction_formats_[static_cast<std::size_t>(form)];
+            const std::size_t at = name.find("[1]");
+            return at == std::string::npos ? city.name : name.replace(at, 3, city.name);
+        };
+
+        if (static_cast<int>(best) <= city_reach && take(-1)) return city.name;
+
+        // The compass form, 0 (north) to 7 clockwise, or -1 on the city's tile.
+        // North on screen is towards lower x and y.
+        const int mx = static_cast<int>(market_x), my = static_cast<int>(market_y);
+        const int cx = static_cast<int>(city.x + 0.5), cy = static_cast<int>(city.y + 0.5);
+        int form = -1;
+        if (mx > cx) form = my > cy ? 4 : my == cy ? 3 : 2;
+        else if (mx < cx) form = my > cy ? 6 : my == cy ? 7 : 0;
+        else if (my != cy) form = my > cy ? 5 : 1;
+        if (form < 0) {
+            if (take(-1)) return city.name;
+        } else {
+            if (take(form)) return named(form);
+            // The second choice: the neighbour the market leans towards.
+            const int a = (cx - mx) - (cy - my);
+            const int b = (cx - mx) + (cy - my);
+            const bool along = std::abs(b) <= std::abs(a);
+            const int second[8] = {a >= 0 ? 7 : 1, along ? 2 : 0, b >= 0 ? 1 : 3,
+                                   along ? 2 : 4,  a >= 0 ? 5 : 3, along ? 6 : 4,
+                                   b >= 0 ? 7 : 5, along ? 6 : 0};
+            if (take(second[form])) return named(second[form]);
+        }
+    }
+
+    if (spare_names_taken_ < spare_city_names_.size())
+        return spare_city_names_[spare_names_taken_++];
+    const auto markets = std::count_if(buildings_.begin(), buildings_.end(),
+                                       [](const PlacedBuilding& b) { return b.radius != 0; });
+    return "** MARKET " + std::to_string(markets) + " **";
 }
 
 }  // namespace opente::world

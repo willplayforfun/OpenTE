@@ -44,8 +44,8 @@ advances, building demand, obsolete goods, prices, resource buildings, workshops
 the buyers' and sellers' queues, population and the market window with market
 upgrades (`gameplay/market_window.*`), the farm and mine window and their
 animation, and the workshop window with line controls and purchase
-(`gameplay/production_window.*`). **Next:** market names (the window shows
-the kind of building for now). Not yet in: accumulated demand (used by the Price
+(`gameplay/production_window.*`), and market names with their map labels. Not
+yet in: accumulated demand (used by the Price
 Gouging ability) and event effects, including strikes on workshops. Not yet
 checked in play.
 [simulation.md](../spec/simulation.md) has the rules; settle any point it marks
@@ -55,7 +55,6 @@ checked in play.
 implemented and checked by the owner; see [ui.md](../spec/ui.md) "Map views".
 Left to do, each waiting on a feature that doesn't exist yet or on decoding:
 
-- Market name labels (markets have no names yet).
 - Scores list and "Scores as of [date]" (needs opponents and scoring).
 - Right-click detail windows for buildings.
 - Pressed-state text offset on the Episode Map's region names.
@@ -205,6 +204,8 @@ base, and dwellings appear or disappear at the population check.
 ## Stage 5 — Merchants, transporters, pathfinding
 
 **Goal**: a merchant moves goods between two markets along built pathways.
+The staged plan is [merchants-plan.md](merchants-plan.md); it supersedes the
+bullets below.
 
 - Implement A* pathfinding over the connectivity grid
   ([entities.md](../spec/entities.md)).

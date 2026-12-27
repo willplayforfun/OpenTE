@@ -3,8 +3,10 @@
 // A loaded `game_data/maps/<id>.json` -- terrain grid plus static decorations/cities/regions. 
 // See spec/world-and-maps.md "Map data".
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -76,6 +78,7 @@ struct PlacedBuilding {
     int radius = 0;  // market radius shape (4/6/8/10); 0 = not a market
     int owner = 0;   // the family's `play` record number (1-4); 0 = unowned
     int rotation = 0;  // which way it faces, 0-3
+    std::string name = {};  // a market's own name; empty for anything else
 };
 
 class Region {
@@ -162,7 +165,18 @@ public:
     const std::vector<City>& cities() const { return cities_; }
     const std::vector<SpecialPoint>& special_points() const { return special_points_; }
 
+    /// Gives the market at `index` in `buildings()` its name, from the nearest
+    /// city. A name, once given, is not given again.
+    void name_market(std::size_t index, int city_reach);
+
+    /// The words the eight compass forms of a city's name are made from, each
+    /// with a `[1]` for the city: north first, then clockwise.
+    void set_direction_formats(std::array<std::string, 8> formats) {
+        direction_formats_ = std::move(formats);
+    }
+
 private:
+    std::string next_market_name(const PlacedBuilding& market, int city_reach);
     std::string id_;
     std::string name_;
     std::string episode_;
@@ -179,6 +193,11 @@ private:
     std::vector<Decoration> decorations_;
     std::vector<PlacedBuilding> buildings_;
     std::vector<City> cities_;
+    std::vector<std::string> spare_city_names_;
+    std::size_t spare_names_taken_ = 0;
+    // City and form (-1 its plain name, 0-7 a compass form) already in use.
+    std::set<std::pair<std::size_t, int>> names_taken_;
+    std::array<std::string, 8> direction_formats_;
     std::vector<SpecialPoint> special_points_;
     std::vector<BuildingSite> sites_;
 };

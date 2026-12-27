@@ -58,6 +58,12 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
     session->economy_.set_player(session->human().number);
     for (int i = 0; i < session->world_.region_count(); ++i) {
         world::Region& region = session->world_.region(i);
+        std::array<std::string, 8> forms;
+        const char* directions[8] = {"nort", "noea", "east", "soea",
+                                     "sout", "sowe", "west", "nowe"};
+        for (std::size_t d = 0; d < forms.size(); ++d)
+            forms[d] = registry.text(std::string("uist.dirs.") + directions[d], "[1]");
+        region.set_direction_formats(std::move(forms));
         populate(region, registry, session->quotas(i), session->technologies_,
                  session->random_);
     }
@@ -215,6 +221,7 @@ const char* GameSession::upgrade_market(int region, int x, int y) {
         world::PlacedBuilding next = world::make_placed(upgrade->building, type, x, y);
         next.owner = old.owner;
         next.rotation = old.rotation;
+        next.name = old.name;
         for (const world::PlacedBuilding& other : map.buildings()) {
             if (other.radius == 0 || (other.x == x && other.y == y)) continue;
             if (world::markets_within_reach(next, other)) return "mkts";

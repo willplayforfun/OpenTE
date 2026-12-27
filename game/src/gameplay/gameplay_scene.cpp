@@ -506,7 +506,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                 case input::Action::PanUp:    pan_up_    = down; return true;
                 case input::Action::PanDown:  pan_down_  = down; return true;
                 case input::Action::ToggleLabels:
-                    if (down && !event.key.repeat) signpost_labels_ = !signpost_labels_;
+                    if (down && !event.key.repeat) name_labels_ = !name_labels_;
                     return true;
                 default: break;
             }
@@ -639,7 +639,7 @@ void GameplayScene::render() {
     SDL_RenderSetScale(renderer_, scale, scale);
     switch (view_) {
         case View::Terrain:
-            render_signpost_labels();  // part of the map, under the HUD
+            render_name_labels();  // part of the map, under the HUD
             render_hud_overlay(ui_w_, ui_h_);  // before UI widgets so they draw on top
             dev_tools_.render_zoom_overlay(renderer_, ui_manager_.fonts(), camera_.zoom, ui_w_);
             ui_manager_.render();
@@ -832,32 +832,24 @@ void GameplayScene::render_buildings() {
     }
 }
 
-// The names do not zoom with the map. Each keeps the distance to the top of its
-// signpost's sprite that it has at 1:1.
-void GameplayScene::render_signpost_labels() {
+// The names of markets and, on signposts, of the regions they lead to. They do
+// not zoom with the map; each keeps the distance to the top of its sprite that
+// it has at 1:1.
+void GameplayScene::render_name_labels() {
     constexpr int kBoxH = 25;  // the text is centred in a box this tall
     constexpr int kRise = 20;  // whose top is this far above the tile
     constexpr int kLineH = 31;  // ascender 22 + descender 8 + 1
     render::BitmapFont* font = ui_manager_.fonts().get("clea", 14);
     const auto episode = registry_->episodes().find(session_->episode_id());
-    if (!signpost_labels_ || !font || episode == registry_->episodes().end()) return;
+    if (!name_labels_ || !font) return;
 
     const float scale = view_scale();
-    for (const world::SpecialPoint& point : world_->region(active_region_index_).special_points()) {
-        const auto sign = episode->second.signs.find(point.id);
-        if (sign == episode->second.signs.end()) continue;
-        const auto mate = world_->find_signpost(sign->second.mate);
-        if (!mate) continue;
-        const std::string& name = world_->region(mate->region).name();
-
-        const int tx = static_cast<int>(point.x);
-        const int ty = static_cast<int>(point.y);
+    const auto label = [&](int tx, int ty, const std::string& name, const std::string& sprite_id) {
         const render::Vec2 p = camera_.tile_to_screen(
             static_cast<float>(tx), static_cast<float>(ty),
             active_terrain_renderer().sample_height(tx, ty));
         float rise = kRise;
-        if (const render::AnchoredSprite* sprite = building_sprite(
-                "cher." + point.kind + ".rot" + std::to_string(point.rotation)))
+        if (const render::AnchoredSprite* sprite = building_sprite(sprite_id))
             rise -= sprite->anchor_y * (camera_.zoom / scale - 1.0f);
         const int x = static_cast<int>(p.x / scale) - font->measure_text(name.c_str()) / 2;
         const int baseline = static_cast<int>(p.y / scale - rise) +
@@ -865,6 +857,21 @@ void GameplayScene::render_signpost_labels() {
         for (int dx : {-1, 1})
             font->draw_text(renderer_, name.c_str(), x + dx, baseline, {0, 0, 0, 255});
         font->draw_text(renderer_, name.c_str(), x, baseline, {255, 255, 255, 255});
+    };
+
+    const world::Region& region = world_->region(active_region_index_);
+    for (const world::PlacedBuilding& b : region.buildings())
+        if (!b.name.empty()) label(b.x, b.y, b.name, "bldg." + b.id);
+
+    if (episode == registry_->episodes().end()) return;
+    for (const world::SpecialPoint& point : region.special_points()) {
+        const auto sign = episode->second.signs.find(point.id);
+        if (sign == episode->second.signs.end()) continue;
+        const auto mate = world_->find_signpost(sign->second.mate);
+        if (!mate) continue;
+        label(static_cast<int>(point.x), static_cast<int>(point.y),
+              world_->region(mate->region).name(),
+              "cher." + point.kind + ".rot" + std::to_string(point.rotation));
     }
 }
 

@@ -61,6 +61,7 @@ pathfinding ([entities.md](entities.md)) and building placement
   "cities": [
     { "name": "Anyang", "x": 60, "y": 65, "culture_set": "chi1" }
   ],
+  "spare_city_names": ["Shang", "Zhou"],
   "special_points": [
     { "id": "wafr", "kind": "spro", "x": 10, "y": 90, "culture": "per2" }
   ],
