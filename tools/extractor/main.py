@@ -7,10 +7,15 @@ manifest), per `spec/data-model.md`.
 
 Usage::
 
-    python -m extractor.main [--game-dir PATH] [--output PATH]
+    python -m extractor.main                       # opens the window
+    python -m extractor.main --game-dir PATH [--output PATH]   # command line
+    python -m extractor.main --cli                 # command line, prompts for the path
+    python -m extractor.main --gui [--game-dir PATH] [--output PATH]  # window, prefilled
 
-If `--game-dir` is omitted (or doesn't point at a valid installation), the
-user is prompted interactively. If `--output` is omitted, output is written
+Run with no arguments, the extractor opens a small window for choosing the
+game directory and the output directory and shows progress. If the window
+can't be opened (no display, or Tk is not installed) it falls back to
+prompting on the command line. If `--output` is omitted, output is written
 to `./game_data` -- run this next to (or pass `--output` pointing at) the
 OpenTE game executable so it can find its data automatically (see
 `core::find_game_data_dir` in `game/src/core/paths.cpp`).
@@ -44,6 +49,40 @@ from .tables.json_io import write_json
 from .tables.strings import extract_strings
 from .tables.technologies import extract_technologies
 from .tables.transporters import extract_transporters
+
+# Called as `progress(step, total, label, fraction)`: when an extraction
+# stage begins (`step` counts from 1, `fraction` 0.0), again as the stage
+# works through its items (`fraction` is how much of the stage is done), and
+# once more as `progress(total, total, "Done", 1.0)` when everything has been
+# written.
+ProgressCallback = Callable[[int, int, str, float], None]
+
+# Number of stages `run()` reports; keep in sync with the `steps.begin(...)`
+# calls in `run()`.
+STEP_COUNT = 13
+
+
+class _Steps:
+    def __init__(self, callback: ProgressCallback | None) -> None:
+        self._callback = callback
+        self._index = 0
+        self._label = ""
+
+    def begin(self, label: str) -> None:
+        self._index += 1
+        self._label = label
+        if self._callback is not None:
+            self._callback(self._index, STEP_COUNT, label, 0.0)
+
+    def item(self, done: int, total: int) -> None:
+        """Reports `done` of `total` items of the current step as finished."""
+        if self._callback is not None and total > 0:
+            self._callback(self._index, STEP_COUNT, self._label, done / total)
+
+    def finish(self) -> None:
+        if self._callback is not None:
+            self._callback(STEP_COUNT, STEP_COUNT, "Done", 1.0)
+
 
 # Each entry: (table id, extractor function). The extractor receives
 # `data.{}`'s bytes + parsed root and returns a JSON-serializable object.
@@ -169,12 +208,15 @@ def _extract_maps(
     return map_entries
 
 
-def run(game_dir: GameDirectory, output_dir: Path) -> None:
+def run(game_dir: GameDirectory, output_dir: Path,
+        progress: ProgressCallback | None = None) -> None:
+    steps = _Steps(progress)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"Extracting from: {game_dir.path}")
     print(f"Writing output to: {output_dir}")
 
+    steps.begin("Reading game data tables")
     data_data, data_footer = load(game_dir.data_dir / "data.{}")
     data_root = parse_tree(data_data, data_footer)
 
@@ -187,6 +229,7 @@ def run(game_dir: GameDirectory, output_dir: Path) -> None:
     for entry in table_entries:
         print(f"  wrote table '{entry.id}' -> {entry.file}")
 
+    steps.begin("Extracting maps")
     print("Discovering and extracting maps...")
 
     map_entries = _extract_maps(game_dir, data_data, data_root, tables["episodes"], output_dir)
@@ -194,10 +237,12 @@ def run(game_dir: GameDirectory, output_dir: Path) -> None:
     for entry in map_entries:
         print(f"    {entry.id} -> {entry.file}")
 
+    steps.begin("Extracting building sprites")
     print("Extracting building sprites...")
     sprite_entries = extract_building_sprites(bldg_data, bldg_root, tables["buildings"], output_dir)
     print(f"  {len(sprite_entries)} building sprites written")
 
+    steps.begin("Extracting terrain textures")
     print("Extracting terrain textures (all cultures)...")
     m_ui_data, m_ui_footer = load(game_dir.data_dir / "m_ui,u.{}")
     m_ui_root = parse_tree(m_ui_data, m_ui_footer)
@@ -206,6 +251,7 @@ def run(game_dir: GameDirectory, output_dir: Path) -> None:
     table_entries.append(TableEntry(id="terrain_textures", file="tables/terrain_textures.json"))
     print(f"  {len(terrain_entries)} terrain sprites written")
 
+    steps.begin("Extracting bridge and marker sprites")
     print("Extracting bridge sprites...")
     bridge_entries = extract_bridge_sprites(m_ui_data, m_ui_root, output_dir)
     sprite_entries += bridge_entries
@@ -214,6 +260,7 @@ def run(game_dir: GameDirectory, output_dir: Path) -> None:
 
     sprite_entries += extract_marker_sprites(m_ui_data, m_ui_root, output_dir)
 
+    steps.begin("Extracting decoration sprites")
     print("Extracting decoration sprites...")
     flor_data, flor_footer = load(game_dir.data_dir / "flor.{}")
     flor_root = parse_tree(flor_data, flor_footer)
@@ -224,27 +271,31 @@ def run(game_dir: GameDirectory, output_dir: Path) -> None:
     # a_ui,6.{}: main game UI sprites in RGB565 (181 leaves across 26 dialog groups).
     # a_ui,5.{} holds the same dialog-group art in RGB555 PLUS the exclusive
     # 'main/' group (main-menu background, button highlights, logos).
+    steps.begin("Extracting interface sprites")
     print("Extracting a_ui sprites (this takes a while)...")
     a_ui_data, a_ui_footer = load(game_dir.data_dir / "a_ui,6.{}")
     a_ui_root = parse_tree(a_ui_data, a_ui_footer)
-    a_ui_entries = extract_ui_sprites("a_ui", a_ui_data, a_ui_root, output_dir)
+    a_ui_entries = extract_ui_sprites("a_ui", a_ui_data, a_ui_root, output_dir, steps.item)
     sprite_entries += a_ui_entries
 
+    steps.begin("Extracting main menu sprites")
     print("Extracting main menu sprites (a_ui,5.{}/main/)...")
     a_ui5_data, a_ui5_footer = load(game_dir.data_dir / "a_ui,5.{}")
     a_ui5_root = parse_tree(a_ui5_data, a_ui5_footer)
-    main_entries = extract_main_menu_sprites(a_ui5_data, a_ui5_root, output_dir)
+    main_entries = extract_main_menu_sprites(a_ui5_data, a_ui5_root, output_dir, steps.item)
     sprite_entries += main_entries
 
     # d_ui,5.{}: debug/dev UI sprites in ARGB4444 with per-pixel alpha (379 leaves).
     # d_ui,6.{} is byte-identical to d_ui,5 -- skipped.
+    steps.begin("Extracting debug interface sprites")
     print("Extracting d_ui sprites (this takes a while)...")
     d_ui_data, d_ui_footer = load(game_dir.data_dir / "d_ui,5.{}")
     d_ui_root = parse_tree(d_ui_data, d_ui_footer)
-    d_ui_entries = extract_ui_sprites("d_ui", d_ui_data, d_ui_root, output_dir)
+    d_ui_entries = extract_ui_sprites("d_ui", d_ui_data, d_ui_root, output_dir, steps.item)
     sprite_entries += d_ui_entries
 
     # font.{}: glyph atlases and metrics for all four faces.
+    steps.begin("Extracting fonts")
     print("Extracting fonts...")
     font_data, font_footer = load(game_dir.data_dir / "font.{}")
     font_root = parse_tree(font_data, font_footer)
@@ -254,6 +305,7 @@ def run(game_dir: GameDirectory, output_dir: Path) -> None:
     # text.{}: UI / localization string table (dotted-key -> string), e.g.
     # "cons.labl.titl" -> "C O N S T R U C T I O N". Loaded as the `strings`
     # table; UI code looks strings up by key.
+    steps.begin("Extracting UI strings")
     print("Extracting UI strings...")
     text_data, text_footer = load(game_dir.data_dir / "text.{}")
     text_root = parse_tree(text_data, text_footer)
@@ -262,12 +314,14 @@ def run(game_dir: GameDirectory, output_dir: Path) -> None:
     table_entries.append(TableEntry(id="strings", file="tables/strings.json"))
     print(f"  {len(strings)} strings written")
 
+    steps.begin("Extracting audio")
     print("Extracting audio...")
     audio_entries = extract_audio(game_dir.data_dir, output_dir)
     extract_ambient_tracks(game_dir.data_dir, output_dir)
     table_entries.append(TableEntry(id="ambient_tracks", file="tables/ambient_tracks.json"))
     print(f"  {len(audio_entries)} clips written")
 
+    steps.begin("Writing manifest")
     print("Writing manifest...")
     manifest = Manifest(sprites=sprite_entries, tables=table_entries, maps=map_entries,
                         audio=audio_entries)
@@ -275,24 +329,43 @@ def run(game_dir: GameDirectory, output_dir: Path) -> None:
     print(f"  {manifest_path.name} ({len(sprite_entries)} sprites, {len(table_entries)} tables, {len(map_entries)} maps)")
 
     print("Done.")
+    steps.finish()
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--game-dir", help="Path to your Trade Empires installation directory")
-    parser.add_argument("--output", default="game_data",
-                         help="Output directory for extracted data (default: ./game_data)")
-    args = parser.parse_args(argv)
-
-    game_dir = _resolve_game_directory(args.game_dir)
-    output_dir = Path(args.output)
-
+def _run_cli(game_dir_arg: str | None, output: str) -> int:
+    game_dir = _resolve_game_directory(game_dir_arg)
     try:
-        run(game_dir, output_dir)
+        run(game_dir, Path(output))
     except (ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--game-dir", help="Path to your Trade Empires installation directory")
+    parser.add_argument("--output", default=None,
+                         help="Output directory for extracted data (default: ./game_data)")
+    parser.add_argument("--gui", action="store_true",
+                         help="Open the window, prefilled with --game-dir/--output")
+    parser.add_argument("--cli", action="store_true",
+                         help="Never open the window; prompt on the command line if needed")
+    args = parser.parse_args(argv)
+
+    # Plain double-click / no arguments opens the window; any explicit path
+    # keeps the scriptable command-line behaviour.
+    want_gui = args.gui or (not args.cli and args.game_dir is None and args.output is None)
+    if want_gui:
+        from . import gui
+        try:
+            return gui.run_gui(args.game_dir, args.output)
+        except gui.GuiUnavailable as e:
+            print(f"Can't open the window ({e}); continuing on the command line.",
+                  file=sys.stderr)
+
+    return _run_cli(args.game_dir, args.output or "game_data")
 
 
 if __name__ == "__main__":

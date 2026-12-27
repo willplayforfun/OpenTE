@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Callable
 
 from ..containers.container import ChildEntry, DirNode
 from ..manifest import SpriteEntry
@@ -77,8 +78,11 @@ def extract_ui_sprites(
     data: bytes,
     root: DirNode,
     output_dir: Path,
+    on_item: Callable[[int, int], None] | None = None,
 ) -> list[SpriteEntry]:
     """Extracts all `bg6a` sprite leaves from a UI container.
+
+    `on_item(done, total)`, if given, is called after each leaf is handled.
 
     `container_name` is the second component of each sprite ID and the first
     subdirectory level under ``sprites/ui/`` (e.g. ``"a_ui"`` or ``"d_ui"``).
@@ -101,6 +105,8 @@ def extract_ui_sprites(
             skipped += 1
         else:
             entries.append(entry)
+        if on_item is not None:
+            on_item(i, total)
 
     print(f"  {container_name}: {len(entries)} sprites written" +
           (f" ({skipped} skipped)" if skipped else "") + " " * 40)
@@ -112,6 +118,7 @@ def extract_main_menu_sprites(
     data: bytes,
     root: DirNode,
     output_dir: Path,
+    on_item: Callable[[int, int], None] | None = None,
 ) -> list[SpriteEntry]:
     """Extracts the `main/` group from `a_ui,5.{}` (main-menu sprites).
 
@@ -134,12 +141,14 @@ def extract_main_menu_sprites(
     entries: list[SpriteEntry] = []
     skipped = 0
 
-    for path_parts, leaf in leaves:
+    for i, (path_parts, leaf) in enumerate(leaves, 1):
         entry = _export_leaf(data, leaf, "main", path_parts, output_dir)
         if entry is None:
             skipped += 1
         else:
             entries.append(entry)
+        if on_item is not None:
+            on_item(i, len(leaves))
 
     print(f"  main menu: {len(entries)} sprites written" +
           (f" ({skipped} skipped)" if skipped else ""))
