@@ -7,9 +7,6 @@
 // References to other tables (building ids, commodity ids, ...) are kept as
 // plain `std::string` ids, not resolved pointers/indices -- see
 // data-model.md's "Cross-reference resolution".
-//
-// `episodes.json`'s `commodities` and `demand` maps stay raw `nlohmann::json`
-// until the economy simulation needs them.
 
 #include <nlohmann/json.hpp>
 
@@ -28,11 +25,19 @@ namespace opente::data {
 struct Commodity {
     std::string name;
     int base_price = 0;
+    bool food = false;
+    bool luxury = false;
+    bool military = false;
+    bool medicine = false;
 };
 
 inline void from_json(const nlohmann::json& j, Commodity& c) {
     c.name = json_string_or(j, "name", "");
     c.base_price = j.value("base", 0);
+    c.food = j.value("food", 0) != 0;
+    c.luxury = j.value("luxu", 0) != 0;
+    c.military = j.value("mili", 0) != 0;
+    c.medicine = j.value("medi", 0) != 0;
 }
 
 // --- buildings.json ------------------------------------------------------
@@ -57,12 +62,15 @@ struct Building {
     std::string type;
     bool military = false;
     bool religion = false;
+    // Units of each demanded good that money in a market can build up to.
+    int demand_units = 0;
     std::optional<std::string> look;
     std::string default_sprite;  // sprites.default
     int exclusion_shape_id = 0;  // 0=none; 4/6/8/10 for market tiers 1-4
     bool aqua = false;           // stands partly in water (defa.aqua)
     std::array<int, 3> color{};  // Region Map / map key RGB (defa redd/gree/blue)
     std::string dirt;            // ground a resource building lays: "bldg"/"reso"/"none"
+    std::string anim;            // the animation script it names, if any
     // Where ownership flags stand, in pixels from the building's anchor point.
     std::vector<std::array<int, 2>> flags;
 };
@@ -75,6 +83,7 @@ inline void from_json(const nlohmann::json& j, Building& b) {
     j.at("footprint").get_to(b.footprint);
     b.category = json_to_string_any(j.at("category"));
     b.type = json_to_string_any(j.at("type"));
+    b.demand_units = j.value("demand_units", 0);
     b.military = j.value("military", false);
     b.religion = j.value("religion", false);
     if (j.at("look").is_null()) {
@@ -86,6 +95,7 @@ inline void from_json(const nlohmann::json& j, Building& b) {
     b.aqua = j.value("aqua", false);
     b.color = j.value("color", std::array<int, 3>{});
     b.dirt = json_string_or(j, "dirt", "");
+    b.anim = json_string_or(j, "anim", "");
     b.flags = j.value("flags", std::vector<std::array<int, 2>>{});
     if (b.type == "mark") {
         try {
@@ -331,6 +341,49 @@ inline void from_json(const nlohmann::json& j, PathPrices& p) {
     p.wate = j.value("wate", 0);
 }
 
+struct RecipeInput {
+    std::string commodity;
+    int amount = 0;
+};
+
+inline void from_json(const nlohmann::json& j, RecipeInput& r) {
+    r.commodity = j.value("commodity", "");
+    r.amount = j.value("amount", 0);
+}
+
+/// How one commodity is made and superseded in one episode.
+struct EpisodeCommodity {
+    std::vector<RecipeInput> inputs;
+    int rate = 0;                      // ticks to make one unit at base price
+    std::string produced_by_building;  // building id without the culture
+    std::string research_required;     // technology id without the episode
+    std::string replaces;              // the older good this one replaces
+    std::string removed_by;            // the good whose arrival removes this one
+};
+
+inline void from_json(const nlohmann::json& j, EpisodeCommodity& c) {
+    c.inputs = j.value("inputs", std::vector<RecipeInput>{});
+    const auto rate = j.find("rate");
+    c.rate = rate != j.end() && rate->is_number() ? rate->get<int>() : 0;
+    c.produced_by_building = json_string_or(j, "produced_by_building", "");
+    c.research_required = json_string_or(j, "research_required", "");
+    if (const auto it = j.find("obsolescence"); it != j.end()) {
+        c.replaces = json_string_or(*it, "replaces", "");
+        c.removed_by = json_string_or(*it, "removed_by", "");
+    }
+}
+
+/// What a building asks for of one commodity.
+struct Demand {
+    int coins = 0;     // added each time
+    int interval = 1;  // ticks between additions at base price
+};
+
+inline void from_json(const nlohmann::json& j, Demand& d) {
+    d.coins = j.value("coins", 0);
+    d.interval = j.value("interval", 1);
+}
+
 struct Episode {
     std::string name;
     std::string desc;
@@ -354,9 +407,12 @@ struct Episode {
     double late_trade_ratio = 0.0;
     std::map<std::string, PathPrices> path_prices;  // by path type: trai, road, rail, cana
 
-    // Raw until the economy simulation needs them.
-    nlohmann::json commodities;
-    nlohmann::json demand;
+    std::map<std::string, EpisodeCommodity> commodities;
+    // By building id without the culture, then commodity.
+    std::map<std::string, std::map<std::string, Demand>> demand;
+    // The population check adds houses above one, removes them below the other.
+    float growth_threshold = 0;
+    float decline_threshold = 0;
 };
 
 inline void from_json(const nlohmann::json& j, Episode& e) {
@@ -368,8 +424,8 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
     j.at("regions").get_to(e.regions);
     j.at("merchants").get_to(e.merchants);
     j.at("technologies").get_to(e.technologies);
-    e.commodities = j.value("commodities", nlohmann::json::object());
-    e.demand = j.value("demand", nlohmann::json::object());
+    e.commodities = j.value("commodities", std::map<std::string, EpisodeCommodity>{});
+    e.demand = j.value("demand", std::map<std::string, std::map<std::string, Demand>>{});
     e.path_prices = j.value("path_prices", std::map<std::string, PathPrices>{});
     e.players = j.value("players", std::vector<EpisodePlayer>{});
     // A field can be null. The type of `fallback` is the type read.
@@ -387,6 +443,8 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
     e.late_tick = number("late_tick", 0);
     e.trade_ratio = number("trade_ratio", 0.0);
     e.late_trade_ratio = number("late_trade_ratio", 0.0);
+    e.growth_threshold = number("growth_threshold", 0.0f);
+    e.decline_threshold = number("decline_threshold", 0.0f);
 }
 
 // --- events.json -----------------------------------------------------------------
@@ -399,6 +457,36 @@ struct Event {
 inline void from_json(const nlohmann::json& j, Event& e) {
     e.name = json_string_or(j, "name", "");
     e.params = j.value("params", nlohmann::json::object());
+}
+
+// --- config.json ---------------------------------------------------------------
+
+/// The economy constants (spec/simulation.md "Economy constants").
+struct EconomyConfig {
+    // Price steps while nothing is on offer, and falls per unit on offer.
+    float price_step_away_from_base = 0;
+    float price_step_toward_base = 0;
+    float price_fall_away_from_base = 0;
+    float price_fall_toward_base = 0;
+    int price_history = 0;
+    float resource_profit_margin = 0;
+    int population_interval = 0;
+    float surplus_weight = 0;      // per unit on offer, in the population check
+    float surplus_weight_max = 0;
+    float house_centre_pull = 0;   // how far a new house is drawn to the centre
+};
+
+inline void from_json(const nlohmann::json& j, EconomyConfig& c) {
+    j.at("price_step_away_from_base").get_to(c.price_step_away_from_base);
+    j.at("price_step_toward_base").get_to(c.price_step_toward_base);
+    j.at("price_fall_away_from_base").get_to(c.price_fall_away_from_base);
+    j.at("price_fall_toward_base").get_to(c.price_fall_toward_base);
+    j.at("price_history").get_to(c.price_history);
+    j.at("resource_profit_margin").get_to(c.resource_profit_margin);
+    j.at("population_interval").get_to(c.population_interval);
+    j.at("surplus_weight").get_to(c.surplus_weight);
+    j.at("surplus_weight_max").get_to(c.surplus_weight_max);
+    j.at("house_centre_pull").get_to(c.house_centre_pull);
 }
 
 }  // namespace opente::data

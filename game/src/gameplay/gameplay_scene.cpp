@@ -50,7 +50,9 @@ GameplayScene::GameplayScene(SDL_Window* window,
       construction_(renderer, registry, session, view_sprites_, ui_manager_, messages_,
                     audio),
       advances_(registry, session, view_sprites_, ui_manager_, messages_, audio),
-      signpost_windows_(registry, session.world(), view_sprites_, ui_manager_, audio)
+      signpost_windows_(registry, session.world(), view_sprites_, ui_manager_, audio),
+      market_windows_(registry, session, view_sprites_, ui_manager_, messages_, audio),
+      resource_windows_(registry, session, view_sprites_, ui_manager_, audio)
 {
     load_sprites();
 
@@ -150,7 +152,11 @@ int GameplayScene::panel_right() const {
 }
 
 void GameplayScene::set_view(View view) {
-    if (view != view_) signpost_windows_.close_all();
+    if (view != view_) {
+        signpost_windows_.close_all();
+        market_windows_.close_all();
+        resource_windows_.close_all();
+    }
     if (view != View::Terrain) {
         close_build_menu();
         close_advances();
@@ -182,7 +188,8 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
     if (event.type == SDL_KEYDOWN) {
         const std::optional<input::Action> action = keys_->action(event.key);
         if (action == input::Action::Back && !event.key.repeat) {
-            if (!signpost_windows_.close_top()) set_view(View::Terrain);
+            if (!market_windows_.close_top() && !signpost_windows_.close_top())
+                set_view(View::Terrain);
         }
         if (view_ == View::Episode && action == input::Action::Confirm)
             set_view(View::Terrain);
@@ -225,7 +232,9 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
             if (tile && right) {
                 const SDL_Point at = region_view_.position_of(reg, active_terrain_renderer(),
                                                                area, tile->x, tile->y);
-                signpost_windows_.open(reg, tile->x, tile->y, at, {ui_w_, ui_h_});
+                if (!market_windows_.open(active_region_index_, tile->x, tile->y, at,
+                                          {ui_w_, ui_h_}))
+                    signpost_windows_.open(reg, tile->x, tile->y, at, {ui_w_, ui_h_});
             } else if (tile) {
                 center_on(tile->x, tile->y);
                 set_view(View::Terrain);
@@ -273,6 +282,9 @@ void GameplayScene::activate_region(int index) {
     advances_.set_region(index);
     if (reopen_menu) construction_.open_build_menu(ui_w_, ui_h_);
     signpost_windows_.close_all();
+    market_windows_.close_all();
+    resource_windows_.close_all();
+    animations_.clear();
     const bool changed = index != active_region_index_;
     active_region_index_ = index;
     if (changed) play_region_music();
@@ -345,6 +357,15 @@ float GameplayScene::view_scale() const {
                     static_cast<float>(win_h) / ui::kBaseH);
 }
 
+void GameplayScene::update_dialog_canvas() {
+    const float scale = view_scale();
+    int win_w = 0, win_h = 0;
+    SDL_GetWindowSize(window_, &win_w, &win_h);
+    // Rounded up, so the dimming reaches the window edges.
+    advances_.set_dialog_canvas(static_cast<int>(std::ceil(win_w / scale - 0.001f)),
+                                static_cast<int>(std::ceil(win_h / scale - 0.001f)));
+}
+
 SDL_Event GameplayScene::to_ui_coords(SDL_Event event) const {
     const float scale = view_scale();
     const auto scale_down = [scale](auto& v) {
@@ -396,6 +417,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                            event.type == SDL_MOUSEBUTTONDOWN ||
                            event.type == SDL_MOUSEBUTTONUP;
         if (!input) return false;
+        update_dialog_canvas();
         advances_.handle_dialog_event(ui_event);
         return true;
     }
@@ -429,6 +451,14 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                         ui_event.button.x, ui_event.button.y))
         return true;
 
+    if (event.type == SDL_MOUSEMOTION)
+    {
+        std::string hint = market_windows_.hint(ui_event.motion.x, ui_event.motion.y);
+        if (hint.empty())
+            hint = resource_windows_.hint(ui_event.motion.x, ui_event.motion.y);
+        hud_ptr_->set_tooltip(std::move(hint));
+    }
+
     // UI widget layer gets priority over game input.
     if (ui_manager_.handle_event(ui_event))
         return true;
@@ -447,7 +477,9 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                             close_build_menu();
                         } else if (advances_.panel_open()) {
                             close_advances();
-                        } else if (!signpost_windows_.close_top()) {
+                        } else if (!market_windows_.close_top() &&
+                                   !resource_windows_.close_top() &&
+                                   !signpost_windows_.close_top()) {
                             wants_main_menu_ = true;
                         }
                     }
@@ -484,8 +516,14 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
 
         case SDL_MOUSEBUTTONDOWN: {
             if (!construction_.is_active()) {
-                if (event.button.button == SDL_BUTTON_RIGHT && !io.WantCaptureMouse &&
-                    !(SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL)) &&
+                if (io.WantCaptureMouse || (SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL)))
+                    break;
+                // Markets, farms and mines open on a left click, signposts on a
+                // right one.
+                if (event.button.button == SDL_BUTTON_LEFT &&
+                    open_building_window_at(event.button.x, event.button.y))
+                    return true;
+                if (event.button.button == SDL_BUTTON_RIGHT &&
                     open_signpost_window_at(event.button.x, event.button.y))
                     return true;
                 break;
@@ -513,9 +551,12 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
 
 void GameplayScene::update(float dt) {
     signpost_windows_.update();
+    market_windows_.update(dt);
+    resource_windows_.update();
     construction_.update(dt);
     update_audio(dt);
     if (!construction_.is_active()) session_->advance(dt * 1000.0);
+    announce_house_events();
     messages_.update(dt);
     advances_.update(dt);
     update_hud_state();
@@ -526,6 +567,19 @@ void GameplayScene::update(float dt) {
     if (pan_right_) camera_.world_pixel_offset.x += distance;
     if (pan_up_)    camera_.world_pixel_offset.y -= distance;
     if (pan_down_)  camera_.world_pixel_offset.y += distance;
+}
+
+void GameplayScene::announce_house_events() {
+    for (const sim::HouseEvent& event : session_->take_house_events()) {
+        audio_->map_event(event.built ? audio::Cue::HouseBuilt : audio::Cue::HouseLost,
+                          event.region, static_cast<float>(event.x),
+                          static_cast<float>(event.y),
+                          event.owner == 0 || event.owner == session_->human().number);
+        if (!event.built && !told_of_leavers_) {
+            told_of_leavers_ = true;
+            messages_.show("ldwe", "tips");
+        }
+    }
 }
 
 void GameplayScene::update_audio(float dt) {
@@ -567,6 +621,7 @@ void GameplayScene::render() {
         SDL_Point window_size{};
         SDL_GetWindowSize(window_, &window_size.x, &window_size.y);
         construction_.render(camera_, active_terrain_renderer(), window_size);
+        render_market_radii();
         render_bridges();
         render_decorations();
         render_buildings();
@@ -601,6 +656,7 @@ void GameplayScene::render() {
             break;
         }
     }
+    update_dialog_canvas();  // the window may have changed size
     advances_.render_dialog(renderer_, ui_manager_.fonts());
     SDL_RenderSetScale(renderer_, 1.0f, 1.0f);
 
@@ -688,11 +744,13 @@ int waving_flag_frame(double ms) {
 }  // namespace
 
 // A headquarters' flags always wave. A workshop's waves only while it is
-// producing, which nothing does yet, so it hangs.
+// producing.
 void GameplayScene::render_flags(const world::PlacedBuilding& building) {
     const auto type = registry_->buildings().find(building.id);
     if (type == registry_->buildings().end() || type->second.flags.empty()) return;
-    const bool waving = type->second.type == "bdep";
+    const bool waving =
+        type->second.type == "bdep" ||
+        session_->economy().producing(active_region_index_, building.x, building.y);
     const int frame = waving ? waving_flag_frame(session_->animation_ms()) : 0;
     const render::AnchoredSprite* sprite = building_sprite(
         "flag.pla" + std::to_string(session_->colour_of(building.owner)) + "." +
@@ -700,6 +758,40 @@ void GameplayScene::render_flags(const world::PlacedBuilding& building) {
     if (!sprite) return;
     for (const std::array<int, 2>& at : type->second.flags)
         draw_on_terrain(*sprite, building.x, building.y, {at[0], at[1]});
+}
+
+int GameplayScene::animation_frame(const world::PlacedBuilding& building,
+                                   const std::string& sprite) {
+    const auto type = registry_->buildings().find(building.id);
+    if (type == registry_->buildings().end() || type->second.type != "bres") return 0;
+    const std::tuple<int, int, int> at{active_region_index_, building.x, building.y};
+    if (!session_->economy().producing(active_region_index_, building.x, building.y)) {
+        animations_.erase(at);  // it starts afresh when work does
+        return 0;
+    }
+
+    int frames = 1;
+    while (building_sprite(sprite + ".f" + std::to_string(frames))) ++frames;
+    if (frames == 1) return 0;
+
+    auto running = animations_.find(at);
+    // A script that plays once is run again for as long as work goes on.
+    if (running == animations_.end() || running->second.finished()) {
+        // The building's own script, else the one it names, else its
+        // category's, else the default.
+        const std::string tag = building.id.substr(building.id.find('.') + 1);
+        std::string script;
+        for (const std::string& name :
+             {tag, type->second.anim, type->second.category, std::string("defa")}) {
+            script = registry_->animation(name);
+            if (!script.empty()) break;
+        }
+        running = animations_
+                      .insert_or_assign(
+                          at, AnimScript(script, frames, session_->animation_ms()))
+                      .first;
+    }
+    return running->second.frame(session_->animation_ms(), animation_random_);
 }
 
 void GameplayScene::render_buildings() {
@@ -724,7 +816,10 @@ void GameplayScene::render_buildings() {
                      });
     for (const world::PlacedBuilding& b : draws) {
         const std::string facing = b.rotation ? ".rot" + std::to_string(b.rotation) : "";
-        if (const render::AnchoredSprite* sprite = building_sprite(b.id + facing))
+        std::string key = b.id + facing;
+        if (const int frame = animation_frame(b, key); frame > 0)
+            key += ".f" + std::to_string(frame);
+        if (const render::AnchoredSprite* sprite = building_sprite(key))
             draw_on_terrain(*sprite, b.x, b.y);
         if (b.owner != kNoFlags) render_flags(b);
     }
@@ -788,6 +883,88 @@ bool GameplayScene::open_signpost_window_at(int screen_x, int screen_y) {
             {ui_w_, ui_h_});
     }
     return false;
+}
+
+const world::PlacedBuilding* GameplayScene::building_at(int screen_x, int screen_y) const {
+    const world::Region& reg = world_->region(active_region_index_);
+    const float wx = screen_x / camera_.zoom + camera_.world_pixel_offset.x;
+    const float wy = screen_y / camera_.zoom + camera_.world_pixel_offset.y;
+    for (const world::PlacedBuilding& b : reg.buildings()) {
+        for (int ty = b.y; ty < b.y + b.height; ++ty) {
+            for (int tx = b.x; tx < b.x + b.width; ++tx) {
+                // Undo the tile's own height to test whether it is under the point.
+                const float altitude = active_terrain_renderer().sample_height(tx, ty);
+                const render::Vec2 tile = render::world_to_tile(
+                    wx, wy + altitude * render::kPixelsPerAltiUnit);
+                if (static_cast<int>(std::floor(tile.x)) == tx &&
+                    static_cast<int>(std::floor(tile.y)) == ty)
+                    return &b;
+            }
+        }
+    }
+    return nullptr;
+}
+
+bool GameplayScene::open_building_window_at(int screen_x, int screen_y) {
+    const world::PlacedBuilding* b = building_at(screen_x, screen_y);
+    if (!b) return false;
+    const render::Vec2 p = camera_.tile_to_screen(
+        static_cast<float>(b->x), static_cast<float>(b->y),
+        active_terrain_renderer().sample_height(b->x, b->y));
+    const float scale = view_scale();
+    const SDL_Point anchor{static_cast<int>(p.x / scale), static_cast<int>(p.y / scale)};
+    const int x = b->x, y = b->y;  // opening may change the building list
+    return market_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_}) ||
+           resource_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_});
+}
+
+const world::PlacedBuilding* GameplayScene::hovered_market() const {
+    // Placing a building shows every radius already.
+    if (construction_.is_active() || ImGui::GetIO().WantCaptureMouse) return nullptr;
+    if (SDL_GetMouseFocus() != window_) return nullptr;
+    int x = 0, y = 0;
+    SDL_GetMouseState(&x, &y);
+    const float scale = view_scale();
+    const int ux = static_cast<int>(x / scale), uy = static_cast<int>(y / scale);
+    // Not through the bars, a side panel or a window.
+    if (uy < ui::HudBars::kTopBarH || uy >= ui_h_ - ui::HudBars::kBottomBarH ||
+        ux < panel_right() || market_windows_.covers(ux, uy) ||
+        resource_windows_.covers(ux, uy))
+        return nullptr;
+    const world::PlacedBuilding* b = building_at(x, y);
+    return b && b->radius != 0 ? b : nullptr;
+}
+
+void GameplayScene::render_market_radii() {
+    std::vector<render::OverlayTileSet> overlays;
+    if (const world::PlacedBuilding* b = hovered_market()) {
+        render::OverlayTileSet set;
+        set.anchor_tx = b->x;
+        set.anchor_ty = b->y;
+        set.footprint_w = b->width;
+        set.footprint_h = b->height;
+        set.exclusion_shape_id = b->radius;
+        set.show_footprint = false;
+        set.radius_color = render::kOverlayMarketRadius;
+        overlays.push_back(set);
+    }
+    for (const MarketWindow* window : market_windows_.windows()) {
+        const int radius = window->previewed_radius();
+        if (radius == 0 || window->region() != active_region_index_) continue;
+        for (const world::PlacedBuilding& b : world_->region(window->region()).buildings()) {
+            if (b.x != window->tile_x() || b.y != window->tile_y() || b.radius == 0) continue;
+            render::OverlayTileSet set;
+            set.anchor_tx = b.x;
+            set.anchor_ty = b.y;
+            set.footprint_w = b.width;
+            set.footprint_h = b.height;
+            set.exclusion_shape_id = radius;
+            set.show_footprint = false;
+            overlays.push_back(set);
+        }
+    }
+    if (!overlays.empty())
+        upgrade_overlay_.render(renderer_, camera_, active_terrain_renderer(), overlays);
 }
 
 void GameplayScene::set_zoom_centered(float new_zoom) {

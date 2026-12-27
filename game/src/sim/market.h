@@ -1,0 +1,61 @@
+#pragma once
+
+// One commodity in one market: its price, the money waiting to be spent on it,
+// the units on offer and who is waiting to buy. See spec/simulation.md
+// "Markets".
+
+#include <deque>
+#include <functional>
+
+#include "data/types.h"
+
+namespace opente::sim {
+
+/// The buyer that stands for the demand of dwellings and buildings.
+inline constexpr int kLocalConsumer = 0;
+
+/// One unit on offer.
+struct Offer {
+    int seller = 0;  // the selling building's number in the economy
+    int owner = 0;   // the seller's family, 0 if none
+};
+
+struct MarketGood {
+    int base = 0;       // the commodity's base price
+    float price = 0;    // starts at `base`
+    int pool = 0;       // coins waiting to be spent on this good by buildings
+    int workshop_want = 0;  // coins' worth of inputs workshops want this tick
+    int merchant_want = 0;  // coins' worth merchants want to buy this tick
+    int demand_cap_units = 0;  // units of the good the pool can build up to
+    std::deque<Offer> sellers;  // oldest first
+    std::deque<int> buyers;     // next first; each at most once
+    std::deque<float> history;  // recent prices, oldest first
+};
+
+/// A good new to a market.
+MarketGood new_good(int base);
+
+/// Puts `buyer` at the back of the queue, unless it is already in it.
+void join_buyers(MarketGood& good, int buyer);
+
+/// What matching needs to know of the buyers other than the local consumer.
+struct Buyers {
+    std::function<bool(int buyer)> wants;    // whether it still wants a unit
+    std::function<int(int buyer)> owner_of;  // its family, 0 if none
+};
+
+/// Sells units to the buyers in turn, one each, while there are both. A buyer
+/// that still wants more goes to the back. `sale` is told of every unit, at the
+/// price both sides pay and receive.
+void match(MarketGood& good, const Buyers& buyers,
+           const std::function<void(int buyer, const Offer& offer, int price)>& sale);
+
+/// Moves the price after a tick's sales. `dwellings` is this market's count,
+/// `largest` the most any market has, and `roll` a random number in [0, 700].
+void update_price(MarketGood& good, const data::EconomyConfig& config, int dwellings,
+                  int largest, int roll);
+
+/// Records the price and caps the pool.
+void close_tick(MarketGood& good, const data::EconomyConfig& config);
+
+}  // namespace opente::sim

@@ -162,7 +162,7 @@ given descriptive JSON keys where the 4-letter code would be opaque.
 - `category`/`type`/`military`/`religion`/`terrain` come from the `defa`
   set's shared field vocabulary (`cate`/`type`/`mili`/`reli`/`dirt`).
 - Production rates/recipes are **not** here — see `episodes.json`'s
-  `epis.<ep>.comm.<id>.inputs`/`.outputs`, keyed by the commodity produced,
+  `epis.<ep>.comm.<id>.inputs`/`.rate`, keyed by the commodity produced,
   cross-referenced to the producing building via the commodity's
   `produced_by` field (clone-side denormalization computed by the
   extractor for convenience — see "Derived/denormalized data" below).
@@ -286,9 +286,10 @@ The largest/most structurally complex table. Per episode:
     "commodities": {
       "brsw": {
         "inputs": [ { "commodity": "irsw", "amount": 1 } ],
-        "outputs": [ { "commodity": "brsw", "amount": 1 } ],
-        "produced_by_building": "eur1.weap",
-        "obsolescence": { "superseded_by": null, "inferior_to": null, "removed": false }
+        "rate": 40,
+        "produced_by_building": "weap",
+        "research_required": "tbzw",
+        "obsolescence": { "replaces": null, "inferior_to": null, "removed_by": null }
       }
     },
     "merchants": [
@@ -296,7 +297,7 @@ The largest/most structurally complex table. Per episode:
     ],
     "technologies": [ "ep03.pric" ],
     "demand": {
-      "dwel": { "rice": { "weight": 1, "amount": 4 }, "slkc": { "weight": 1, "amount": 6 } }
+      "dwel": { "rice": { "coins": 1, "interval": 4 }, "slkc": { "coins": 1, "interval": 6 } }
     },
     "path_prices": {
       "trai": { "none": 2, "road": 0, "trai": 0, "rail": 0, "cana": 50, "wate": 50 },
@@ -304,35 +305,31 @@ The largest/most structurally complex table. Per episode:
       "rail": { "none": 0, "road": 0, "trai": 0, "rail": 0, "cana": 0, "wate": 0 },
       "cana": { "none": 20, "road": 50, "trai": 50, "rail": 0, "cana": 0, "wate": 0 }
     },
-    "economy": {
-      "tick": 25,
-      "growth_threshold": 1.149999976158142,
-      "decline_threshold": 0.699999988079071,
-      "initial_trade_ratio": 0.20000000298023224,
-      "last_trade_ratio": 0.30000001192092896,
-      "min_price_ratio": 0.25,
-      "population_growth_rate": 0.20000000298023224
-    }
+    "growth_threshold": 1.149999976158142,
+    "decline_threshold": 0.699999988079071,
+    "historical_events": [
+      { "id": "hyks", "name": "Hyksos Invasion", "year": -1700, "type": "binv",
+        "target": "legy", "min_length": 10.0, "max_length": 30.0 }
+    ],
+    "random_events": [ "patr", "raid", "binv" ]
   }
 }
 ```
 
-- **`economy`** (per episode): `tick` (int, exported as `ticks_per_year`) is the
-  number of ticks in a game year, and events are checked at that interval.
-  `growth_threshold`/`decline_threshold` drive the population check
-  ([simulation.md](simulation.md) "Population"). `initial_trade_ratio` /
-  `last_trade_ratio` (before / after `late_tick`) and `min_price_ratio` belong to
-  computer players' trading and play no part in market rules.
-  `population_growth_rate` has no known use.
-
-- **`obsolescence`**: the key names do not say what the values mean.
-  `superseded_by` is the good that **this one replaces**; `removed` is the good
-  whose arrival **removes this one**; `inferior_to` is not used by market rules.
-- **`outputs[].amount`** is the recipe's production time, not a quantity.
-- **`demand`** is `{building_type: {commodity: {weight, amount}}}`. `weight` is
-  the **coins** a building adds for that commodity and `amount` is the
-  **interval** in ticks between additions at base price
-  ([simulation.md](simulation.md) "Building demand").
+- `ticks_per_year` is the number of ticks in a game year, and events are checked
+  at that interval. `growth_threshold`/`decline_threshold` drive the population
+  check ([simulation.md](simulation.md) "Population"). `trade_ratio` and
+  `late_trade_ratio` belong to computer players' trading and play no part in
+  market rules.
+- **`obsolescence`**: `replaces` is the older good this one replaces;
+  `removed_by` is the good whose arrival removes this one; `inferior_to` is not
+  used by market rules.
+- **`rate`** is the ticks one unit takes to make at base price.
+- **`demand`** is `{building_type: {commodity: {coins, interval}}}`: the coins a
+  building adds for that commodity, and the ticks between additions at base
+  price ([simulation.md](simulation.md) "Building demand").
+- In `buildings.json`, **`demand_units`** is how many units of each good it
+  demands a market's money for that good can build up to.
 - **`path_prices`** (original `epis.<ep>.path`): the price per tile of laying a
   path. Each key (`trai`/`road`/`rail`/`cana`) is the type being laid; its value
   gives the price by what is already on the tile
@@ -345,6 +342,18 @@ Fields used by the map views: `map_art` (Episode Map art name,
 × 100) and `signs` (`{suid: {name, mate}}`, where `mate` is the signpost on
 the other region). Each map JSON's `special_points` lists its signposts
 (`id` = `suid`, `kind`, `culture`, `x`, `y`).
+
+### `tables/strings.json` (from `text.{}` and `Ini/DetailDialog[].ini`)
+
+A flat map of dotted keys to text. Keys from the `.ini` file, which holds some
+window text, are `ini.<Section>.<key>`.
+
+### `tables/anims.json` (from `anim.{}` `bldg`)
+
+`{script_name: script}`: the building animation scripts, as their text
+([rendering.md](rendering.md) "Building animation"). `buildings.json.anim` names
+one where a building has its own choice. The further frames of a farm or mine are
+the sprites `bldg.<id>.f<n>`.
 
 ### `tables/map_colors.json` (from `data.{}` `game.colo`)
 
@@ -370,12 +379,10 @@ Low priority — `terrain.json` mainly feeds tile texture selection (see
 carried through as opaque key/value blobs for now.
 
 `game` (global engine constants, root `data.{}` table) is **not extracted
-as a general-purpose table** — but its four economy tuning floats
-(`psca`/`psct`/`psfa`/`psft`) **are** extracted into `config.json`'s
-`economy` block (see "Tunable constants" below); the rest of `game`
-(UI colors/timers under `busy`/`colo`/`dlev`/`tune`/`uber`/`vict`, plus
-loose fields like `prof`/`forc`/`squa`/`tdep`/`vter`) is not modeled — the
-clone defines its own UI/engine config for those.
+as a general-purpose table** — but its economy constants **are** extracted into
+`config.json` (see "Tunable constants" below); the rest of `game` (UI colors and
+timers, combat and similar fields) is not modeled — the clone defines its own
+UI/engine config for those.
 
 ## Sprites
 
@@ -435,7 +442,7 @@ public:
 ## Derived/denormalized data
 
 Some convenience fields (e.g. a commodity's `produced_by_building`,
-computed by inverting `epis.<ep>.comm.<id>.outputs`) are **computed by the
+read from `epis.<ep>.comm.<id>.prod`) are **computed by the
 extractor at extraction time** and written into the JSON, rather than
 computed by the game at load time. Rule of thumb: if a derivation is
 *pure* (depends only on the base tables, no game state) and would otherwise

@@ -21,6 +21,35 @@ _ROTATIONS = ("rot0", "rot1", "rot2", "rot3")
 _LAYERS = ("terr", "regi")
 
 
+def _frames(directory: DirNode) -> list[ChildEntry]:
+    """The image leaves of a frame directory, tagged 0, 1, 2... in order."""
+    by_number = {int.from_bytes(c.tag.encode("latin1"), "big"): c
+                 for c in directory.children
+                 if c.kind == "leaf" and c.tag.startswith("\x00") and c.size > 16}
+    frames = []
+    while len(frames) in by_number:
+        frames.append(by_number[len(frames)])
+    return frames
+
+
+def _find_building_frames(bldg_root: DirNode, culture: str, building_id: str,
+                          look: str | None, shared_look: bool,
+                          rotations: tuple[str, ...] = _ROTATIONS) -> list[ChildEntry]:
+    """Every frame of a building's placed sprite; empty if it has just one image."""
+    building_dir = find_dir(bldg_root, "cher" if shared_look else culture, look or building_id)
+    if building_dir is None:
+        return []
+    for rot in rotations:
+        for layer in _LAYERS:
+            layer_dir = find_dir(building_dir, rot, layer)
+            if layer_dir is None:
+                continue
+            for entry in layer_dir.children:
+                if entry.tag == "pla0" and entry.dir is not None:
+                    return _frames(entry.dir)
+    return []
+
+
 def _find_pla0(building_dir: DirNode,
                rotations: tuple[str, ...] = _ROTATIONS) -> ChildEntry | None:
     for rot in rotations:
@@ -122,7 +151,8 @@ def extract_building_sprites(bldg_data: bytes, bldg_root: DirNode,
     """Exports every building in every culture set (`buildings` is the exported
     table), the ownership flags and the signposts. The ids are
     `bldg.<culture>.<building>` (with `.rot<n>` added for each further way it
-    can face), `bldg.flag.pla<colour>.<frame>` and
+    can face, and `.f<n>` for the further animation frames of resource
+    buildings), `bldg.flag.pla<colour>.<frame>` and
     `bldg.cher.<signpost>.rot<rotation>`."""
     entries: list[SpriteEntry] = []
 
@@ -141,6 +171,11 @@ def extract_building_sprites(bldg_data: bytes, bldg_root: DirNode,
         if building.get("type") != "sipo":  # signposts are exported below
             for rotation in _ROTATIONS[1:]:
                 export(_find_building_sprite(*source, (rotation,)), f"bldg.{key}.{rotation}")
+        if building.get("type") == "bres":
+            for suffix, rotations in [("", _ROTATIONS)] + [(f".{r}", (r,)) for r in _ROTATIONS[1:]]:
+                frames = _find_building_frames(*source, rotations)
+                for number, leaf in enumerate(frames[1:], start=1):
+                    export(leaf, f"bldg.{key}{suffix}.f{number}")
     for colour in range(_FLAG_COLOURS):
         for frame in range(_FLAG_FRAMES):
             if not export(_find_flag_frame(bldg_root, colour, frame),

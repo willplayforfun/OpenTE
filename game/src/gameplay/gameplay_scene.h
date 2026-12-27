@@ -4,7 +4,9 @@
 
 #include <map>
 #include <memory>
+#include <random>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -12,14 +14,18 @@
 #include "core/scene.h"
 #include "data/registry.h"
 #include "gameplay/advances_controller.h"
+#include "gameplay/anim_script.h"
 #include "gameplay/construction_controller.h"
 #include "gameplay/dev_tools.h"
 #include "gameplay/episode_map_view.h"
+#include "gameplay/market_windows.h"
 #include "gameplay/message_stack.h"
 #include "gameplay/region_map_view.h"
+#include "gameplay/resource_windows.h"
 #include "gameplay/signpost_windows.h"
 #include "input/key_bindings.h"
 #include "render/anchored_sprite.h"
+#include "render/area_overlay.h"
 #include "render/camera.h"
 #include "render/sprite_cache.h"
 #include "render/terrain_renderer.h"
@@ -80,6 +86,9 @@ private:
     void update_audio(float dt);
     int ambient_region_ = -1;
     std::size_t ambient_markets_ = 0;
+    /// Sounds the houses that came and went, and explains the first loss.
+    void announce_house_events();
+    bool told_of_leavers_ = false;
     render::TerrainRenderer& active_terrain_renderer() const;
     void load_sprites();
     void render_decorations();
@@ -94,8 +103,22 @@ private:
                          SDL_Point offset = {0, 0}) const;
     /// The ownership flags of a headquarters or workshop.
     void render_flags(const world::PlacedBuilding& building);
+    /// The frame a building shows: a working farm or mine is animated.
+    /// `sprite` is the key of its still sprite.
+    int animation_frame(const world::PlacedBuilding& building, const std::string& sprite);
+    std::map<std::tuple<int, int, int>, AnimScript> animations_;  // region, x, y
+    std::mt19937 animation_random_;
     /// Opens the window of the signpost drawn at a screen position, if any.
     bool open_signpost_window_at(int screen_x, int screen_y);
+    /// The building on the tile at a screen position, if any.
+    const world::PlacedBuilding* building_at(int screen_x, int screen_y) const;
+    /// Opens the window of the market, farm or mine at a screen position.
+    bool open_building_window_at(int screen_x, int screen_y);
+    /// The market under the pointer, if it is free to be shown.
+    const world::PlacedBuilding* hovered_market() const;
+    /// The radius of the hovered market, and the one an upgrade button offers.
+    void render_market_radii();
+    render::AreaOverlayRenderer upgrade_overlay_;
     /// Re-zooms the camera to `new_zoom`, keeping the viewport center fixed.
     void set_zoom_centered(float new_zoom);
     // UI scaling (ui/scaling.h). The HUD, panels and on-screen text are laid out
@@ -104,6 +127,7 @@ private:
     // the window.
     void update_ui_layout();                       // follows the window size
     float view_scale() const;                      // of the current view's canvas
+    void update_dialog_canvas();                   // tells the pop-up that canvas's size
     SDL_Event to_ui_coords(SDL_Event event) const;  // mouse positions onto the canvas
 
     /// The large "Paused" notice at the bottom right, shown while the game is
@@ -147,6 +171,8 @@ private:
     ConstructionController construction_;
     AdvancesController     advances_;
     SignpostWindows       signpost_windows_;
+    MarketWindows         market_windows_;
+    ResourceWindows       resource_windows_;
     DevTools               dev_tools_;
 
     bool pan_left_  = false;

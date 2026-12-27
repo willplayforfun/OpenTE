@@ -207,6 +207,13 @@ bool rail_under(const Region& region, const PlacedBuilding& b) {
 
 }  // namespace
 
+bool markets_within_reach(const PlacedBuilding& a, const PlacedBuilding& b) {
+    const int dx = std::abs((a.x + a.width / 2) - (b.x + b.width / 2));
+    const int dy = std::abs((a.y + a.height / 2) - (b.y + b.height / 2));
+    const int reach = a.radius + b.radius;
+    return dx < reach && dy < reach && dx * dx + dy * dy <= reach * reach;
+}
+
 bool in_market(const PlacedBuilding& market, const PlacedBuilding& b) {
     const int cx = market.x + market.width / 2;
     const int cy = market.y + market.height / 2;

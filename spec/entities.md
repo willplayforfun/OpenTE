@@ -157,31 +157,27 @@ Building on [world-and-maps.md](world-and-maps.md)'s connectivity grid:
 Standard **A\*** over the tile grid, one search per (network type, start,
 goal) request:
 
-- **Neighbors**: for tile `(tx,ty)`, the up-to-8 neighbors per the 8-direction
-  table, filtered by the "can network N step from A to B" rule
-  (world-and-maps.md).
-- **Cost — OPEN RE GAP**
-  ([`implementation/spec-deviations.md`](../implementation/spec-deviations.md)
-  item 10): the original's actual A* `DefaultCostCalculator` used a flat
-  per-tile cost of 1000 for every network type — i.e. for the *vehicle
-  pathfinder itself*, network choice doesn't bias the route search; routing
-  is uniform-cost. `episodes.json.path_prices` (`epis.<ep>.path`, see
-  [data-model.md](data-model.md)) is the price of *laying* a path. Whether route
-  search reads it too has not been checked, so don't use it as an edge cost
-  until it has: merchants would then prefer existing roads where the original
-  may route straight across open ground, which players would notice.
+The search type is chosen by the transporter's `path_type`. Speeds and
+`path_prices` (the price of *laying* a path) do not affect the route.
 
-  Per-network *speed* (tiles/tick, from `transporters.json`'s
-  `by_episode.<ep>.speed`) is a separate *transporter* property controlling how
-  fast a given path is traversed. Diagonal steps cost `sqrt(2) * base_cost`.
-- **Heuristic**: Chebyshev or octile distance to the goal (admissible for
-  8-directional uniform-cost grids).
-- **Multi-network paths**: a merchant may need to traverse Trail then Road
-  then Canal segments in one trip. Run pathfinding over the **union** of all
-  networks the transporter type can use (from `transporters.json`'s
-  `depot_class`/future network-access field — see Open questions), with the
-  cost model above naturally handling mixed-network paths since cost is
-  uniform per tile regardless of network.
+- **Off-road (`none`)**: 8 neighbours. Terrain pages 4, 5, 6, 9 and 10 are
+  walkable; a river tile (terrain bit `0x40`) is not if a cardinal neighbour is
+  page 2; other tiles can only be entered along a trail or road link.
+- **Trail / road / rail**: cardinal links only. Trail transporters also use
+  roads.
+- **Canal**: 8 neighbours along canals, shallow water and rivers.
+- **Deep**: 8 neighbours onto water pages 1 and 2, or the goal tile.
+
+Step costs:
+
+- **Off-road**: first step 0. A cardinal step from a road or trail tile that
+  goes straight or turns 90 degrees costs 707 (road) or 1414 (trail only). Any
+  other cardinal step costs 3000, a diagonal 4500. Triple it if a building
+  stands on the tile being left.
+- **Trail / road / rail**: first step 0, straight 1000, 90-degree turn 707.
+- **Canal / deep**: cardinal 1000, diagonal 1414.
+
+**Heuristic**: `max(|dx|, |dy|) * 1000`.
 
 ### Implementation notes
 

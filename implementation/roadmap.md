@@ -20,8 +20,7 @@ Game state lives in `sim::GameSession`; its `advance` is the tick loop.
 
 **Ownership flags** are in (headquarters and workshops, `GameplayScene::render_flags`;
 sources in the RE project's `flags-re.md`). `game_data` must be re-extracted.
-Workshop flags hang still until Stage 4 gives them production: they must wave
-while the workshop is producing.
+Workshop flags wave while the workshop is producing.
 
 **Starting buildings** (`sim/population.*`, see
 [world-and-maps.md](../spec/world-and-maps.md) "Starting buildings"): each game
@@ -36,9 +35,20 @@ advance's), not yet the panel's last fixes. `game_data` must be re-extracted (ad
 names, region cultures). Missing: the panel's hover hints, computer families as
 buyers. `ep02.twhe` never arrives (its prerequisite is not in the episode).
 
-**Next: Stage 4** (economy simulation).
-[simulation.md](../spec/simulation.md) has the market rules; settle any point it
-marks **Open** before implementing that point.
+**Stage 4** (economy simulation) is under way. Done: the data
+(`tables/config.json`, building `demand_units`, historical and random events,
+population thresholds, window text from `Ini/`, farm and mine animation frames
+and scripts, `format_version` 7, so `game_data` must be re-extracted),
+and markets (`sim/market.*`, `sim/economy.*`): membership, goods following the
+advances, building demand, obsolete goods, prices, resource buildings, workshops,
+the buyers' and sellers' queues, population and the market window with market
+upgrades (`gameplay/market_window.*`), the farm and mine window and their
+animation. **Next:** market names (the window shows
+the kind of building for now). Not yet in: the production dialog (all the
+player's lines run on automatic), accumulated demand (used by the Price Gouging
+ability) and event effects. Not yet checked in play.
+[simulation.md](../spec/simulation.md) has the rules; settle any point it marks
+**Open** before implementing that point.
 
 **Region Map and Episode Map** (keys 2 and 3, bottom-bar buttons) are
 implemented and checked by the owner; see [ui.md](../spec/ui.md) "Map views".

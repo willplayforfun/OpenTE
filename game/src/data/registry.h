@@ -21,7 +21,7 @@ namespace opente::data {
 /// The `format_version` of the game data this build reads. Goes up together with
 /// `FORMAT_VERSION` in the extractor's `manifest.py`, in the same commit, whenever
 /// the extractor's output changes in a way the game reads.
-inline constexpr int kGameDataFormatVersion = 4;
+inline constexpr int kGameDataFormatVersion = 7;
 
 struct SpriteEntry {
     std::string id;
@@ -90,6 +90,13 @@ public:
     /// value: `fallback` is a parameter, so a reference to it would dangle.)
     std::string text(const std::string& key, const std::string& fallback = "") const;
 
+    const EconomyConfig& economy() const { return economy_; }
+    /// A building animation script, "" if there is none of that name.
+    const std::string& animation(const std::string& name) const {
+        static const std::string kNone;
+        const auto it = animations_.find(name);
+        return it != animations_.end() ? it->second : kNone;
+    }
     const std::map<std::string, Commodity>& commodities() const { return commodities_; }
     const std::map<std::string, Building>& buildings() const { return buildings_; }
     const std::map<std::string, Episode>& episodes() const { return episodes_; }
@@ -115,6 +122,8 @@ private:
     std::map<std::string, Event> events_;
     std::map<std::string, std::string> strings_;
     std::map<std::string, std::array<int, 3>> map_colors_;
+    EconomyConfig economy_;
+    std::map<std::string, std::string> animations_;
 };
 
 }  // namespace opente::data

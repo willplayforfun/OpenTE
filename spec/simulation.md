@@ -37,7 +37,16 @@ struct MarketGood {
 ```
 
 A new good has `price = base`, everything else zero or empty. It becomes active
-when its technology is available. `base` is `commodities.json.base_price`.
+when its technology is available. `base` is `commodities.json.base`.
+
+### Which buildings are in a market
+
+A building belongs to at most one market, and only to one of its own region.
+
+- A new market takes every building that has a tile in its radius and is not
+  already in a market.
+- A new building goes down the columns of its footprint in turn and joins the
+  first market whose radius holds the tile.
 
 ### Tick order, per market
 
@@ -56,9 +65,8 @@ when its technology is available. `base` is `commodities.json.base_price`.
 ### Building demand
 
 `episodes.json.demand[building][good]` is a pair: the **coins** added and the
-**interval** in ticks. (The JSON keys are currently `weight` = coins and
-`amount` = interval; see [data-model.md](data-model.md).) Each demanding
-building keeps a countdown per good, starting at `interval`:
+**interval** in ticks. Each demanding building keeps a countdown per good,
+starting at `interval`:
 
 ```cpp
 if (countdown == 1) {
@@ -74,9 +82,8 @@ demanded.
 
 ### Obsolete goods
 
-In `episodes.json.commodities[id].obsolescence`, `superseded_by` holds the good
-that **this good replaces** and `removed` holds the good whose arrival **removes
-this good** (the key names are misleading; see data-model.md).
+In `episodes.json.commodities[id].obsolescence`, `replaces` holds the good that
+this good replaces and `removed_by` the good whose arrival removes this good.
 
 - While new good N and the good O it replaces are both available, every tick N
   takes O's whole pool. Buildings go on demanding O, so the money ends up asking
@@ -89,8 +96,9 @@ this good** (the key names are misleading; see data-model.md).
 A merchant affects a market only through the two queues.
 
 **Selling.** Every unit held above the current order's target is offered in the
-sellers' queue. It remains the merchant's cargo until it is sold or the player
-drops it; the merchant is paid at the moment of sale.
+sellers' queue. It remains the merchant's until it is sold or the player drops
+it, but takes no cargo space while on offer; the merchant is paid at the moment
+of sale.
 
 **Buying.** For each good on the order, `wanted = target - held`. If
 `wanted > 0` the merchant joins the buyers' queue and
@@ -101,17 +109,23 @@ buy neutral production buildings or hire merchants.
 **Order complete** when none of the merchant's units are still waiting for sale,
 it holds nothing above the targets, every target has been bought, the cargo fits
 the transporter, and the order's transporter and guards are in place or cannot
-be had. A merchant waiting a long time raises a message (**Open:** how long).
+be had. A merchant of the local player that has waited more than 2000 ticks
+(`game.mimp`) raises an "impatient" message, and the count starts again.
 
 **Leaving.** The merchant takes its unsold units with it. A new route given by
 the player starts at once, cargo aboard.
 
-**Open:** whether units on offer still occupy cargo space. If they do not, a
-merchant can buy into that space and then lack room for the unsold units.
+A merchant buys everything on its order as fast as it can, without waiting for
+the goods it brought to sell, so it can hold more than fits in the cargo it will
+leave with.
+
+**Open:** if it is redirected while goods are still unsold and they no longer
+all fit, whether the excess (cheapest goods first) is lost.
 
 ### Matching and sales
 
-While there are both buyers and sellers, take the buyer at the front:
+While there are both buyers and sellers, take the buyer at the front. Buyers who
+are not served stay queued for later ticks.
 
 - The **local consumer** (stands for the buildings' demand; one per good) buys
   one unit if `trunc(price) <= pool`, pays out of the pool, and rejoins while
@@ -137,7 +151,9 @@ The percentages are the ability's bonus value. **Price Gouging:** when a unit is
 offered, let `d = accumulated_demand / age + workshop_want + merchant_want +
 pool` (`age` = ticks since the good became active). If `d / price` is at least
 the number of units on offer, the merchant is paid 25% of the price at once.
-**Open:** exactly how `accumulated_demand` builds up.
+`accumulated_demand` grows each tick, after the price update and before the pool
+is capped, by `(pool - pool_at_tick_start) + workshop_want`. When that change
+has been zero for 500 ticks in a row (`game.tune.ddro`), it resets to 0.
 
 ### Price update
 
@@ -188,52 +204,71 @@ Set when a unit is started, so dear goods are made faster:
 ticks = trunc(rate * base(output) / trunc(price(output)));
 ```
 
-`rate` is the recipe's production time (currently exported as the output's
-`amount`).
+`rate` is the recipe's production time (`episodes.json.commodities[id].rate`).
 
 ### Workshops
 
-Each recipe slot has an **on** flag, a **halted** flag (strike), a countdown and
-the inputs still missing.
+A workshop has a recipe slot for each available good it makes. Each slot has an
+**on** flag, a **halted** flag (strike), a countdown and the inputs still
+missing. A new slot is off, with a countdown of 0 and the whole recipe missing.
+A slot switching on starts its countdown unless some of the last one remains.
 
 - A running slot's missing inputs are bought at market price through the buyers'
-  queue; each adds `price * qty` to `workshop_want`.
+  queue; each adds `price * qty` to `workshop_want`. The workshop stands in a
+  good's queue once, and gives each unit it buys to the slot that has waited
+  longest for that good; a slot still needing more waits again.
 - A unit is complete when the countdown has run out and no input is missing. The
   owner is charged `cost` and the unit is offered for sale.
 - A workshop the local player does not own then starts the next unit if
   `profitable(0)`, and otherwise switches off and stops asking for inputs. It
   switches back on when `profitable(0)`.
-- The local player's slots stay as the player set them, except slots set to
-  manage themselves, which follow the rule above. **Open:** how a slot is set to
-  manage itself.
+- The local player's slots are controlled by three buttons each: **active** (on,
+  and stays on regardless of profit; refused outside a market radius),
+  **automatic** (follows the rule above) and **off**.
+  The lines of a production building the player buys or builds start on
+  automatic.
 
 ### Resource buildings
 
 Farms, mines and other resource buildings cannot be owned.
 
-On each finished unit `cost` is charged and the unit is offered for sale. The
-building continues if `profitable(rfuz)`; otherwise it stops unless its good's
-price has risen over the price history. A stopped one restarts under the same
-test. `rfuz = 0.2`.
+A new one is off. On each finished unit `cost` is charged and the unit is offered
+for sale. The building continues if `profitable(rfuz)`, or else if its good's
+price has risen over the price history (newest above oldest); otherwise it
+stops. A stopped one restarts under the same test. `rfuz = 0.2`.
 
-**Open:** with no owner, who pays `cost` and receives the sale money.
+### Building money
+
+Every workshop and resource building has its own cash total. Costs and sale
+money are added to it, and also to the owner's money if the building has an
+owner. An unowned building therefore changes no player's money.
 
 ## Population
 
-Each market checks every 125 ticks. Over the goods in `demand.dwel` that are
-active:
+Each market checks every 126 ticks (the countdown, `population_interval` = 125,
+is tested before it is lowered). Over the goods in `demand.dwel` that are active,
+in commodity-id order:
 
 ```cpp
 value = base / trunc(price) * (min(sasf * N, sasm) + 1);   // sasf 0.2, sasm 1.0
 ```
 
-Replace the largest value with the second largest. If the good with the smallest
-value is not food, drop it. `ratio` is the mean of what remains.
+While adding these up, remember the smallest, and the running largest together
+with the one it last displaced. Then:
 
-- `ratio >= growth_threshold`: add two dwellings.
+1. If the smallest is not food, drop it.
+2. Count the largest as the one it displaced (not necessarily the true second
+   largest). If it displaced none, drop it.
+
+`ratio` is the sum over the count, or just the sum if the count is 0.
+
+- `ratio > growth_threshold`: add two dwellings.
 - `ratio < decline_threshold`: remove one random dwelling.
 
 So a town grows when what its people want is cheap and in surplus.
+
+When the count rose or fell, a sound plays at the market. The first dwelling lost
+in a game also shows the tip `uist.mess.ldwe`, whoever's market it is.
 
 ### Placing a dwelling
 
@@ -243,10 +278,10 @@ So a town grows when what its people want is cheap and in surplus.
    `site = (1 - dens) * tile + dens * centre`, `dens = 0.55`.
 3. Use `site` if it can be built on, is within the radius and is empty.
    Otherwise remember the picked tile as a fallback if that tile is free, and try
-   another.
+   another until none is left.
 
-The house type is random among the dwelling types. Running events apply to the
-new house.
+Each coordinate of `site` is `trunc(v + 0.5)`. The house is the market culture's
+dwelling with a random one of its four facings. Running events apply to it.
 
 ## Advances
 
@@ -276,8 +311,8 @@ buildings and technologies, the starting conditions and its economy settings.
 Events are checked every `tick` ticks.
 
 - **Historical** events are the episode's list (`year`, `type`, `target`,
-  minimum and maximum length); each starts when the game reaches its year.
-  **Open:** confirm the exact year comparison.
+  minimum and maximum length); each starts on the check whose new year equals
+  its year.
 - **Random** events are drawn from the episode's list of event types, only on a
   check where no historical event started. `chance` begins at 1. An event starts
   if `rand() % 100 < chance`; if not, `chance = min(chance + 1, 5)`. The type is
@@ -303,7 +338,34 @@ record.
 | `blig` / `quak` / `typh` | farms / mines / water buildings halt |
 | `patr` / `raid` | **Open** (bandits) |
 
-**Open:** how a random event picks its region, market or good.
+### What an event hits
+
+An event that scales `luxd`, `medd`, `mild` or `food` needs an available good of
+each such kind, or it does not start.
+
+The type's scope is a market (`outb`, `stri`, `amba`), a signpost (`patr`,
+`raid`) or a region (all others). A historical event's target names the region
+(or signpost); a market-scope one picks among that region's markets. A random
+market-scope event picks among all markets.
+
+Markets are drawn in random order. `outb` takes the first. `amba` takes the
+first with at least `spec` dwellings, `stri` the first with at least `spec`
+workshops; failing that, the one with the most.
+
+A random region-scope event draws regions until one qualifies (none: no event):
+
+| Type | The region needs |
+|---|---|
+| `icon` | an active religious building |
+| `blig` | an active farm |
+| `quak` | an active mine |
+| `typh` | an active water building |
+| `fami` | no regional condition (a food good must be available) |
+| `shor` | a good to be short of: a random available good with inputs, one of which the region supplies |
+| `binv` | **Open** (needs two or more regions and a second, unidentified condition) |
+| others | nothing |
+
+**Open:** how random signpost events pick their signpost (with bandits).
 
 ## Bandit encounters
 

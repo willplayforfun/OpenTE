@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -12,6 +13,7 @@
 
 #include "data/registry.h"
 #include "sim/advances.h"
+#include "sim/economy.h"
 #include "world/world.h"
 
 namespace opente::sim {
@@ -30,6 +32,13 @@ struct Player {
     int colour = 1;
     int money = 0;
     int number = 0;  // 1-based `play` record; what a building's owner refers to
+};
+
+/// The next tier a market can be raised to.
+struct Upgrade {
+    std::string tier;      // "mark", "baza" or "empo"
+    std::string building;  // key into the buildings table
+    int price = 0;         // the difference in building costs
 };
 
 /// The human family's headquarters.
@@ -70,6 +79,19 @@ public:
     long long tick() const { return tick_; }
     int year() const { return year_; }  // negative is BC
 
+    const Economy& economy() const { return economy_; }
+    std::vector<HouseEvent> take_house_events() { return economy_.take_house_events(); }
+    /// Takes up markets and buildings placed since the last tick.
+    void refresh_markets();
+    /// The year a tick falls in; negative is BC.
+    int year_of(long long tick) const;
+    /// Whether the human family's advances let it build this kind of building.
+    bool can_build(const std::string& building) const;
+    /// What the market at a tile can become; nothing if it cannot grow.
+    std::optional<Upgrade> upgrade_for(int region, int x, int y) const;
+    /// Raises the market at a tile to the next tier, paid by the human family.
+    /// Returns nullptr, or the `uist.mess.<code>` key of why not.
+    const char* upgrade_market(int region, int x, int y);
     const Advances& advances() const { return advances_; }
     /// Buys or licenses an advance for the human family. False if it is not on
     /// sale to them or they cannot pay.
@@ -101,6 +123,7 @@ private:
     std::string episode_id_;
     const data::DataRegistry* registry_ = nullptr;
     Advances advances_;
+    Economy economy_;
     std::set<std::string> technologies_;  // in use by some family
     bool populated_ = false;              // the starting buildings are up
     bool held_ = false;

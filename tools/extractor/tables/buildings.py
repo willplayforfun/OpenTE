@@ -126,12 +126,17 @@ def extract_buildings(data: bytes, root: DirNode,
                 "color": [fv(base_fields, c, 0) for c in ("redd", "gree", "blue")],
                 "type": building_type,
                 "flags": flags,
+                # How many units of each good it demands a market's money
+                # for that good can build up to (0 if it demands nothing).
+                "demand_units": fv(base_fields, "dema", 0),
                 "military": bool(fv(base_fields, "mili", 0)),
                 "religion": bool(fv(base_fields, "reli", 0)),
                 "look": look,
                 "shared_look": bool(fv(fields, "cher", 0)),
                 "aqua": bool(fv(base_fields, "aqua", 0)),
                 "dirt": fv(base_fields, "dirt"),
+                # The animation script it names, if it names one.
+                "anim": fv(fields, "anim") or fv(base_fields, "anim"),
                 "sprites": {"default": f"bldg.{culture}.{tag}"},
             }
 

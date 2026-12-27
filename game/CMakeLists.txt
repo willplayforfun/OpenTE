@@ -31,11 +31,17 @@ add_executable(opente
     src/core/scene_manager.cpp
     src/input/key_bindings.cpp
     src/gameplay/gameplay_scene.cpp
+    src/gameplay/anim_script.cpp
+    src/gameplay/commodity_hint.cpp
+    src/gameplay/resource_window.cpp
+    src/gameplay/resource_windows.cpp
     src/gameplay/construction_mode.cpp
     src/gameplay/construction_controller.cpp
     src/gameplay/dev_tools.cpp
     src/gameplay/advances_controller.cpp
     src/gameplay/message_stack.cpp
+    src/gameplay/market_window.cpp
+    src/gameplay/market_windows.cpp
     src/gameplay/signpost_window.cpp
     src/gameplay/signpost_windows.cpp
     src/gameplay/episode_map_view.cpp
@@ -44,6 +50,8 @@ add_executable(opente
     src/sim/construction.cpp
     src/sim/game_session.cpp
     src/sim/advances.cpp
+    src/sim/economy.cpp
+    src/sim/market.cpp
     src/sim/population.cpp
     src/render/font.cpp
     src/render/font_cache.cpp

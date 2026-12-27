@@ -35,6 +35,10 @@ bool site_clear(const Region& region, const data::Building& type, int x, int y);
 /// Dwellings give way to whatever is built over them.
 bool is_dwelling(const BuildingTable& table, const PlacedBuilding& b);
 
+/// Whether two markets are too close for one to grow: their centres lie within
+/// the sum of their radii.
+bool markets_within_reach(const PlacedBuilding& a, const PlacedBuilding& b);
+
 /// Whether any tile of `b` lies in `market`'s radius.
 bool in_market(const PlacedBuilding& market, const PlacedBuilding& b);
 

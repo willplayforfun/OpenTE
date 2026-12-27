@@ -30,7 +30,12 @@ void UIManager::resize(int window_w, int window_h) {
 
 void UIManager::open(std::unique_ptr<Widget> dialog, int window_w, int window_h) {
     dialog->layout(Rect{0, 0, window_w, window_h});
-    stack_.push_back({std::move(dialog), false});
+    // On top of its own layer, but under any higher one and under a modal.
+    const int layer = dialog->layer();
+    const auto above = std::find_if(stack_.begin(), stack_.end(), [layer](const Entry& e) {
+        return e.modal || e.widget->layer() > layer;
+    });
+    stack_.insert(above, {std::move(dialog), false});
 }
 
 void UIManager::open_modal(std::unique_ptr<Widget> dialog, int window_w, int window_h) {

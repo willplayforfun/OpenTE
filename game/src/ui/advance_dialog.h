@@ -1,7 +1,8 @@
 #pragma once
 
 // "A New Advance": asks whether to buy an advance that has just gone on sale.
-// Nothing else responds while it is open.
+// Nothing else responds while it is open. It sits in the middle of the screen,
+// with everything behind it dimmed.
 
 #include <SDL.h>
 
@@ -26,13 +27,17 @@ public:
     /// and `body` describes it.
     void open(std::string heading, std::string summary, std::string body);
     bool is_open() const { return open_; }
+    /// The size of the UI canvas, which the dialog is centred on.
+    void set_canvas(int width, int height) { canvas_ = {width, height}; }
     /// Returns the button clicked, closing the dialog; None otherwise.
     Choice handle_event(const SDL_Event& event);
     void update(float dt) { body_area_.update(dt); }
     void render(SDL_Renderer* renderer, render::FontCache& fonts) const;
 
 private:
-    static Choice hit(int mx, int my);
+    Choice hit(int mx, int my) const;
+    /// A rect given relative to the dialog's corner.
+    Rect at(const Rect& part) const;
 
     const data::DataRegistry* registry_;
     render::SpriteCache* sprites_;
@@ -42,6 +47,7 @@ private:
     std::string body_;
     bool open_ = false;
     Choice pressed_ = Choice::None;
+    SDL_Point canvas_{};  // size
     mutable ScrollArea body_area_;  // its height is known once the text is wrapped
 };
 

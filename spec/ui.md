@@ -211,6 +211,8 @@ implemented in `game/src/gameplay/{region,episode}_map_view.*`.
 - List of available buildings/pathways for the current player, grouped by
   category (`buildings.json.category`). Only what the family's advances allow is
   listed ([simulation.md](simulation.md) "Advances").
+- Dwellings are never listed and cannot be built by a family; they appear and
+  disappear as a market grows and declines.
 - Clicking an entry enters `InputMode::PlacingBuilding`/`PlacingPathway`
   (see [input.md](input.md)).
 - **Fonts / labels (RE-exact, `documentation/cons-panel-re.md`)**: title +
@@ -225,11 +227,44 @@ implemented in `game/src/gameplay/{region,episode}_map_view.*`.
 
 ### Market window
 
-Per market building ([entities.md](entities.md)'s `MarketGood` list):
+Pointing at a market in the terrain view shows its radius in yellow, and a left
+click opens its window (on the region map, a right click does): 504x431
+(`a_ui/mark/back`), centred on the market. Exact
+rects, fonts and formulas are in the RE project's `market-window-re.md`; follow
+them. Windows over the map are drawn over the side panels.
 
-- Table of tracked commodities: name and current price.
-- A price-history sparkline can use the market's price history
-  ([simulation.md](simulation.md)).
+- **Header**: the market's name; when and by whom it was founded; the number of
+  dwellings; a bar showing where the living standard lies between decline and
+  growth ([simulation.md](simulation.md) "Population"); a box per family with the
+  number of its merchants there; and an upgrade button with its price when the
+  next market tier is available.
+- **Rows**, one per active good, scrolling: units on offer, whether it is
+  demanded and produced here, icon and name, a falling or rising arrow sized by
+  the price history's change, base price, price (coloured by its side of base),
+  and a demand meter marked in whole units of money waiting.
+- **Order**: goods the dwellings demand, then other demanded goods, then
+  produced ones, then the rest.
+- **Bottom strip**: one of four sentences on how the town is doing; with a row
+  selected, that good's buyers (from the right) and sellers (from the left).
+
+- The upgrade takes the difference of the two tiers' prices and keeps the goods;
+  it is refused if the player cannot pay or another market is within reach of
+  the new radius.
+
+Clicking a selected row again deselects it. Hints show in the bottom bar.
+Pointing at a row's icon or name says what the good is and who makes it ("...
+is a food resource." / "These are produced by: ..."). A queue icon of a farm or
+mine is only named, as those are never owned.
+
+**Open:** market names (the window shows the kind of building until they exist)
+and the order of goods within a group.
+
+### Resource window
+
+A left click on a farm or mine opens a 256x165 window (`a_ui/reso/back`), centred
+on it: the building's name, "Producing" or "Shut down", the good's icon and name
+(with the same hint as a market row), and a meter of how much of the unit in hand
+is done.
 
 ### Building info panel
 
@@ -264,14 +299,17 @@ yellow; the pending market's own radius is orange.
 **Panel** (toolbar button; the clock keeps running): two lists, "New Advances"
 (for sale, then those another family keeps) and "Owned" (bought first, then free
 or licensed), each in the episode's order. Selecting a row shows the advance's
-name and a description: prerequisites, pathways, transporters, buildings and
-commodities it brings, then its text. A for-sale row has a Purchase button; an
+name and a description: prerequisites, pathways, transporters and buildings it
+brings (no commodities), then its text. A for-sale row has a Purchase button; an
 advance the family has alone has a License button when there are rivals. A
 button that would do nothing is not shown. Flag marks show who has an exclusive
 advance.
 
 **Pop-up** "A New Advance": when a paid advance goes on sale and the family can
-pay, with Purchase and Reject. The clock stands still while it is open.
+pay, with Purchase and Reject. Above its text it lists the prerequisites,
+pathways, transporters and buildings, but no commodities. It opens in the middle of the screen and cannot be
+moved. Everything behind it is dimmed, the clock stands still and nothing else
+responds until one of the two is clicked.
 Rejected or unaffordable advances are announced by a message.
 
 The rules are in [simulation.md](simulation.md) "Advances".

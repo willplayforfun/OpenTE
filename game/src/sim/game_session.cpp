@@ -54,6 +54,7 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
     session->advances_ = Advances(registry, episode, std::move(families),
                                   session->human().number);
     session->welcome_advances();
+    session->economy_ = Economy(registry, settings.episode_id);
     for (int i = 0; i < session->world_.region_count(); ++i) {
         world::Region& region = session->world_.region(i);
         populate(region, registry, session->quotas(i), session->technologies_,
@@ -155,7 +156,76 @@ void GameSession::step() {
     if (tick_ % ticks_per_year_ == 0) ++year_;
     advances_.tick(tick_);
     welcome_advances();
+    economy_.tick(world_, technologies_, random_, tick_);
+    for (const auto& [family, coins] : economy_.take_payments())
+        if (Player* player = find_player(family)) player->money += coins;
     // Not yet here: game over after `endy` and the episode's yearly events.
+}
+
+void GameSession::refresh_markets() { economy_.sync(world_, technologies_, tick_); }
+
+int GameSession::year_of(long long tick) const {
+    return registry_->episode(episode_id_).start_year +
+           static_cast<int>(tick / ticks_per_year_);
+}
+
+bool GameSession::can_build(const std::string& building) const {
+    for (const std::string& id : technologies_) {
+        if (!usable(advances_.standing(id, human().number))) continue;
+        const std::vector<std::string>& unlocked =
+            registry_->technology(id).unlocks.buildings;
+        if (std::find(unlocked.begin(), unlocked.end(), building) != unlocked.end())
+            return true;
+    }
+    return false;
+}
+
+std::optional<Upgrade> GameSession::upgrade_for(int region, int x, int y) const {
+    for (const world::PlacedBuilding& b : world_.region(region).buildings()) {
+        if (b.x != x || b.y != y || b.radius == 0) continue;
+        const auto dot = b.id.find('.');
+        const std::string culture = b.id.substr(0, dot);
+        const std::string tier = b.id.substr(dot + 1);
+        const std::string next = tier == "trad"   ? "mark"
+                                 : tier == "mark" ? "baza"
+                                 : tier == "baza" ? "empo"
+                                                  : "";
+        const auto now = registry_->buildings().find(b.id);
+        const auto then = registry_->buildings().find(culture + "." + next);
+        if (next.empty() || now == registry_->buildings().end() ||
+            then == registry_->buildings().end() || !can_build(next))
+            return std::nullopt;
+        return Upgrade{next, then->first,
+                       then->second.build_cost - now->second.build_cost};
+    }
+    return std::nullopt;
+}
+
+const char* GameSession::upgrade_market(int region, int x, int y) {
+    const std::optional<Upgrade> upgrade = upgrade_for(region, x, y);
+    if (!upgrade) return nullptr;
+    if (upgrade->price > money()) return "monu";
+
+    world::Region& map = world_.region(region);
+    const data::Building& type = registry_->building(upgrade->building);
+    for (std::size_t i = 0; i < map.buildings().size(); ++i) {
+        const world::PlacedBuilding old = map.buildings()[i];
+        if (old.x != x || old.y != y || old.radius == 0) continue;
+        world::PlacedBuilding next = world::make_placed(upgrade->building, type, x, y);
+        next.owner = old.owner;
+        next.rotation = old.rotation;
+        for (const world::PlacedBuilding& other : map.buildings()) {
+            if (other.radius == 0 || (other.x == x && other.y == y)) continue;
+            if (world::markets_within_reach(next, other)) return "mkts";
+        }
+        refresh_markets();
+        map.remove_building(i);
+        map.add_building(std::move(next));
+        economy_.retier(world_, region, x, y, upgrade->building);
+        players_[human_].money -= upgrade->price;
+        break;
+    }
+    return nullptr;
 }
 
 void GameSession::set_speed(int code) {

@@ -24,6 +24,8 @@ writer emits UTF-8.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 from ..containers.container import ChildEntry, DirNode
 
 
@@ -34,6 +36,21 @@ def _decode_leaf(text_data: bytes, entry: ChildEntry) -> str:
     if nul >= 0:
         blob = blob[:nul]
     return blob.decode("cp1252", "replace")
+
+
+def extract_ini_strings(path: Path) -> dict[str, str]:
+    """Some window text is kept in `Ini/*.ini` files rather than `text.{}`.
+    Returns `{"ini.<Section>.<key>": value}` for one of them."""
+    strings: dict[str, str] = {}
+    section = ""
+    for line in path.read_text(encoding="cp1252").splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+        elif "=" in line:
+            key, value = line.split("=", 1)
+            strings[f"ini.{section}.{key}"] = value
+    return strings
 
 
 def extract_strings(text_data: bytes, text_root: DirNode) -> dict[str, str]:

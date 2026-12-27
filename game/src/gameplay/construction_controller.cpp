@@ -126,7 +126,7 @@ ui::BuildMenuData ConstructionController::build_menu_data() const {
     const sim::Advances& advances = session_->advances();
     const int family = session_->human().number;
     std::set<std::string> paths;
-    std::set<std::string> buildings = {"dwel"};  // needs no advance
+    std::set<std::string> buildings;
     for (const std::string& id : advances.ids()) {
         const data::TechnologyUnlocks& unlocks = registry_->technology(id).unlocks;
         if (advances.held_by_anyone(id))
@@ -149,6 +149,8 @@ ui::BuildMenuData ConstructionController::build_menu_data() const {
     const std::string& culture = region().culture_set();
     for (const auto& [id, building] : registry_->buildings()) {
         if (building.culture_set != culture) continue;
+        // Dwellings appear as a market grows; no family can build one.
+        if (building.category == "dwel") continue;
         if (!buildings.contains(id.substr(id.rfind('.') + 1))) continue;
         int tab = -1;
         if (building.type == "mark") tab = 1;

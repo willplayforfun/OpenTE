@@ -1,0 +1,155 @@
+#pragma once
+
+// Every market in a game: which buildings belong to it, what they produce and
+// buy, and how a tick changes it. See spec/simulation.md "Markets" and
+// "Production".
+
+#include <deque>
+#include <map>
+#include <random>
+#include <set>
+#include <string>
+#include <tuple>
+#include <vector>
+
+#include "data/registry.h"
+#include "sim/market.h"
+#include "world/world.h"
+
+namespace opente::sim {
+
+/// One good a building makes.
+struct Line {
+    std::string commodity;
+    bool on = false;
+    int countdown = 0;  // ticks until the unit in hand is finished
+    int duration = 0;   // ticks the unit in hand takes altogether
+    std::map<std::string, int> missing;  // inputs still to be bought for it
+};
+
+/// A building in a market.
+struct Member {
+    int number = 0;  // tells buildings apart in the queues; from 1
+    int x = 0;       // the building's tile
+    int y = 0;
+    std::string id;  // key into the buildings table
+    int owner = 0;   // its family, 0 if none
+    int cash = 0;    // what the building has taken less what it has paid
+    // Ticks until it next asks for each commodity.
+    std::map<std::string, int> countdowns;
+    std::vector<Line> lines;  // of a resource building or workshop
+    // By input, the lines waiting for a unit of it, next first.
+    std::map<std::string, std::deque<std::string>> waiting;
+};
+
+struct Market {
+    int region = 0;  // index in the world
+    int x = 0;       // the market building's tile
+    int y = 0;
+    std::string id;  // key into the buildings table
+    std::vector<Member> members;
+    std::map<std::string, MarketGood> goods;  // by commodity id
+    int dwellings = 0;
+    int check_in = 0;  // ticks to skip before the next population check
+    int founder = 0;   // the family that built it, 0 if none
+    long long founded = 0;  // the tick it was built
+};
+
+/// A market's population check put houses up or took one down.
+struct HouseEvent {
+    bool built = false;
+    int region = 0;  // index in the world
+    int x = 0;       // the market building's tile
+    int y = 0;
+    int owner = 0;   // the market's family, 0 if none
+};
+
+class Economy {
+public:
+    Economy() = default;
+    /// The markets of one episode. `registry` must outlive this.
+    Economy(const data::DataRegistry& registry, const std::string& episode_id);
+
+    /// Takes up buildings placed or removed, then runs every market for one
+    /// tick. Houses come and go in `world`. `technologies` are the advances in
+    /// use and `now` is the game's tick.
+    void tick(world::World& world, const std::set<std::string>& technologies,
+              std::mt19937& random, long long now);
+    /// Brings the markets and their members up to date with `world`.
+    void sync(const world::World& world, const std::set<std::string>& technologies,
+              long long now);
+    /// The market at a tile is now of the tier `id`, already on the map.
+    void retier(const world::World& world, int region, int x, int y, const std::string& id);
+    /// How well supplied the market's dwellings are: about 1 at base prices with
+    /// nothing on offer.
+    double living_standard(const Market& market) const;
+    bool dwellings_want(const std::string& commodity) const;
+    /// Whether some building of the market asks for the good, or needs it to
+    /// make another.
+    bool demanded(const Market& market, const std::string& commodity) const;
+    /// Whether some building of the market makes the good.
+    bool produced(const Market& market, const std::string& commodity) const;
+    /// The houses put up and taken down since the last call.
+    std::vector<HouseEvent> take_house_events();
+
+    /// Oldest first.
+    const std::vector<Market>& markets() const { return markets_; }
+    /// What each family has gained or paid since the last call.
+    std::map<int, int> take_payments();
+    /// Whether the building at a tile is making something.
+    bool producing(int region, int x, int y) const;
+    /// The market member standing at a tile; null if it is in no market.
+    const Member* member_at(int region, int x, int y) const;
+
+private:
+    // Which building: region, x, y and id. The id tells a building from one
+    // later put up over it.
+    using Key = std::tuple<int, int, int, std::string>;
+
+    /// What one market's tick works with.
+    struct Tick {
+        Market& market;
+        world::Region& region;  // the market's
+        const std::set<std::string>& technologies;
+        int largest = 0;  // the most dwellings any market has
+        std::mt19937& random;
+    };
+
+    Member new_member(const world::PlacedBuilding& building);
+    /// Gives the market the goods the advances allow.
+    void update_goods(Market& market, const std::set<std::string>& technologies) const;
+    bool available(const std::string& commodity,
+                   const std::set<std::string>& technologies) const;
+    void run(Tick& tick);
+    /// Gives a building a line for each good it can now make.
+    void update_lines(Tick& tick, Member& member);
+    void run_resource(Tick& tick, Member& member);
+    void run_workshop(Tick& tick, Member& member);
+    void order_inputs(Tick& tick, Member& member);
+    void add_demand(Tick& tick, Member& member);
+    void trade(Tick& tick);
+
+    void check_population(Tick& tick);
+    void add_house(Tick& tick);
+    void remove_house(Tick& tick);
+
+    int price_of(const Market& market, const std::string& commodity) const;
+    int cost(const Tick& tick, const std::string& commodity) const;
+    bool profitable(Tick& tick, const std::string& commodity, float margin) const;
+    int production_time(const Market& market, const std::string& commodity) const;
+    /// Charges for a finished unit and puts it on offer.
+    void finish_unit(Tick& tick, Member& member, const std::string& commodity);
+    void pay(Member& member, int coins);
+
+    const data::DataRegistry* registry_ = nullptr;
+    const data::Episode* episode_ = nullptr;
+    std::string episode_id_;
+    std::vector<Market> markets_;
+    std::set<Key> joined_;  // buildings that are in some market
+    std::set<Key> seen_;    // buildings already taken up
+    std::map<int, int> payments_;  // by family
+    std::vector<HouseEvent> house_events_;
+    int last_number_ = 0;
+};
+
+}  // namespace opente::sim

@@ -1,8 +1,9 @@
 """Exports `tables/episodes.json` from `Data/data.{}`'s `epis.<ep>.*`
 sub-tables: `comm` (production recipes/obsolescence), `merc` (famous
 merchants), `tech` (available advances), `dmnd` (building commodity demand),
-`path` (prices of laying pathways), `regi` (regions), `play` (the families), and the
-calendar and New Game fields of the episode record itself.
+`path` (prices of laying pathways), `regi` (regions), `play` (the families),
+`even` (historical events), and the calendar, economy, random event and New Game
+fields of the episode record itself.
 
 See `spec/data-model.md` ("`tables/episodes.json`").
 """
@@ -36,18 +37,19 @@ def _extract_inputs(inpu_value: Any) -> list[dict[str, Any]]:
 def _extract_commodities(data: bytes, comm_dir: DirNode) -> dict[str, dict[str, Any]]:
     commodities: dict[str, dict[str, Any]] = {}
     for tag, fields in iter_table_records(data, comm_dir):
-        rate = fv(fields, "rate")
-        outputs = [{"commodity": tag, "amount": rate}] if rate is not None else []
         commodities[tag] = {
             "inputs": _extract_inputs(fv(fields, "inpu")),
-            "outputs": outputs,
+            # Production time of one unit in ticks, at base price.
+            "rate": fv(fields, "rate"),
             "produced_by_building": fv(fields, "prod"),
             "research_required": fv(fields, "tech"),
             "base_price_override": fv(fields, "base"),
             "obsolescence": {
-                "superseded_by": fv(fields, "supe"),
+                # The older good this one replaces.
+                "replaces": fv(fields, "supe"),
                 "inferior_to": fv(fields, "infe"),
-                "removed": fv(fields, "remo"),
+                # The good whose arrival removes this one.
+                "removed_by": fv(fields, "remo"),
             },
         }
     return commodities
@@ -65,18 +67,25 @@ def _extract_merchants(data: bytes, merc_dir: DirNode) -> list[dict[str, Any]]:
 
 
 def _extract_demand(data: bytes, dmnd_dir: DirNode) -> dict[str, dict[str, dict[str, Any]]]:
+    """`dmnd.<building>.<commodity>` is the pair (coins added, interval in ticks
+    between additions at base price)."""
     demand: dict[str, dict[str, dict[str, Any]]] = {}
     for btag, bfields in iter_table_records(data, dmnd_dir):
-        building_demand: dict[str, dict[str, Any]] = {}
-        for ctag, field in bfields.items():
-            value = field.value
-            if isinstance(value, tuple) and len(value) == 2:
-                weight, amount = value
-            else:
-                weight, amount = None, value
-            building_demand[ctag] = {"weight": weight, "amount": amount}
-        demand[btag] = building_demand
+        demand[btag] = {ctag: {"coins": field.value[0], "interval": field.value[1]}
+                        for ctag, field in bfields.items()}
     return demand
+
+
+def _extract_events(data: bytes, even_dir: DirNode) -> list[dict[str, Any]]:
+    """`even.<id>`: the historical events of an episode."""
+    return [{"id": tag,
+             "name": fv(fields, "name", ""),
+             "year": fv(fields, "year", 0),
+             "type": fv(fields, "type"),
+             "target": fv(fields, "targ"),
+             "min_length": fv(fields, "mind", 0),
+             "max_length": fv(fields, "maxd", 0)}
+            for tag, fields in iter_table_records(data, even_dir)]
 
 
 def _extract_path_prices(data: bytes, path_dir: DirNode) -> dict[str, dict[str, Any]]:
@@ -155,6 +164,11 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
             "late_tick": fv(ep_fields, "late", 0),
             "trade_ratio": fv(ep_fields, "itra", 0),
             "late_trade_ratio": fv(ep_fields, "ltra", 0),
+            # The population check's thresholds.
+            "growth_threshold": fv(ep_fields, "grow", 0),
+            "decline_threshold": fv(ep_fields, "decl", 0),
+            "historical_events": table("even", _extract_events, []),
+            "random_events": flatten(fv(ep_fields, "even")),
             "signs": table("sign", _extract_signs, {}),
             "regions": table("regi", _extract_regions, []),
             "commodities": table("comm", _extract_commodities, {}),

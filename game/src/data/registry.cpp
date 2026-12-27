@@ -71,15 +71,13 @@ DataRegistry DataRegistry::load(const std::filesystem::path& game_data_dir) {
     registry.manifest_ = read_json(manifest_path).get<Manifest>();
     const int found_version = registry.manifest_.format_version;
     if (found_version < kGameDataFormatVersion)
-        throw DataError("The game data is out of date (version " + std::to_string(found_version) +
-                        "; this game needs version " + std::to_string(kGameDataFormatVersion) +
-                        ").\n\nRun the extractor again to update it.");
+        throw DataError("Out of date (v" + std::to_string(found_version) + "); " +
+                        "v" + std::to_string(kGameDataFormatVersion) + " required."
+                        "\n\nRun the extractor again to update.");
     if (found_version > kGameDataFormatVersion)
-        throw DataError("The game data was made by a newer extractor (version " +
-                        std::to_string(found_version) + "; this game needs version " +
-                        std::to_string(kGameDataFormatVersion) +
-                        ").\n\nUpdate OpenTE, or extract again with the extractor that "
-                        "came with this game.");
+        throw DataError("Too new (v" + std::to_string(found_version) + "); " +
+                        "v" + std::to_string(kGameDataFormatVersion) + " required."
+                        "\n\nUse the extractor that was distributed with this game version.");
 
     for (const TableEntry& entry : registry.manifest_.tables) {
         const nlohmann::json table = read_json(game_data_dir / entry.file);
@@ -102,6 +100,10 @@ DataRegistry DataRegistry::load(const std::filesystem::path& game_data_dir) {
             registry.episodes_ = table.get<std::map<std::string, Episode>>();
         } else if (entry.id == "events") {
             registry.events_ = table.get<std::map<std::string, Event>>();
+        } else if (entry.id == "anims") {
+            registry.animations_ = table.get<std::map<std::string, std::string>>();
+        } else if (entry.id == "config") {
+            registry.economy_ = table.get<EconomyConfig>();
         } else if (entry.id == "map_colors") {
             registry.map_colors_ = table.get<std::map<std::string, std::array<int, 3>>>();
         } else if (entry.id == "strings") {

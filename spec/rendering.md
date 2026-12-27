@@ -303,6 +303,32 @@ Per-entity animation state (`current_state`, `current_frame`,
 selection is gameplay-deterministic-ish, matching the original's
 tick-driven model) and read by the renderer.
 
+### Building animation
+
+A working farm or mine is animated by one of the scripts in `tables/anims.json`,
+run as it is written (`gameplay/anim_script.*`). The building takes the script
+named after it, else the one its record names (`buildings.json.anim`), else its
+category's, else `defa`. Its sprites are `bldg.<id>`, then `bldg.<id>.f1` and so
+on. A building that stops shows its first frame and starts afresh next time. The
+clock is the one the flags use: pausing stops it and game speed does not change
+it.
+
+A script is a list of three-character instructions, an operation and its
+operand, with variables `a`..`z`; `x` is the frame.
+
+| Instruction | Meaning |
+|---|---|
+| `_nn` | leading digits of the next operand |
+| letter + operand | set the variable (`-n` subtracts) |
+| `Kg ` | `a` = number of frames |
+| `Tnn` / `Dnn` | wait `nn` ms / `f * nn` ms |
+| `Gnn` | show frame `x` |
+| `$07` / `$04` | `x` up / down by one, wrapping at `k` |
+| `>n` / `<n` | jump forward / back |
+| `%op`, `?op`, `!op`, `-op`, `+op` | do `op` with `c` percent chance, or if `a` is nonzero, zero, negative, positive |
+
+A script that runs off its end is run again while the building works.
+
 ## Draw order (z-sorting)
 
 Isometric rendering requires back-to-front painter's-algorithm ordering so

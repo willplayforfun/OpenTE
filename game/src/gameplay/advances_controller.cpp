@@ -12,12 +12,6 @@ namespace opente::gameplay {
 
 namespace {
 
-/// The advance's id without its episode.
-std::string tag_of(const std::string& id) {
-    const auto dot = id.rfind('.');
-    return dot == std::string::npos ? id : id.substr(dot + 1);
-}
-
 std::string join(const std::vector<std::string>& names) {
     std::string out;
     for (const std::string& name : names) {
@@ -25,12 +19,6 @@ std::string join(const std::vector<std::string>& names) {
         out += name;
     }
     return out;
-}
-
-/// The value of a key whose value is a string; empty otherwise.
-std::string string_at(const nlohmann::json& j, const char* key) {
-    const auto it = j.find(key);
-    return it != j.end() && it->is_string() ? it->get<std::string>() : std::string();
 }
 
 }  // namespace
@@ -76,7 +64,6 @@ void AdvancesController::set_region(int region_index) { region_index_ = region_i
 
 std::string AdvancesController::summary(const std::string& id) const {
     const data::Technology& technology = registry_->technology(id);
-    const data::Episode& episode = registry_->episode(session_->episode_id());
     std::string out;
     const auto block = [&](const std::vector<std::string>& names, const char* one,
                            const char* many) {
@@ -107,25 +94,6 @@ std::string AdvancesController::summary(const std::string& id) const {
         if (it != registry_->buildings().end()) names.push_back(it->second.name);
     }
     block(names, "tech.desc.bldg", "tech.desc.blds");
-
-    names.clear();
-    const std::string tag = tag_of(id);
-    const auto demand = episode.demand.find("dwel");
-    for (const auto& [commodity, entry] : episode.commodities.items()) {
-        if (string_at(entry, "research_required") != tag) continue;
-        std::string name = registry_->commodity(commodity).name;
-        const auto obsolescence = entry.find("obsolescence");
-        if (obsolescence != entry.end()) {
-            const std::string older = string_at(*obsolescence, "superseded_by");
-            if (!older.empty())
-                name += " (" + registry_->text("tech.desc.supe", "Superior to ") +
-                        registry_->commodity(older).name + ")";
-        }
-        if (demand != episode.demand.end() && demand->contains(commodity))
-            name += " (" + registry_->text("tech.desc.dmnd", "Consumer demand") + ")";
-        names.push_back(std::move(name));
-    }
-    block(names, "tech.desc.comm", "tech.desc.coms");
     return out;
 }
 

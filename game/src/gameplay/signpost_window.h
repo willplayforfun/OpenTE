@@ -34,6 +34,7 @@ public:
     // While being dragged it sees events first, so another window under the
     // cursor can't swallow the button release.
     bool wants_event_priority() const override { return dragging_; }
+    int layer() const override { return 1; }
 
     const Content& content() const { return content_; }
     /// Set by the buttons; the owner closes the window once the event is done.

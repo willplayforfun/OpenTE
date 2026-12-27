@@ -43,6 +43,8 @@ public:
     /// While the pop-up is open, the scene gives it every event.
     bool dialog_open() const { return dialog_.is_open(); }
     void handle_dialog_event(const SDL_Event& ui_event);
+    /// The size of the UI canvas, which the pop-up is centred on.
+    void set_dialog_canvas(int width, int height) { dialog_.set_canvas(width, height); }
     /// Shows the pop-up for any advance to try it out: neither button does
     /// anything but close it. Ignored while a pop-up is open.
     void preview_dialog(const std::string& id);

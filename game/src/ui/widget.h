@@ -51,6 +51,11 @@ public:
     /// input. Default: false.
     virtual bool wants_event_priority() const { return false; }
 
+    /// Which level of the dialog stack it belongs to: a higher one is drawn
+    /// over, and hears events before, a lower one. 0 for side panels, 1 for
+    /// windows over the map.
+    virtual int layer() const { return 0; }
+
     /// Handles an SDL event. Returns true if the event was consumed and should
     /// not be forwarded to widgets below this one in the z-order.
     virtual bool handle_event(const SDL_Event& e) = 0;

@@ -1,5 +1,6 @@
 #include "ui/advance_dialog.h"
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -11,17 +12,17 @@ namespace opente::ui {
 namespace {
 constexpr SDL_Color kWhite = {255, 255, 255, 255};
 constexpr SDL_Color kGold = {222, 191, 117, 255};
-constexpr SDL_Rect kDialog = {64, 8, 374, 433};
+constexpr int kWidth = 374;
+constexpr int kHeight = 433;
 
-constexpr Rect in_dialog(int x, int y, int w, int h) {
-    return {kDialog.x + x, kDialog.y + y, w, h};
-}
-constexpr Rect kTitle = in_dialog(45, 19, 277, 21);
-constexpr Rect kSummary = in_dialog(58, 56, 297, 42);
-constexpr Rect kHeading = in_dialog(24, 112, 321, 21);
-constexpr Rect kBody = in_dialog(24, 143, 330, 227);
-constexpr Rect kReject = in_dialog(35, 392, 126, 23);
-constexpr Rect kPurchase = in_dialog(195, 392, 126, 23);
+// Relative to the dialog's corner.
+constexpr Rect kTitle = {45, 19, 277, 21};
+constexpr Rect kSummary = {56, 58, 297, 42};
+constexpr Rect kHeading = {24, 112, 321, 21};
+constexpr Rect kBody = {24, 143, 330, 227};  // with its scrollbar
+constexpr int kBodyTextW = 300;  // stops short of the right edge of the art's recess
+constexpr Rect kReject = {35, 392, 126, 23};
+constexpr Rect kPurchase = {195, 392, 126, 23};
 }  // namespace
 
 AdvanceDialog::AdvanceDialog(const data::DataRegistry& registry, render::SpriteCache& sprites,
@@ -37,9 +38,15 @@ void AdvanceDialog::open(std::string heading, std::string summary, std::string b
     body_area_ = {};
 }
 
-AdvanceDialog::Choice AdvanceDialog::hit(int mx, int my) {
-    if (kPurchase.contains(mx, my)) return Choice::Purchase;
-    if (kReject.contains(mx, my)) return Choice::Reject;
+Rect AdvanceDialog::at(const Rect& part) const {
+    const int left = std::max(0, (canvas_.x - kWidth) / 2);
+    const int top = std::max(0, (canvas_.y - kHeight) / 2);
+    return {left + part.x, top + part.y, part.w, part.h};
+}
+
+AdvanceDialog::Choice AdvanceDialog::hit(int mx, int my) const {
+    if (at(kPurchase).contains(mx, my)) return Choice::Purchase;
+    if (at(kReject).contains(mx, my)) return Choice::Reject;
     return Choice::None;
 }
 
@@ -63,13 +70,16 @@ AdvanceDialog::Choice AdvanceDialog::handle_event(const SDL_Event& event) {
 
 void AdvanceDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) const {
     if (!open_) return;
-    if (const render::Texture* back = sprites_->get("ui.a_ui.adva.back"))
-        SDL_RenderCopy(renderer, back->handle(), nullptr, &kDialog);
+    dim(renderer, {0, 0, canvas_.x, canvas_.y});
+    if (const render::Texture* back = sprites_->get("ui.a_ui.adva.back")) {
+        const SDL_Rect dst = at({0, 0, kWidth, kHeight}).to_sdl();
+        SDL_RenderCopy(renderer, back->handle(), nullptr, &dst);
+    }
 
     render::BitmapFont* head = fonts.get("seri", 11);
-    draw_line(renderer, head, registry_->text("adva.labl.titl", "A New Advance"), kTitle,
+    draw_line(renderer, head, registry_->text("adva.labl.titl", "A New Advance"), at(kTitle),
               kGold, true, 1);
-    draw_line(renderer, head, heading_, kHeading, kGold, true, 1);
+    draw_line(renderer, head, heading_, at(kHeading), kGold, true, 1);
 
     const render::Texture* button = sprites_->get("ui.a_ui.adva.butt");
     const auto draw_button = [&](Choice choice, const Rect& box, const char* key) {
@@ -81,8 +91,8 @@ void AdvanceDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) con
         const Rect label = {box.x, box.y + (down ? 1 : 0), box.w, box.h};
         draw_line(renderer, head, registry_->text(key, key), label, kGold, true, 1);
     };
-    draw_button(Choice::Reject, kReject, "adva.labl.reje");
-    draw_button(Choice::Purchase, kPurchase, "adva.labl.purc");
+    draw_button(Choice::Reject, at(kReject), "adva.labl.reje");
+    draw_button(Choice::Purchase, at(kPurchase), "adva.labl.purc");
 
     render::BitmapFont* font = fonts.get("sans", 9);
     if (!font) return;
@@ -97,11 +107,13 @@ void AdvanceDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) con
         }
         SDL_RenderSetClipRect(renderer, nullptr);
     };
-    paragraph(wrap_text(*font, summary_, kSummary.w), kSummary, 0);
-    const std::vector<std::string> lines =
-        wrap_text(*font, body_, kBody.w - ScrollArea::kBarW - 2);
-    body_area_.set(kBody, static_cast<int>(lines.size()) * line_h, line_h);
-    paragraph(lines, kBody, body_area_.offset());
+    // The summary sits in the middle of its box from top to bottom.
+    const std::vector<std::string> brings = wrap_text(*font, summary_, kSummary.w);
+    const int spare = kSummary.h - static_cast<int>(brings.size()) * line_h;
+    paragraph(brings, at(kSummary), -std::max(0, spare / 2));
+    const std::vector<std::string> lines = wrap_text(*font, body_, kBodyTextW);
+    body_area_.set(at(kBody), static_cast<int>(lines.size()) * line_h, line_h);
+    paragraph(lines, at(kBody), body_area_.offset());
     const render::Texture* bar = sprites_->get("ui.a_ui.stdc.vscr");
     body_area_.render_bar(renderer, bar ? bar->handle() : nullptr);
 }
