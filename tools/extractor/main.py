@@ -38,6 +38,7 @@ from .sprites.font import extract_fonts
 from .sprites.terrain import (extract_bridge_sprites, extract_marker_sprites,
                               extract_terrain_textures_all_cultures)
 from .sprites.ui import extract_ui_sprites, extract_main_menu_sprites
+from .sprites.units import extract_unit_sprites
 from .tables.abilities import extract_abilities
 from .tables.anims import extract_anims
 from .tables.bandits import extract_bandits
@@ -61,7 +62,7 @@ ProgressCallback = Callable[[int, int, str, float], None]
 
 # Number of stages `run()` reports; keep in sync with the `steps.begin(...)`
 # calls in `run()`.
-STEP_COUNT = 13
+STEP_COUNT = 14
 
 
 class ExtractionCancelled(BaseException):
@@ -274,6 +275,16 @@ def run(game_dir: GameDirectory, output_dir: Path,
     print(f"  {len(bridge_entries)} bridge sprites written")
 
     sprite_entries += extract_marker_sprites(m_ui_data, m_ui_root, output_dir)
+
+    steps.begin("Extracting transporter sprites")
+    print("Extracting transporter sprites (this takes a while)...")
+    unit_data, unit_footer = load(game_dir.data_dir / "unit.{}")
+    unit_entries, units = extract_unit_sprites(unit_data, parse_tree(unit_data, unit_footer),
+                                               output_dir, steps.item)
+    sprite_entries += unit_entries
+    write_json(output_dir / "tables" / "units.json", units)
+    table_entries.append(TableEntry(id="units", file="tables/units.json"))
+    print(f"  {len(unit_entries)} transporter sprites written")
 
     steps.begin("Extracting decoration sprites")
     print("Extracting decoration sprites...")

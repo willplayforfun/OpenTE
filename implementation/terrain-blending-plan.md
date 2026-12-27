@@ -68,15 +68,13 @@ blockers.
    `tran`). Read at draw-offset `+0x1c28` by a small standalone function.
    Likely a map-border/skirt texture. Not currently used.
 
-6. **Other palettes' `tran` atlases** — `tr14`/`tr15`/`tr17`/`tran` (vs.
-   `trch` currently extracted) are not yet extracted or selected per-episode.
+6. ~~**Other palettes' `tran` atlases**~~ **Done** — the extractor writes all
+   four culture palettes, each with its own `tran` atlas.
 
-## Stage D — Decal pass (roads/rivers) — DEFERRED
+## Stage D — Decal pass (roads/rivers) — DONE
 
-The 5th D3D pass draws roads/rivers as a decal over blended terrain.
-Deferred until Stage 3 (pathways/connectivity, per `roadmap.md`) — the
-decal pass and Stage 3's connection-sprite-variant work are the same
-underlying feature and should be designed together.
+The 5th D3D pass draws roads/rivers as a decal over blended terrain. See
+[trail-rendering-plan.md](trail-rendering-plan.md).
 
 ## Texture-page index table (reference)
 

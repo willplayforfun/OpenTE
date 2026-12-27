@@ -50,6 +50,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
       construction_(renderer, registry, session, view_sprites_, ui_manager_, messages_,
                     audio),
       advances_(registry, session, view_sprites_, ui_manager_, messages_, audio),
+      merchants_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       signpost_windows_(registry, session.world(), view_sprites_, ui_manager_, audio),
       market_windows_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       resource_windows_(registry, session, view_sprites_, ui_manager_, audio),
@@ -91,11 +92,13 @@ GameplayScene::GameplayScene(SDL_Window* window,
         if (tag == "terr") { set_view(View::Terrain); return; }
         if (tag == "regi") { set_view(View::Region); return; }
         if (tag == "worl") { set_view(View::Episode); return; }
-        // The rest toggle the side panels, of which only the build menu and
-        // Advances exist yet. The HUD has already updated its active mode.
+        // The rest toggle the side panels; the route panel does not exist yet.
+        // The HUD has already updated its active mode.
         const std::string& active = hud_ptr_->active_mode();
+        if (active != "play") merchants_.close_panel();
         if (active != "cons") construction_.close_build_menu();
         if (active != "tech") advances_.close_panel();
+        if (active == "play") merchants_.open_panel(ui_w_, ui_h_);
         if (active == "cons") construction_.open_build_menu(ui_w_, ui_h_);
         if (active == "tech") advances_.open_panel(ui_w_, ui_h_);
     };
@@ -149,8 +152,14 @@ void GameplayScene::close_advances() {
     if (hud_ptr_->active_mode() == "tech") hud_ptr_->set_active_mode("");
 }
 
+void GameplayScene::close_merchants() {
+    merchants_.close_panel();
+    if (hud_ptr_->active_mode() == "play") hud_ptr_->set_active_mode("");
+}
+
 int GameplayScene::panel_right() const {
-    return std::max(construction_.build_menu_right(), advances_.panel_right());
+    return std::max({construction_.build_menu_right(), advances_.panel_right(),
+                     merchants_.panel_right()});
 }
 
 void GameplayScene::set_view(View view) {
@@ -164,6 +173,7 @@ void GameplayScene::set_view(View view) {
     if (view != View::Terrain) {
         close_build_menu();
         close_advances();
+        close_merchants();
         pan_left_ =pan_right_ = pan_up_ = pan_down_ = false;
     }
     if (view == View::Region && view_ != View::Region) region_view_.reset();
@@ -487,6 +497,8 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                             close_build_menu();
                         } else if (advances_.panel_open()) {
                             close_advances();
+                        } else if (merchants_.panel_open()) {
+                            close_merchants();
                         } else if (!market_windows_.close_top() &&
                                    !resource_windows_.close_top() &&
                                    !production_windows_.close_top() &&
@@ -502,6 +514,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                             close_build_menu();
                         } else {
                             close_advances();
+                            close_merchants();
                             hud_ptr_->set_active_mode("cons");
                             construction_.open_build_menu(ui_w_, ui_h_);
                         }
@@ -828,7 +841,20 @@ void GameplayScene::render_buildings() {
                      [](const world::PlacedBuilding& a, const world::PlacedBuilding& b) {
                          return a.x + a.y + a.width + a.height < b.x + b.y + b.width + b.height;
                      });
-    for (const world::PlacedBuilding& b : draws) {
+    // A merchant goes just before the first building that stands in front of
+    // them: one whose footprint reaches past their tile both ways.
+    std::vector<std::vector<const sim::Merchant*>> before(draws.size() + 1);
+    for (const sim::Merchant& m : session_->merchants()) {
+        if (m.region != active_region_index_) continue;
+        std::size_t at = 0;
+        while (at < draws.size() && !(m.x < draws[at].x + draws[at].width &&
+                                      m.y < draws[at].y + draws[at].height))
+            ++at;
+        before[at].push_back(&m);
+    }
+    for (std::size_t i = 0; i < draws.size(); ++i) {
+        for (const sim::Merchant* m : before[i]) render_merchant(*m);
+        const world::PlacedBuilding& b = draws[i];
         const std::string facing = b.rotation ? ".rot" + std::to_string(b.rotation) : "";
         std::string key = b.id + facing;
         if (const int frame = animation_frame(b, key); frame > 0)
@@ -837,6 +863,24 @@ void GameplayScene::render_buildings() {
             draw_on_terrain(*sprite, b.x, b.y);
         if (b.owner != kNoFlags) render_flags(b);
     }
+    for (const sim::Merchant* m : before[draws.size()]) render_merchant(*m);
+}
+
+void GameplayScene::render_merchant(const sim::Merchant& merchant) {
+    const std::string id = "unit." + merchant.transporter + ".pla" +
+                           std::to_string(session_->colour_of(merchant.owner)) + ".row0.dir" +
+                           std::to_string(merchant.direction) + "." +
+                           std::to_string(merchant.frame);
+    auto it = unit_sprites_.find(id);
+    if (it == unit_sprites_.end()) {
+        const data::SpriteEntry* entry = view_sprites_.entry(id);
+        it = unit_sprites_
+                 .emplace(id, entry ? render::load_anchored_sprite(
+                                          renderer_, registry_->game_data_dir(), *entry)
+                                    : render::AnchoredSprite{})
+                 .first;
+    }
+    if (it->second.texture.valid()) draw_on_terrain(it->second, merchant.x, merchant.y);
 }
 
 // The names of markets and, on signposts, of the regions they lead to. They do

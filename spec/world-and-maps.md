@@ -91,9 +91,9 @@ Notes:
   analysis. The byte<->world-height conversion is
   `height_world_units = alti_byte * 10.0 / 256.0` (range `0.0..9.96`);
   `alti_byte >= 13` (`>= 0.5` units) is the engine's "elevated tile" cutoff
-  for walkability only — it has no renderer-geometry consumer (there is no
-  skirt/edge-cliff
-  rendering pass in the original or the clone). A per-map "sea level"/
+  for walkability only — interior height steps need no geometry of their own
+  (the only extra geometry is the clone's map-edge skirt, see
+  [rendering.md](rendering.md)). A per-map "sea level"/
   water-plane height should be derived from **that map's own `alti`
   minimum** — it varies widely per map, so don't derive it from `terr`-band
   membership.
@@ -357,21 +357,11 @@ merchant order queues, etc.), which directly shapes the entity schema in
 
 ## Open questions / RE gaps
 
-- **OPEN — Terrain band -> clone terrain-type mapping** (RE gap,
-  [`implementation/spec-deviations.md`](../implementation/spec-deviations.md)
-  item 8): the original's `mapp.terr` byte values cluster into 4 bands
-  (`2-8`, `33-40`, `64-70`, `96-102`), confirmed real groupings in the raw
-  data, but **what each band actually represents** (which of the clone's
-  `TerrainType` values, if any band maps to more than one) and the
-  `m_ui,u.{}` `terr/ts*` texture-selection table's correspondence to those
-  bands were never cross-referenced — e.g. whether the original has a
-  literal terrain-id -> texture-name lookup table is unknown. The current
-  4-band -> `{water, plains, hills, mountains}` mapping the extractor uses
-  is a **guess pending that cross-reference**, not a confirmed-good "coarse"
-  result with low-risk refinement later — a wrong band/type pairing could
-  mean e.g. "desert" tiles are extracted as "plains". The map JSON schema is
-  unaffected either way (only the extractor's mapping table changes), but
-  this is tracked as a real open RE question, not a deferred polish item.
+- **OPEN — which land is impassable**
+  ([`implementation/spec-deviations.md`](../implementation/spec-deviations.md)
+  item 8): water is settled by the texture page. Among land tiles the
+  extractor treats the top band of `mapp.terr` values (`96-102`) as impassable
+  and the rest as buildable, which is a **guess**.
 - ~~**Pre-existing trails from terrain data**~~ **Resolved** — the original
   pre-populates connectivity at map load from explicit per-tile
   `mapp.path`/`mapp.brid` arrays (map-editor-authored pre-built
@@ -385,4 +375,4 @@ merchant order queues, etc.), which directly shapes the entity schema in
   partly for this reason. Revisit in [implementation/](../implementation/)
   if multiplayer becomes a goal.
 - **Decoration sprite mapping** (`culture` + `decoration_id` -> sprite) is
-  not yet extracted.
+  extracted and drawn, but has only been checked on one culture's art.

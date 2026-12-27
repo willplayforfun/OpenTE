@@ -24,18 +24,18 @@ numbers that cannot clash with building numbers.
 Merchants move on game-clock time (one step every 62 ms), not on the 500 ms
 economy tick, so `GameSession::advance` drives both.
 
-## Stage 1: data
+## Stage 1: data (built)
 
 - Extract `tran.anim`, `tran.foll`, `tran.fosp`, the unit sprites (all
   transporters, four colours, eight directions) with anchors and smoke offsets,
   the roster and route panel art, and `data.game.tdep` (0.10).
   `merchant_impatience_ticks` is already extracted.
-- Raise the game-data format version from 8 in both places.
-- **Open:** which of the four colour sets each family uses.
+- Raise the game-data format version in both places.
+- A merchant uses the colour set of their family's flags.
 
 Done when the extractor writes them and the game loads them.
 
-## Stage 2: hiring
+## Stage 2: hiring (built)
 
 - Three candidates: the first three unused names of the episode's list. The
   price depends on how many have been hired, not on who is picked.
@@ -43,7 +43,10 @@ Done when the extractor writes them and the game loads them.
   its ability.
 - Roster panel, hire view only, with the two refusal messages.
 - Draw the merchant standing.
-- **Open:** how the tile beside the headquarters is chosen.
+- The tile is drawn at random from the ring round the headquarters, clear
+  ground first.
+- Until stage 3, the merchant appears on that tile instead of walking out to it.
+- The picked candidate is marked with a green row.
 
 Done when a hired merchant stands by the headquarters and the money is right.
 

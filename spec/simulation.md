@@ -90,6 +90,9 @@ this good replaces and `removed_by` the good whose arrival removes this good.
   for N.
 - If O names N as its remover, activating N removes O from the market, and O is
   no longer demanded.
+- Once O's `inferior_to` good is available, buildings no longer count as
+  demanding O for the market's demand cap or its demand arrow, and the demand
+  window leaves it out. Their countdowns still add money for it.
 
 ### Merchants
 

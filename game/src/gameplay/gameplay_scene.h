@@ -20,6 +20,7 @@
 #include "gameplay/demand_windows.h"
 #include "gameplay/episode_map_view.h"
 #include "gameplay/market_windows.h"
+#include "gameplay/merchants_controller.h"
 #include "gameplay/message_stack.h"
 #include "gameplay/region_map_view.h"
 #include "gameplay/production_windows.h"
@@ -36,7 +37,10 @@
 #include "world/world.h"
 
 namespace opente::ui { class HudBars; }
-namespace opente::sim { class GameSession; }
+namespace opente::sim {
+class GameSession;
+struct Merchant;
+}  // namespace opente::sim
 
 namespace opente::gameplay {
 
@@ -71,6 +75,7 @@ private:
     void build_world_views();
     void close_build_menu();
     void close_advances();
+    void close_merchants();
     /// The right edge of whichever side panel is open, 0 if none.
     int panel_right() const;
     /// Shows the session's date, speed and treasury on the HUD.
@@ -96,6 +101,9 @@ private:
     void render_decorations();
     void render_bridges();
     void render_buildings();
+    void render_merchant(const sim::Merchant& merchant);
+    /// Loaded transporter sprites, by sprite id.
+    std::map<std::string, render::AnchoredSprite> unit_sprites_;
     /// The destination region's name over each signpost.
     void render_name_labels();
     bool name_labels_ = true;
@@ -173,7 +181,8 @@ private:
     MessageStack           messages_;
     ConstructionController construction_;
     AdvancesController     advances_;
-    SignpostWindows       signpost_windows_;
+    MerchantsController    merchants_;
+    SignpostWindows      signpost_windows_;
     MarketWindows         market_windows_;
     ResourceWindows       resource_windows_;
     ProductionWindows     production_windows_;

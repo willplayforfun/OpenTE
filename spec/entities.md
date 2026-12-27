@@ -125,12 +125,10 @@ struct TradeOrder {
 struct CommodityStack { std::string commodity_id; int quantity; };
 ```
 
-`TradeOrder`/`cargo` are a clean-room design informed by the original's
-`char.orde`/`invo`/`inve` sub-tables — the original's exact field encoding
-is not needed, just the *concept* (a
-merchant has a queue of buy/deliver orders and carries cargo toward
-fulfilling them). See [opponent-ai.md](opponent-ai.md) for how orders are
-generated/consumed.
+**The structs above are an early sketch, not the rules.** Merchants follow
+named routes of stops, each with a market, a transporter, target cargo and
+guards; see [merchants-plan.md](../implementation/merchants-plan.md) and
+[simulation.md](simulation.md) "Merchants". Where they differ, those win.
 
 ### Signposts, Beacons, Special Resources
 
@@ -201,7 +199,7 @@ Step costs:
   player-visible feel, independent of performance. If profiling or
   playtesting suggests a visible difference, narrowing to bounding-box
   invalidation is the candidate fix, but confirming the original's actual
-  behavior (if recoverable) should come first. See
+  behavior (if recoverable) should come first.
 - Path-following: each tick, move a merchant `speed * dt` (tile-space)
   toward `path[path_index]`; on arrival within epsilon, advance
   `path_index`. On reaching the final waypoint, the merchant's current

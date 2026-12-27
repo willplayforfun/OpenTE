@@ -131,6 +131,72 @@ std::vector<int> GameSession::quotas(int region_index) const {
     return registry_->episode(episode_id_).regions[static_cast<std::size_t>(region_index)].quotas;
 }
 
+std::vector<int> GameSession::hire_candidates() const {
+    constexpr std::size_t kOnOffer = 3;
+    const auto& roster = registry_->episode(episode_id_).merchants;
+    std::vector<int> out;
+    for (int i = 0; i < static_cast<int>(roster.size()) && out.size() < kOnOffer; ++i) {
+        const bool hired = std::any_of(
+            merchants_.begin(), merchants_.end(), [&](const Merchant& m) {
+                return m.owner == human().number && m.roster_index == i;
+            });
+        if (!hired) out.push_back(i);
+    }
+    return out;
+}
+
+int GameSession::hire_price() const {
+    // The n-th hire costs what the n-th merchant of the list is priced at.
+    const auto& roster = registry_->episode(episode_id_).merchants;
+    const auto hired = static_cast<std::size_t>(
+        std::count_if(merchants_.begin(), merchants_.end(),
+                      [&](const Merchant& m) { return m.owner == human().number; }));
+    return hired < roster.size() ? roster[hired].hire_cost : 0;
+}
+
+const char* GameSession::hire_merchant(int candidate) {
+    const std::vector<int> offered = hire_candidates();
+    if (std::find(offered.begin(), offered.end(), candidate) == offered.end()) return "wast";
+    const int price = hire_price();
+    if (price > money()) return "monh";
+
+    world::Region& map = world_.region(home_.region);
+    const world::PlacedBuilding* head = nullptr;
+    for (const world::PlacedBuilding& b : map.buildings())
+        if (b.x == home_.x && b.y == home_.y && b.owner == human().number) head = &b;
+    if (!head) return "spot";
+    const std::optional<TilePos> tile =
+        tile_beside(map, home_.region, *head, merchants_, random_);
+    if (!tile) return "spot";
+
+    const data::Merchant& record =
+        registry_->episode(episode_id_).merchants[static_cast<std::size_t>(candidate)];
+    Merchant merchant;
+    merchant.name = record.name;
+    merchant.owner = human().number;
+    merchant.roster_index = candidate;
+    merchant.abilities = 1u << record.ability;
+    merchant.region = home_.region;
+    merchant.x = tile->x + 0.5;
+    merchant.y = tile->y + 0.5;
+    // Facing the way out from the middle of the headquarters.
+    merchant.direction = map_direction(merchant.x - (head->x + head->width / 2.0),
+                                       merchant.y - (head->y + head->height / 2.0));
+    // The cheapest transporter of the episode that needs no pathway.
+    int cheapest = 0;
+    for (const auto& [id, type] : registry_->transporters()) {
+        const auto stats = type.by_episode.find(episode_id_);
+        if (stats == type.by_episode.end() || stats->second.path_type != "none") continue;
+        if (merchant.transporter.empty() || stats->second.cost < cheapest) {
+            merchant.transporter = id;
+            cheapest = stats->second.cost;
+        }
+    }
+    players_[human_].money -= price;
+    merchants_.push_back(std::move(merchant));
+    return nullptr;
+}
+
 bool GameSession::buy_advance(const std::string& id) {
     Player& buyer = players_[human_];
     if (advances_.standing(id, buyer.number) != Standing::ForSale) return false;

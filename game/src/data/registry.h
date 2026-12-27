@@ -21,7 +21,7 @@ namespace opente::data {
 /// The `format_version` of the game data this build reads. Goes up together with
 /// `FORMAT_VERSION` in the extractor's `manifest.py`, in the same commit, whenever
 /// the extractor's output changes in a way the game reads.
-inline constexpr int kGameDataFormatVersion = 10;
+inline constexpr int kGameDataFormatVersion = 11;
 
 struct SpriteEntry {
     std::string id;
@@ -76,6 +76,12 @@ public:
     const Commodity& commodity(const std::string& id) const;
     const Building& building(const std::string& id) const;
     const Transporter& transporter(const std::string& id) const;
+    const std::map<std::string, Transporter>& transporters() const { return transporters_; }
+    /// The sprite rows of a transporter, keyed "row0", "row1", ...; null if unknown.
+    const std::map<std::string, UnitRow>* unit_rows(const std::string& id) const {
+        const auto it = units_.find(id);
+        return it != units_.end() ? &it->second : nullptr;
+    }
     const Bandit& bandit(const std::string& id) const;
     const Guard& guard(const std::string& id) const;
     const Ability& ability(int index) const;
@@ -114,6 +120,7 @@ private:
     std::map<std::string, Commodity> commodities_;
     std::map<std::string, Building> buildings_;
     std::map<std::string, Transporter> transporters_;
+    std::map<std::string, std::map<std::string, UnitRow>> units_;
     std::map<std::string, Bandit> bandits_;
     std::map<std::string, Guard> guards_;
     std::vector<Ability> abilities_;

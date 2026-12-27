@@ -56,6 +56,9 @@ add_executable(opente
     src/sim/advances.cpp
     src/sim/economy.cpp
     src/sim/market.cpp
+    src/sim/merchant.cpp
+    src/gameplay/merchants_controller.cpp
+    src/ui/merchant_panel.cpp
     src/sim/population.cpp
     src/render/font.cpp
     src/render/font_cache.cpp

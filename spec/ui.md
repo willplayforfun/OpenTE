@@ -72,6 +72,9 @@ public:
 
 ## Startup flow & dialogs
 
+*Not built yet, apart from an error box when `game_data` is missing or cannot
+be loaded: there is no folder picker, `OpenTE.ini` or mod selection.*
+
 Before the main menu appears, the game runs two pre-flight checks. Both are
 **modal and blocking** — nothing else renders until they're resolved. See
 [data-model.md](data-model.md) "Launch configuration" for the `OpenTE.ini`
@@ -302,6 +305,10 @@ not.
 
 ### Building info panel
 
+*This panel and the next are early sketches with no established source. The
+windows above, and [merchants-plan.md](../implementation/merchants-plan.md) for
+merchants, replace them; do not build from these.*
+
 - Name, owner, production status (active/idle + reason if idle, e.g.
   "no <commodity> available"), treasury (for production buildings),
   current recipe.
@@ -361,12 +368,8 @@ duration_ms)`, rendered as a fading label stack in a corner of the screen.
 - ~~**Original UI sprite extraction**~~ **Resolved**: `a_ui,6.{}` (181
   leaves, RGB565), `d_ui,5.{}` (379 leaves, ARGB4444), and `m_ui,u.{}` (111
   leaves: 93 RGBA8888 terrain textures + 18 palette RGBA) all decode with
-  zero fallbacks via the sprite extractor. Extraction is done; what remains is
-  **extractor wiring** (Stage 8, or pull forward if cheap) and mapping
-  specific sprite IDs to specific widgets/dialogs (a UX/layout task, not
-  RE). Until wired up, the clone's UI uses placeholder flat colors +
-  `SDL_ttf` text; `Image` widgets already take a `SpriteAtlas` reference so
-  swapping in real sprites doesn't change widget logic.
+  zero fallbacks via the sprite extractor. The screens built so far are drawn
+  from these sprites with the original's bitmap fonts.
 - ~~**Original bitmap font format** (`Data/font.{}`)~~ **DECODED & USED**: the
   glyph-atlas format is reverse-engineered and the clone renders the real
   fonts (see the "Text rendering" bullet above and `cons-panel-re.md`). The

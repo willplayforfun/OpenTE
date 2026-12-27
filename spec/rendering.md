@@ -132,8 +132,8 @@ and `color.a` differ per pass):
   additional quads per tile — one per N/E/S/W neighbor that's
   in the same water/land class but uses a *different* texture page — each
   sampling the **`tran`-family atlas** (`terrain.tran`, extracted from
-  `terr/trch` for the `chi1`/`ep01_china` palette; other palettes use
-  `tran`/`tr14`/`tr15`/`tr17`, not yet extracted/selected per-episode). Each
+  `terr/trch` for the `chi1` palette; the other culture palettes have their
+  own, `tr14`/`tr15`/`tr17`). Each
   pass reuses the base quad's geometry (same corner positions/heights/colors,
   only `tex_coord` differs) with UVs selecting one of the atlas's 16 cells by
   the *neighbor's* texture-page index (`col = nbr & 3, row = nbr >> 2`,
@@ -412,8 +412,8 @@ world/camera-projected mode used for tiles/entities.
   using `SDL_SetTextureColorMod`, not an RE-blocked item.
 - ~~**3D terrain heightmap rendering**~~ **Resolved** — per-vertex height
   displacement (`~45.25*zoom` px/world-unit), 8-neighbor slope-based diffuse
-  shading, and a map-edge skirt pass. See "Terrain rendering" above for
-  the implemented clone model, including the per-tile texture-page selection
+  shading. See "Terrain rendering" above for
+  the implemented clone model (which also has a map-edge skirt pass), including the per-tile texture-page selection
   and the edge-blend/shore-overlay passes (`terrain-blending-plan.md` Stages
   A-C/E). The original's `uv = (col/8, row/16)` continuous shared-atlas
   texture mapping (Stage A.0) was tried and reverted in favor of per-tile

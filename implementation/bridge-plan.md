@@ -2,8 +2,9 @@
 
 > **Status**: rendering of authored bridges is **DONE end-to-end**
 > (WP1/WP2 RE → WP4 extraction → WP5 draw pass; visually confirmed on
-> ep12_bagh). Construction (WP3, WP6) is done for trail, road and rail. Originally: WP3 (RE the auto-bridge
-> write rules) and WP6 (pathway commit + auto-bridging).
+> ep12_bagh). Construction auto-bridging (WP3, WP6) is done for trail, road
+> and rail (`world/pathway.*`). The text below is the plan as written before
+> that.
 
 Water crossings in Trade Empires are two different mechanisms:
 

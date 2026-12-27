@@ -88,6 +88,9 @@ DataRegistry DataRegistry::load(const std::filesystem::path& game_data_dir) {
             registry.buildings_ = table.get<std::map<std::string, Building>>();
         } else if (entry.id == "transporters") {
             registry.transporters_ = table.get<std::map<std::string, Transporter>>();
+        } else if (entry.id == "units") {
+            registry.units_ =
+                table.get<std::map<std::string, std::map<std::string, UnitRow>>>();
         } else if (entry.id == "bandits") {
             registry.bandits_ = table.get<std::map<std::string, Bandit>>();
         } else if (entry.id == "guards") {

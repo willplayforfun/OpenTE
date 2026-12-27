@@ -14,6 +14,7 @@
 #include "data/registry.h"
 #include "sim/advances.h"
 #include "sim/economy.h"
+#include "sim/merchant.h"
 #include "world/world.h"
 
 namespace opente::sim {
@@ -110,6 +111,16 @@ public:
     /// Buys the unowned workshop at a tile for the human family. Returns nullptr,
     /// or the `uist.mess.<code>` key of why not.
     const char* buy_workshop(int region, int x, int y);
+    const std::vector<Merchant>& merchants() const { return merchants_; }
+    /// The places in the episode's list of the merchants now on offer: the
+    /// first three the human family has not hired.
+    std::vector<int> hire_candidates() const;
+    /// What the next hire costs, whoever is picked.
+    int hire_price() const;
+    /// Hires a candidate (-1 for none picked), who appears beside the
+    /// headquarters. Returns nullptr, or why not: "wast" or "monh" (both
+    /// `uist.mess` codes), or "spot" if there is nowhere to stand.
+    const char* hire_merchant(int candidate);
     const Advances& advances() const { return advances_; }
     /// Buys or licenses an advance for the human family. False if it is not on
     /// sale to them or they cannot pay.
@@ -148,6 +159,7 @@ private:
     std::mt19937 random_;
     world::World world_;
     std::vector<Player> players_;
+    std::vector<Merchant> merchants_;
     std::size_t human_ = 0;
     Home home_;
 

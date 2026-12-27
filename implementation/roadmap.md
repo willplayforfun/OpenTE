@@ -7,7 +7,12 @@ directory. Update this doc as stages complete; it's the shared
 session-to-session handoff for "what's next" on the OpenTE side (parallel
 to the RE-side roadmap for context).
 
-## Handoff (2026-12-26)
+## Handoff (2026-12-27)
+
+**Next:** merchants ([merchants-plan.md](merchants-plan.md)).
+
+**Game data:** when the game reports a `format_version` mismatch, run the
+extractor again.
 
 **Rule (project owner):** never assume how a feature works. OpenTE must match
 the original 100%. Get behaviour from data, disassembly, game text or the
@@ -19,35 +24,40 @@ see [game-flow-plan.md](game-flow-plan.md) for what remains.
 Game state lives in `sim::GameSession`; its `advance` is the tick loop.
 
 **Ownership flags** are in (headquarters and workshops, `GameplayScene::render_flags`;
-sources in the RE project's `flags-re.md`). `game_data` must be re-extracted.
-Workshop flags wave while the workshop is producing.
+sources in the RE project's `flags-re.md`). Workshop flags wave while the
+workshop is producing.
 
 **Starting buildings** (`sim/population.*`, see
 [world-and-maps.md](../spec/world-and-maps.md) "Starting buildings"): each game
 starts with its farms, mines, workshops, demand buildings and dwellings, and free
-technologies add theirs as they arrive. `game_data` must be re-extracted. The
-dev tools can still spawn resource buildings.
+technologies add theirs as they arrive. The dev tools can still spawn resource
+buildings.
 
 **Advances** (`sim/advances.*`, see [simulation.md](../spec/simulation.md) and
 [ui.md](../spec/ui.md) "Advances"): panel, pop-up, messages and build-menu lock
 are in; the owner has checked the pop-up (the dev tools can show any
-advance's), not yet the panel's last fixes. `game_data` must be re-extracted (advance
-names, region cultures). Missing: the panel's hover hints, computer families as
-buyers. `ep02.twhe` never arrives (its prerequisite is not in the episode).
+advance's), not yet the panel's last fixes. Missing: the panel's hover hints,
+computer families as buyers. `ep02.twhe` never arrives (its prerequisite is not
+in the episode).
 
 **Stage 4** (economy simulation) is under way. Done: the data
 (`tables/config.json`, building `demand_units`, historical and random events,
 population thresholds, window text from `Ini/`, farm and mine animation frames
-and scripts, `format_version` 7, so `game_data` must be re-extracted),
-and markets (`sim/market.*`, `sim/economy.*`): membership, goods following the
-advances, building demand, obsolete goods, prices, resource buildings, workshops,
-the buyers' and sellers' queues, population and the market window with market
-upgrades (`gameplay/market_window.*`), the farm and mine window and their
-animation, and the workshop window with line controls and purchase
-(`gameplay/production_window.*`), and market names with their map labels. Not
-yet in: accumulated demand (used by the Price
-Gouging ability) and event effects, including strikes on workshops. Not yet
-checked in play.
+and scripts), and markets (`sim/market.*`, `sim/economy.*`): membership, goods
+following the advances, building demand, obsolete goods, prices, resource
+buildings, workshops, the buyers' and sellers' queues and population; market
+names with their map labels; and the market window with upgrades, the farm and
+mine window and animation, the workshop window with line controls and purchase,
+and the demand window (`gameplay/*_window.*`). The owner has tried the market,
+farm and demand windows; the simulation as a whole has not been checked in play.
+Not yet in:
+
+- `inferior_to` in the market: its demand cap and demand arrow should not count
+  such a good once the newer one is available (the demand window already does).
+- Accumulated demand (used by the Price Gouging ability).
+- Event effects, including strikes on workshops, and event icons.
+- Merchant effects (Stage 5).
+
 [simulation.md](../spec/simulation.md) has the rules; settle any point it marks
 **Open** before implementing that point.
 
@@ -56,7 +66,7 @@ implemented and checked by the owner; see [ui.md](../spec/ui.md) "Map views".
 Left to do, each waiting on a feature that doesn't exist yet or on decoding:
 
 - Scores list and "Scores as of [date]" (needs opponents and scoring).
-- Right-click detail windows for buildings.
+- Right-click detail windows for buildings (markets open already).
 - Pressed-state text offset on the Episode Map's region names.
 
 **Signposts** are drawn in the terrain view, and right-clicking one (there or
@@ -84,14 +94,9 @@ Not done: difficulty choice (medium is used),
 11 buildings without a sprite (`mon1`/`mon2` markets and caravansary,
 `eur3`/`eur4` school).
 
-Game data must be re-extracted (`shared_look`, `aqua`, `dirt`,
-`players`, building sprites, and for the map views: building colours,
-`map_colors`, episode `map_art`/`rank`/`signs`, signposts filed in `grou`,
-a string-table fix, signposts' `rotation` and sprites, and the audio clips and
-`ambient_tracks`; `format_version` 3).
-
-Build and run: VS Code tasks in `.vscode/tasks.json` (git-ignored).
-`VCPKG_ROOT` is `C:/vcpkg`.
+Build and run: VS Code tasks in `.vscode/tasks.json` (git-ignored). On Windows
+`VCPKG_ROOT` is `C:/vcpkg`; on Linux use the `linux-ninja` preset
+(`cmake --build game/build/linux-ninja`).
 
 ## Status
 
@@ -262,12 +267,10 @@ delete them — git history retains the record).
 
 | Placeholder | Introduced in | Real implementation tracked by |
 |---|---|---|
-| Terrain band -> terrain-type mapping is coarse/approximate | Stage 1 | [world-and-maps.md](../spec/world-and-maps.md) Open questions |
+| Terrain band -> buildable/impassable land split is a guess (water is settled) | Stage 1 | [world-and-maps.md](../spec/world-and-maps.md) Open questions |
 | ~~Road/trail tiles use flat debug overlay, not real connection-sprite variants~~ **RESOLVED** — Stage D network decal pass fully implemented: `TileConnectivity` struct, three LUT arrays (`kTrailLUT`/`kCanalLUT`/`kRailLUT`), per-culture network atlases (`terrain.<c>.trail1`/`trail2`/`canal`/`rail`) extracted and loaded, `render_network_decal()` / `draw_network_conn()` in `terrain_renderer.cpp`. Construction-mode preview uses `render_preview_path()` (rasterizes segments on-the-fly, no Region mutation). | Stage 3 | [rendering.md](../spec/rendering.md) |
 | Merchant orders issued manually, no AI | Stage 5 | [opponent-ai.md](../spec/opponent-ai.md) |
-| UI is flat-color placeholders; UI sprites (`a_ui`/`d_ui`/`m_ui`) are extracted but not wired into widgets | All UI stages | [ui.md](../spec/ui.md) Open questions (extraction done, wiring pending) |
-| Single-region only | Stages 1-7 | Stage 8 |
-| Shore-overlay UV mapping (`kShoreUvIndex` cell -> diamond-quad UV rect) is a documented square-to-diamond approximation pending visual validation against the original; edge-blend (`tran` atlas, Stage B) per-direction corner rotation (`kEdgeBlendK`) is now derived from `0x42acf0`'s disassembly but the vertex-to-screen-corner and array-slot-to-direction conventions are assumed, not confirmed -- pending visual validation, and only the `ep01_china`/`chi1` `tran` atlas is extracted (other palettes' `tran`/`tr14`/`tr15`/`tr17` not yet per-episode); ~~"decal" pass (Stage D) deferred indefinitely pending Stage 3 pathway rendering~~ **Stage D DONE** (see row above) | Stage 1 (terrain-blending-plan.md Stages A-C/D/E done) | [rendering.md](../spec/rendering.md#texture-edge-blending-and-shore-overlays), [terrain-blending-plan.md](terrain-blending-plan.md) |
+| Shore-overlay UV mapping (`kShoreUvIndex` cell -> diamond-quad UV rect) is a documented square-to-diamond approximation pending visual validation against the original; edge-blend (`tran` atlas, Stage B) per-direction corner rotation (`kEdgeBlendK`) is now derived from `0x42acf0`'s disassembly but the vertex-to-screen-corner and array-slot-to-direction conventions are assumed, not confirmed -- pending visual validation; ~~"decal" pass (Stage D) deferred indefinitely pending Stage 3 pathway rendering~~ **Stage D DONE** (see row above) | Stage 1 (terrain-blending-plan.md Stages A-C/D/E done) | [rendering.md](../spec/rendering.md#texture-edge-blending-and-shore-overlays), [terrain-blending-plan.md](terrain-blending-plan.md) |
 
 **Note (2026-06-11):** Stage 1's map extraction and Stage 4's
 economy/production work can use real decoded data: `episodes.json.demand` (per-building commodity demand),

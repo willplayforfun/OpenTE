@@ -22,6 +22,10 @@ def extract_transporters(data: bytes, root: DirNode) -> dict[str, dict[str, Any]
             "name": fv(fields, "name", ""),
             "depot_class": fv(fields, "depo"),
             "is_boat": bool(fv(fields, "boat", 0)),
+            "anim": bool(fv(fields, "anim", 0)),
+            # The sprite row of each wagon pulled, and the gap before it.
+            "wagons": [{"row": row, "spacing": spacing} for row, spacing
+                       in zip(fv(fields, "foll", ()), fv(fields, "fosp", ()))],
             "by_episode": {},
         }
 

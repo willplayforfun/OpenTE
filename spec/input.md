@@ -178,5 +178,6 @@ the local human player's transactions (matches the original's behavior).
 
 ## Open questions / RE gaps
 
-Listed at the end of `building-placement-re.md`: market membership, sprite
-rotations and the placing of episode-start signposts.
+Listed at the end of `building-placement-re.md`: sprite rotations and the
+placing of episode-start signposts. Market membership is in
+[simulation.md](simulation.md).

@@ -64,8 +64,8 @@ families' and unowned ones are not there at all (owner, 2026-12-26). Flags wave
 at half the script's rate (owner's choice; the original is slower than the
 script suggests).
 
-Left for Stage 4: a workshop's flag waves while it is producing
-(`GameplayScene::render_flags` draws it hanging).
+A workshop's flag waves while it is producing and hangs otherwise
+(`GameplayScene::render_flags`).
 
 ## Left out of steps 1-4
 

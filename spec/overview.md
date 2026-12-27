@@ -72,7 +72,7 @@ This split means:
 A conventional fixed-timestep simulation loop, decoupled from rendering:
 
 ```cpp
-const double SIM_HZ = 20.0;            // simulation ticks per second
+const double SIM_HZ = 2.0;             // simulation ticks per second
 const double SIM_DT = 1.0 / SIM_HZ;
 
 double accumulator = 0.0;

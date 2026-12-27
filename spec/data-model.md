@@ -36,6 +36,10 @@ relocated or layered with mod overlays without rewriting paths.
 
 ## Launch configuration: locating `game_data/`
 
+*Not built yet: the game only looks for a `game_data` folder next to the
+executable, in its parent and in the working directory, and shows an error if
+none loads. `OpenTE.ini` and the folder picker below are the design.*
+
 The game looks for `game_data/` in this order:
 
 1. **`OpenTE.ini`**, next to the game executable, if present:
@@ -65,7 +69,7 @@ second config file.
 
 ```json
 {
-  "format_version": 3,
+  "format_version": 10,
   "generated_by": "opente-extract 0.1.0",
   "source_game_version": "...",
   "sprites": [
@@ -175,6 +179,8 @@ given descriptive JSON keys where the 4-letter code would be opaque.
     "name": "Horse",
     "depot_class": "cara",
     "is_boat": false,
+    "anim": true,
+    "wagons": [],
     "by_episode": {
       "ep00": {
         "capacity": 3,
@@ -385,6 +391,14 @@ as a general-purpose table** — but its economy constants **are** extracted int
 timers, combat and similar fields) is not modeled — the clone defines its own
 UI/engine config for those.
 
+## Transporter sprites and `tables/units.json`
+
+Ids are `unit.<tran>.pla<1-4>.row<r>.dir<0-7>.<frame>`: one `pla` per family
+colour; `row0` is the unit, other rows its wagons; `dir0` is north-west, then
+clockwise. `units.json` maps transporter and row to `frames` (walk cycle
+length) and, for those that smoke, `smoke`: eight `[x, y]` offsets from the
+placement point, one per direction.
+
 ## Sprites
 
 Each sprite is extracted to a single RGBA8888 PNG named after its full
@@ -459,29 +473,13 @@ The extractor needs to know where the player's unpacked Trade Empires
 installation lives (the directory containing `Trade Empires.exe`,
 `Data/`, etc.) before it can run.
 
-1. **Command-line argument**: `opente-extract <source_dir> [output_dir]`. If
-   `source_dir` is given and valid (see below), the extractor proceeds
-   without prompting — this is the path used for CI/scripted re-extraction.
-2. **No argument, or an invalid argument**: show a native directory-picker
-   dialog (`tkinter.filedialog.askdirectory` — stdlib, no new dependency for
-   the Python extractor) asking the player to locate their Trade Empires
-   installation.
-3. **Validation**: a candidate directory is valid if it contains
-   `Trade Empires.exe` and a `Data/` subdirectory with at least one `.{}`
-   container file. If invalid, show an explanation (which file(s) are
-   missing) and re-show the directory picker — repeat until a valid
-   directory is chosen or the user cancels the picker (cancel = exit with a
-   non-zero status, no partial `game_data/` written).
-4. Once a valid `source_dir` is established, extraction proceeds as normal,
-   writing to `output_dir` (default `./game_data` next to the extractor
-   executable, matching the game's default search path in "Launch
-   configuration" above).
-
-This mirrors the game's own "`game_data/` not found" flow (see
-[ui.md](ui.md#startup-flow--dialogs)) but is simpler: no ini persistence
-(the extractor is normally run once per game version, and the `--source`
-argument covers repeat runs), and no "Exit"/"Pick directory" choice — just
-keep re-prompting until valid input or cancel.
+1. **With no arguments** (or `--gui`) it opens a window for picking the game and
+   output folders, with a progress bar and log. The folders are remembered for
+   the next run.
+2. **With `--game-dir` or `--output`** (or `--cli`) it runs on the command line.
+3. **Validation**: a game folder is valid if it, or its `Trade Empires`
+   subfolder, contains `Trade Empires.exe`, `Data/data.{}` and `Data/bldg.{}`.
+4. The output folder defaults to `game_data`.
 
 ## Tunable constants
 

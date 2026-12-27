@@ -145,17 +145,44 @@ inline void from_json(const nlohmann::json& j, TransporterEpisodeStats& s) {
     j.at("speed").get_to(s.speed);
 }
 
+/// A wagon a transporter pulls.
+struct Wagon {
+    std::string row;  // sprite row, e.g. "row1"
+    int spacing = 0;
+};
+
+inline void from_json(const nlohmann::json& j, Wagon& w) {
+    j.at("row").get_to(w.row);
+    j.at("spacing").get_to(w.spacing);
+}
+
 struct Transporter {
     std::string name;
     std::string depot_class;
     bool is_boat = false;
+    bool anim = false;  // the `anim` flag of the game data
+    std::vector<Wagon> wagons;
     std::map<std::string, TransporterEpisodeStats> by_episode;
 };
+
+/// One sprite row of a transporter in units.json.
+struct UnitRow {
+    int frames = 0;  // length of the walk cycle
+    // Where smoke starts, per direction, from the placement point; may be empty.
+    std::vector<std::array<int, 2>> smoke;
+};
+
+inline void from_json(const nlohmann::json& j, UnitRow& r) {
+    j.at("frames").get_to(r.frames);
+    r.smoke = j.value("smoke", std::vector<std::array<int, 2>>{});
+}
 
 inline void from_json(const nlohmann::json& j, Transporter& t) {
     j.at("name").get_to(t.name);
     t.depot_class = j.value("depot_class", "");
     t.is_boat = j.value("is_boat", false);
+    t.anim = j.value("anim", false);
+    t.wagons = j.value("wagons", std::vector<Wagon>{});
     t.by_episode.clear();
     for (const auto& [episode, stats] : j.at("by_episode").items()) {
         t.by_episode.emplace(episode, stats.get<TransporterEpisodeStats>());
@@ -480,9 +507,14 @@ struct EconomyConfig {
     float house_centre_pull = 0;   // how far a new house is drawn to the centre
     // The least demand, in coins a tick, shown as each level from 1 up.
     std::vector<float> demand_levels;
+    int merchant_impatience_ticks = 0;
+    // The share of a transporter's cost lost when it is traded in.
+    float transporter_depreciation = 0;
 };
 
 inline void from_json(const nlohmann::json& j, EconomyConfig& c) {
+    j.at("merchant_impatience_ticks").get_to(c.merchant_impatience_ticks);
+    j.at("transporter_depreciation").get_to(c.transporter_depreciation);
     j.at("price_step_away_from_base").get_to(c.price_step_away_from_base);
     j.at("price_step_toward_base").get_to(c.price_step_toward_base);
     j.at("price_fall_away_from_base").get_to(c.price_fall_away_from_base);

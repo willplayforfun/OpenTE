@@ -132,17 +132,8 @@ justification is asserted rather than confirmed.
 
 ### 10. Pathfinding edge-cost model
 
-- **Spec**: [entities.md](../spec/entities.md) "Pathfinding" → "Cost"
-- **What the spec says**: The original's A* pathfinder uses uniform cost
-  (1000/tile, network-agnostic) — network choice doesn't bias route search.
-  The `path_prices` table (from `epis.<ep>.path`) is the price of laying a path
-  (EXE `0x5469c0`). Whether route search reads it as well is unchecked.
-- **What's needed**: Check whether anything besides construction reads that
-  table before giving it a role in routing.
-- **Impact**: If the original routes uniformly, price-biased A* would produce
-  different trade routes — merchants would prefer existing roads in the clone
-  but not in the original. This is a gameplay-visible difference.
-- **Status**: **Open**.
+**Resolved.** Each network type has its own step costs and merchant routing does
+not read `path_prices`; see [entities.md](../spec/entities.md) "Pathfinding".
 
 ### 11. Path-cache invalidation scope
 
@@ -167,10 +158,9 @@ completeness but lower priority than Tiers 1-3.
 ### 12. Open market points
 
 The rules are specified in [simulation.md](../spec/simulation.md). Still marked
-**Open** there: bandit encounters, how a random event picks its target, the
-historical event year comparison, whether goods on offer occupy cargo space, the
-waiting-merchant message, the Price Gouging demand total, and self-managing
-workshop slots. **Status**: **Open**.
+**Open** there: bandit encounters, how random signpost events pick their
+signpost, the second condition for `binv`, and whether a redirected merchant
+loses cargo that no longer fits. **Status**: **Open**.
 
 ### 13. Opponent AI decision logic
 
@@ -198,6 +188,9 @@ workshop slots. **Status**: **Open**.
 
 Choices made by the project owner; do not "fix" these.
 
+- **Map-edge cliff faces**: OpenTE draws them under the south and east edges of
+  the map; the original draws none ([rendering.md](../spec/rendering.md)
+  "Map-edge skirt pass").
 - **Build mode stays active after building a pathway** (2026-12-24), for
   better UX. See [input.md](../spec/input.md) "Pathway construction".
 - **Large numbers have thousands separators** (2026-12-26): treasury, costs
@@ -222,9 +215,9 @@ Choices made by the project owner; do not "fix" these.
 Choices made by the project owner; do not "fix" these.
 
 - Escape, one step per press. Terrain view: leaves construction placement, then
-  closes the side menu, then the newest signpost window, then returns to the
-  main menu. Region and Episode Map: closes a signpost window, else returns to
-  the terrain view. Main menu: opens the quit confirmation; Escape cancels it.
+  closes the side menu, then an open window (market, farm or mine, workshop,
+  demand, signpost), then returns to the main menu. Region and Episode Map:
+  closes a market or signpost window, else returns to the terrain view. Main menu: opens the quit confirmation; Escape cancels it.
 - The quit confirmation is always shown (Escape and the Quit button). The
   original skips it when no game would be lost.
 - Signpost windows close when the view or region changes. In the original they
@@ -236,7 +229,8 @@ Choices made by the project owner; do not "fix" these.
 
 See `documentation/map-views-re.md` in the RE project. Missing because the
 systems behind them don't exist yet: the Episode Map's score rows and
-"Scores as of [date]" line; the right-click building windows. For Escape in them, see "Escape and windows".
+"Scores as of [date]" line; the right-click building windows other than the
+market's. For Escape in them, see "Escape and windows".
 
 ---
 

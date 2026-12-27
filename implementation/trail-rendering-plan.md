@@ -438,6 +438,8 @@ road.
 
 ## Phase ordering and risk summary
 
+(As planned; every phase is now done.)
+
 | Phase | Risk | Status | Blocking on |
 |-------|------|--------|-------------|
 | 1 — Extractor | Low | Not started | Nothing |

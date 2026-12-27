@@ -24,6 +24,7 @@ _CONSTANTS: dict[str, tuple[str | None, str]] = {
     "event_chance_step": (None, "evin"),
     "event_chance_max": (None, "evmx"),
     "merchant_impatience_ticks": (None, "mimp"),
+    "transporter_depreciation": (None, "tdep"),
     "population_interval": ("uber", "mark"),
     "price_history": ("tune", "prhp"),
     "demand_reset_ticks": ("tune", "ddro"),
