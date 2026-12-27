@@ -43,10 +43,11 @@ and markets (`sim/market.*`, `sim/economy.*`): membership, goods following the
 advances, building demand, obsolete goods, prices, resource buildings, workshops,
 the buyers' and sellers' queues, population and the market window with market
 upgrades (`gameplay/market_window.*`), the farm and mine window and their
-animation. **Next:** market names (the window shows
-the kind of building for now). Not yet in: the production dialog (all the
-player's lines run on automatic), accumulated demand (used by the Price Gouging
-ability) and event effects. Not yet checked in play.
+animation, and the workshop window with line controls and purchase
+(`gameplay/production_window.*`). **Next:** market names (the window shows
+the kind of building for now). Not yet in: accumulated demand (used by the Price
+Gouging ability) and event effects, including strikes on workshops. Not yet
+checked in play.
 [simulation.md](../spec/simulation.md) has the rules; settle any point it marks
 **Open** before implementing that point.
 

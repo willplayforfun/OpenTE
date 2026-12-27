@@ -29,8 +29,14 @@ from pathlib import Path
 from ..containers.container import ChildEntry, DirNode
 
 
-def _decode_leaf(text_data: bytes, entry: ChildEntry) -> str:
-    blob = text_data[entry.abs_off : entry.abs_off + entry.size]
+def _decode_leaf(text_data: bytes, node: DirNode, entry: ChildEntry) -> str:
+    if entry.size <= 4:
+        # A value this short is held in the entry itself, where a longer one
+        # has its offset from the directory.
+        value = entry.abs_off - node.offset
+        blob = (value & 0xFFFFFFFF).to_bytes(4, "little")[: entry.size]
+    else:
+        blob = text_data[entry.abs_off : entry.abs_off + entry.size]
     # Strings are NUL-terminated; the leaf may carry trailing slack after it.
     nul = blob.find(b"\x00")
     if nul >= 0:
@@ -73,7 +79,7 @@ def extract_strings(text_data: bytes, text_root: DirNode) -> dict[str, str]:
             if child.kind == "dir" and child.dir is not None:
                 walk(child.dir, key)
             else:
-                strings[key] = _decode_leaf(text_data, child)
+                strings[key] = _decode_leaf(text_data, node, child)
 
     walk(text_root, "")
     return strings

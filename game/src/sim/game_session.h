@@ -92,6 +92,19 @@ public:
     /// Raises the market at a tile to the next tier, paid by the human family.
     /// Returns nullptr, or the `uist.mess.<code>` key of why not.
     const char* upgrade_market(int region, int x, int y);
+    /// The workshop whose corner is the tile, if there is one.
+    const world::PlacedBuilding* workshop_at(int region, int x, int y) const;
+    /// A building's lines and money.
+    Member workings(int region, const world::PlacedBuilding& building) const;
+    /// Sets a line of one of the human family's workshops. Returns nullptr, or
+    /// the `uist.mess.<code>` key of why not.
+    const char* set_line(int region, int x, int y, const std::string& commodity,
+                         LineMode mode);
+    /// What an unowned workshop of this kind sells for.
+    int purchase_price(const std::string& building) const;
+    /// Buys the unowned workshop at a tile for the human family. Returns nullptr,
+    /// or the `uist.mess.<code>` key of why not.
+    const char* buy_workshop(int region, int x, int y);
     const Advances& advances() const { return advances_; }
     /// Buys or licenses an advance for the human family. False if it is not on
     /// sale to them or they cannot pay.

@@ -55,6 +55,76 @@ Member Economy::new_member(const world::PlacedBuilding& building) {
     return member;
 }
 
+Member Economy::join(const Key& key, const world::PlacedBuilding& building) {
+    Member member = new_member(building);
+    const auto kept = idle_.find(key);
+    if (kept != idle_.end()) {
+        member.lines = std::move(kept->second.lines);
+        member.cash = kept->second.cash;
+        idle_.erase(kept);
+    }
+    return member;
+}
+
+Member Economy::workings(int region, const world::PlacedBuilding& building,
+                         const std::set<std::string>& technologies) const {
+    Member member;
+    if (const Member* found = member_at(region, building.x, building.y)) {
+        member = *found;
+    } else {
+        const auto kept = idle_.find({region, building.x, building.y, building.id});
+        if (kept != idle_.end()) {
+            member = kept->second;
+        } else {
+            member.x = building.x;
+            member.y = building.y;
+            member.id = building.id;
+            member.owner = building.owner;
+        }
+    }
+    add_lines(member, technologies);
+    return member;
+}
+
+bool Economy::set_line(int region, const world::PlacedBuilding& building,
+                       const std::set<std::string>& technologies,
+                       const std::string& commodity, LineMode mode) {
+    Member* member = nullptr;
+    for (Market& market : markets_) {
+        if (market.region != region) continue;
+        for (Member& m : market.members)
+            if (m.x == building.x && m.y == building.y) member = &m;
+    }
+    if (!member) {
+        if (mode == LineMode::Active) return false;
+        const Key key{region, building.x, building.y, building.id};
+        member = &idle_.try_emplace(key, workings(region, building, technologies))
+                      .first->second;
+    }
+    add_lines(*member, technologies);
+    for (Line& line : member->lines) {
+        if (line.commodity != commodity) continue;
+        line.automatic = mode == LineMode::Auto;
+        if (mode == LineMode::Auto) break;  // the next tick decides whether it works
+        line.on = mode == LineMode::Active;
+        if (line.on) break;
+        // It stops asking for what it still needs, and keeps what it has.
+        for (auto& [input, queue] : member->waiting)
+            queue.erase(std::remove(queue.begin(), queue.end(), commodity), queue.end());
+    }
+    return true;
+}
+
+void Economy::set_owner(int region, int x, int y, int owner) {
+    for (Market& market : markets_) {
+        if (market.region != region) continue;
+        for (Member& member : market.members)
+            if (member.x == x && member.y == y) member.owner = owner;
+    }
+    for (auto& [key, member] : idle_)
+        if (std::get<0>(key) == region && member.x == x && member.y == y) member.owner = owner;
+}
+
 std::map<int, int> Economy::take_payments() {
     std::map<int, int> taken;
     taken.swap(payments_);
@@ -99,6 +169,13 @@ void Economy::sync(const world::World& world, const std::set<std::string>& techn
                         std::remove_if(good.sellers.begin(), good.sellers.end(),
                                        [&](const Offer& o) { return o.seller == it->number; }),
                         good.sellers.end());
+                // A building left without a market keeps its lines and money.
+                if (standing.count(key) && (!it->lines.empty() || it->cash != 0)) {
+                    Member kept = *it;
+                    kept.waiting.clear();
+                    kept.countdowns.clear();
+                    idle_[key] = std::move(kept);
+                }
                 it = members.erase(it);
             } else {
                 ++it;
@@ -108,6 +185,8 @@ void Economy::sync(const world::World& world, const std::set<std::string>& techn
     markets_.erase(std::remove_if(markets_.begin(), markets_.end(), closed), markets_.end());
     for (auto it = seen_.begin(); it != seen_.end();)
         it = standing.count(*it) ? std::next(it) : seen_.erase(it);
+    for (auto it = idle_.begin(); it != idle_.end();)
+        it = standing.count(it->first) ? std::next(it) : idle_.erase(it);
 
     for (int i = 0; i < world.region_count(); ++i) {
         const world::Region& region = world.region(i);
@@ -116,7 +195,7 @@ void Economy::sync(const world::World& world, const std::set<std::string>& techn
             if (!seen_.insert(key).second) continue;
             if (b.radius == 0) {
                 if (Market* market = market_for(markets_, region, i, b)) {
-                    market->members.push_back(new_member(b));
+                    market->members.push_back(join(key, b));
                     joined_.insert(key);
                 }
                 continue;
@@ -135,7 +214,7 @@ void Economy::sync(const world::World& world, const std::set<std::string>& techn
                 const Key at{i, other.x, other.y, other.id};
                 if (other.radius != 0 || joined_.count(at) || !world::in_market(b, other))
                     continue;
-                market.members.push_back(new_member(other));
+                market.members.push_back(join(at, other));
                 joined_.insert(at);
             }
             markets_.push_back(std::move(market));
@@ -187,7 +266,7 @@ void Economy::retier(const world::World& world, int region, int x, int y,
                 const Key at{region, other.x, other.y, other.id};
                 if (other.radius != 0 || joined_.count(at) || !world::in_market(hub, other))
                     continue;
-                market.members.push_back(new_member(other));
+                market.members.push_back(join(at, other));
                 joined_.insert(at);
                 seen_.insert(at);
                 if (tag_of(other.id) == "dwel") ++market.dwellings;
@@ -459,10 +538,6 @@ void Economy::remove_house(Tick& tick) {
 }
 
 void Economy::update_lines(Tick& tick, Member& member) {
-    const std::string tag = tag_of(member.id);
-    const auto makes = [&](const std::string& id, const data::EpisodeCommodity& entry) {
-        return entry.produced_by_building == tag && tick.market.goods.count(id);
-    };
     for (auto it = member.lines.begin(); it != member.lines.end();) {
         if (tick.market.goods.count(it->commodity)) {
             ++it;
@@ -472,8 +547,15 @@ void Economy::update_lines(Tick& tick, Member& member) {
             queue.erase(std::remove(queue.begin(), queue.end(), it->commodity), queue.end());
         it = member.lines.erase(it);
     }
+    add_lines(member, tick.technologies);
+}
+
+void Economy::add_lines(Member& member, const std::set<std::string>& technologies) const {
+    const std::string tag = tag_of(member.id);
     for (const auto& [id, entry] : episode_->commodities) {
-        if (!makes(id, entry)) continue;
+        if (entry.produced_by_building != tag || !available(id, technologies) ||
+            registry_->commodity(id).base_price <= 0)
+            continue;
         const bool present =
             std::any_of(member.lines.begin(), member.lines.end(),
                         [&](const Line& line) { return line.commodity == id; });
@@ -556,18 +638,21 @@ void Economy::run_resource(Tick& tick, Member& member) {
 
 void Economy::run_workshop(Tick& tick, Member& member) {
     for (Line& line : member.lines) {
+        // The player's lines that are not automatic stay as they were set.
+        const bool manual = member.owner != 0 && member.owner == player_ && !line.automatic;
         if (!line.on) {
-            if (!profitable(tick, line.commodity, 0.0f)) continue;
+            if (manual || !profitable(tick, line.commodity, 0.0f)) continue;
             line.on = true;
             if (line.countdown < 1)
-                line.countdown = production_time(tick.market, line.commodity);
+                line.duration = line.countdown =
+                    production_time(tick.market, line.commodity);
             continue;
         }
         if (line.countdown > 0) --line.countdown;
         if (!line.missing.empty() || line.countdown >= 1) continue;
         finish_unit(tick, member, line.commodity);
-        if (profitable(tick, line.commodity, 0.0f)) {
-            line.countdown = production_time(tick.market, line.commodity);
+        if (manual || profitable(tick, line.commodity, 0.0f)) {
+            line.duration = line.countdown = production_time(tick.market, line.commodity);
         } else {
             line.on = false;
             for (auto& [input, queue] : member.waiting)

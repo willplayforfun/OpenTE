@@ -266,6 +266,20 @@ on it: the building's name, "Producing" or "Shut down", the good's icon and name
 (with the same hint as a market row), and a meter of how much of the unit in hand
 is done.
 
+### Production window
+
+A left click on a workshop opens a 256-wide window (`a_ui/prod/back`): its name,
+its money, its owner or "Independent", and one 40-pixel row per line. A row has
+the inputs with "have / need" under each, an arrow filling as the unit is made,
+the output and, on the player's own
+buildings, the off, automatic and active buttons. Under the rows an unowned
+workshop has a Purchase button with its price; an owned one a plain edge. Hints
+come from `prod.hint.*`, and the icons describe their goods.
+
+Under each output is "auto" (an automatic line of an owned workshop), else "on"
+or "off". The text is light blue while the line is working and red while it is
+not.
+
 ### Building info panel
 
 - Name, owner, production status (active/idle + reason if idle, e.g.

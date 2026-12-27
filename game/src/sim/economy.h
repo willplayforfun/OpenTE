@@ -25,6 +25,15 @@ struct Line {
     int countdown = 0;  // ticks until the unit in hand is finished
     int duration = 0;   // ticks the unit in hand takes altogether
     std::map<std::string, int> missing;  // inputs still to be bought for it
+    /// A workshop's line: it stops and starts by itself as it pays or does not.
+    bool automatic = true;
+};
+
+/// How a family sets a line of a workshop it owns.
+enum class LineMode {
+    Active,  // works whether or not it pays
+    Auto,    // works while it pays
+    Off,
 };
 
 /// A building in a market.
@@ -100,6 +109,18 @@ public:
     bool producing(int region, int x, int y) const;
     /// The market member standing at a tile; null if it is in no market.
     const Member* member_at(int region, int x, int y) const;
+    /// The family played by hand, whose lines stay as they are set.
+    void set_player(int family) { player_ = family; }
+    /// A building's lines and money, whether or not it is in a market.
+    Member workings(int region, const world::PlacedBuilding& building,
+                    const std::set<std::string>& technologies) const;
+    /// Sets one line of a workshop. False if it cannot be made active because
+    /// the building is in no market.
+    bool set_line(int region, const world::PlacedBuilding& building,
+                  const std::set<std::string>& technologies, const std::string& commodity,
+                  LineMode mode);
+    /// The building at a tile now belongs to another family.
+    void set_owner(int region, int x, int y, int owner);
 
 private:
     // Which building: region, x, y and id. The id tells a building from one
@@ -116,6 +137,10 @@ private:
     };
 
     Member new_member(const world::PlacedBuilding& building);
+    /// A building entering a market, with the lines and money it had before.
+    Member join(const Key& key, const world::PlacedBuilding& building);
+    /// Gives a building a line for each good it can now make.
+    void add_lines(Member& member, const std::set<std::string>& technologies) const;
     /// Gives the market the goods the advances allow.
     void update_goods(Market& market, const std::set<std::string>& technologies) const;
     bool available(const std::string& commodity,
@@ -149,6 +174,8 @@ private:
     std::set<Key> seen_;    // buildings already taken up
     std::map<int, int> payments_;  // by family
     std::vector<HouseEvent> house_events_;
+    std::map<Key, Member> idle_;  // buildings with lines that are in no market
+    int player_ = 0;
     int last_number_ = 0;
 };
 

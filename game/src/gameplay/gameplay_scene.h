@@ -21,6 +21,7 @@
 #include "gameplay/market_windows.h"
 #include "gameplay/message_stack.h"
 #include "gameplay/region_map_view.h"
+#include "gameplay/production_windows.h"
 #include "gameplay/resource_windows.h"
 #include "gameplay/signpost_windows.h"
 #include "input/key_bindings.h"
@@ -112,7 +113,8 @@ private:
     bool open_signpost_window_at(int screen_x, int screen_y);
     /// The building on the tile at a screen position, if any.
     const world::PlacedBuilding* building_at(int screen_x, int screen_y) const;
-    /// Opens the window of the market, farm or mine at a screen position.
+    /// Opens the window of the market, farm, mine or workshop at a screen
+    /// position.
     bool open_building_window_at(int screen_x, int screen_y);
     /// The market under the pointer, if it is free to be shown.
     const world::PlacedBuilding* hovered_market() const;
@@ -173,6 +175,7 @@ private:
     SignpostWindows       signpost_windows_;
     MarketWindows         market_windows_;
     ResourceWindows       resource_windows_;
+    ProductionWindows     production_windows_;
     DevTools               dev_tools_;
 
     bool pan_left_  = false;

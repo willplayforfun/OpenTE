@@ -35,6 +35,8 @@ add_executable(opente
     src/gameplay/commodity_hint.cpp
     src/gameplay/resource_window.cpp
     src/gameplay/resource_windows.cpp
+    src/gameplay/production_window.cpp
+    src/gameplay/production_windows.cpp
     src/gameplay/construction_mode.cpp
     src/gameplay/construction_controller.cpp
     src/gameplay/dev_tools.cpp

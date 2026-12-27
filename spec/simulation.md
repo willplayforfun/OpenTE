@@ -224,9 +224,14 @@ A slot switching on starts its countdown unless some of the last one remains.
   switches back on when `profitable(0)`.
 - The local player's slots are controlled by three buttons each: **active** (on,
   and stays on regardless of profit; refused outside a market radius),
-  **automatic** (follows the rule above) and **off**.
+  **automatic** (follows the rule above) and **off**. Setting a line active
+  leaves its countdown as it is, so a line that never ran finishes as soon as its
+  inputs are in. An automatic line of the player's follows the rule above, too.
   The lines of a production building the player buys or builds start on
   automatic.
+- Lines, their settings and the building's money stay with the building while it
+  is in no market.
+- An unowned workshop can be bought for half its build cost, wherever it stands.
 
 ### Resource buildings
 

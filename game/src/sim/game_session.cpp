@@ -55,6 +55,7 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
                                   session->human().number);
     session->welcome_advances();
     session->economy_ = Economy(registry, settings.episode_id);
+    session->economy_.set_player(session->human().number);
     for (int i = 0; i < session->world_.region_count(); ++i) {
         world::Region& region = session->world_.region(i);
         populate(region, registry, session->quotas(i), session->technologies_,
@@ -223,6 +224,49 @@ const char* GameSession::upgrade_market(int region, int x, int y) {
         map.add_building(std::move(next));
         economy_.retier(world_, region, x, y, upgrade->building);
         players_[human_].money -= upgrade->price;
+        break;
+    }
+    return nullptr;
+}
+
+const world::PlacedBuilding* GameSession::workshop_at(int region, int x, int y) const {
+    for (const world::PlacedBuilding& b : world_.region(region).buildings()) {
+        if (b.x != x || b.y != y) continue;
+        const auto type = registry_->buildings().find(b.id);
+        if (type != registry_->buildings().end() && type->second.type == "bpro") return &b;
+    }
+    return nullptr;
+}
+
+Member GameSession::workings(int region, const world::PlacedBuilding& building) const {
+    return economy_.workings(region, building, technologies_);
+}
+
+const char* GameSession::set_line(int region, int x, int y, const std::string& commodity,
+                                  LineMode mode) {
+    const world::PlacedBuilding* shop = workshop_at(region, x, y);
+    if (!shop || shop->owner != human().number) return nullptr;
+    refresh_markets();
+    return economy_.set_line(region, *shop, technologies_, commodity, mode) ? nullptr : "marr";
+}
+
+int GameSession::purchase_price(const std::string& building) const {
+    return registry_->building(building).build_cost / 2;
+}
+
+const char* GameSession::buy_workshop(int region, int x, int y) {
+    const world::PlacedBuilding* shop = workshop_at(region, x, y);
+    if (!shop || shop->owner != 0) return nullptr;
+    const int price = purchase_price(shop->id);
+    if (price > money()) return "monb";
+    refresh_markets();
+    world::Region& map = world_.region(region);
+    for (std::size_t i = 0; i < map.buildings().size(); ++i) {
+        const world::PlacedBuilding& b = map.buildings()[i];
+        if (b.x != x || b.y != y) continue;
+        map.set_owner(i, human().number);
+        economy_.set_owner(region, x, y, human().number);
+        players_[human_].money -= price;
         break;
     }
     return nullptr;

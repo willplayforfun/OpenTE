@@ -142,6 +142,9 @@ public:
         buildings_.erase(buildings_.begin() + static_cast<std::ptrdiff_t>(index));
     }
 
+    /// The building at `index` passes to another family.
+    void set_owner(std::size_t index, int owner) { buildings_[index].owner = owner; }
+
     /// Changes the terrain page (low nibble of `terr`) of a tile.
     void set_ground(int tx, int ty, int page) {
         const std::size_t i = static_cast<std::size_t>(ty) * width_ + tx;
