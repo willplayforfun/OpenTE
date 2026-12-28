@@ -98,6 +98,8 @@ private:
         std::array<Standing, kMaxFamilies + 1> standing{};  // by family number
     };
 
+    /// Whether every family has all that `technology` builds on.
+    bool prerequisites_open(const data::Technology& technology) const;
     void arrive(const std::string& id, State& state);
     /// Gives `state` the standing `s` for every family in the game.
     void set_all(State& state, Standing s);

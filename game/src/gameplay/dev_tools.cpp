@@ -166,9 +166,9 @@ void DevTools::render_send(const State& state) {
                         picked.inside ? "  (inside)" : "");
     ImGui::TextWrapped("Transporter (changed free of charge):");
     for (const auto& [id, type] : state.registry.transporters()) {
-        const auto stats = type.by_episode.find(state.episode_id);
-        if (stats == type.by_episode.end()) continue;
-        const std::string label = type.name + " (" + stats->second.path_type + ")##" + id;
+        const data::TransporterEpisodeStats* stats = type.in_episode(state.episode_id);
+        if (!stats) continue;
+        const std::string label = type.name + " (" + stats->path_type + ")##" + id;
         if (ImGui::Selectable(label.c_str(), picked.transporter == id))
             on_merchant_transporter(*send_merchant_, id);
     }

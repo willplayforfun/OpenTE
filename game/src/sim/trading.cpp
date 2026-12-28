@@ -15,20 +15,6 @@ constexpr int kPriceGouging = 7;
 constexpr int kMarketeering = 8;
 constexpr int kHonestReputation = 9;
 
-const data::TransporterEpisodeStats* stats_of(const data::DataRegistry& registry,
-                                              const std::string& episode,
-                                              const std::string& transporter) {
-    const auto type = registry.transporters().find(transporter);
-    if (type == registry.transporters().end()) return nullptr;
-    const auto stats = type->second.by_episode.find(episode);
-    return stats == type->second.by_episode.end() ? nullptr : &stats->second;
-}
-
-world::Network network_of(const TravelMap& map, const std::string& transporter) {
-    const auto* stats = stats_of(map.registry, map.episode, transporter);
-    return stats ? world::network_for(stats->path_type) : world::Network::Ground;
-}
-
 /// A building of the market with this tag, or null.
 const world::PlacedBuilding* building_of(const TravelMap& map, const Market& market,
                                          const std::string& tag) {
@@ -69,7 +55,7 @@ std::string market_name(const world::World& world, const data::DataRegistry& reg
 
 bool has_depot(const data::DataRegistry& registry, const std::string& episode,
                const Market& market, const std::string& transporter) {
-    const auto* stats = stats_of(registry, episode, transporter);
+    const auto* stats = registry.transporter_stats(transporter, episode);
     if (!stats) return false;
     if (stats->site == "none") return true;
     return std::any_of(market.members.begin(), market.members.end(),
@@ -82,7 +68,7 @@ const world::PlacedBuilding* stopping_place(const TravelMap& map, const Economy&
     const Market* found = economy.market_hub(market.region, market.x, market.y);
     if (!found) return nullptr;
     const world::Region& region = map.world.region(market.region);
-    const auto* stats = stats_of(map.registry, map.episode, transporter);
+    const auto* stats = map.registry.transporter_stats(transporter, map.episode);
     if (stats) {
         const std::string site = stats->site == "none" ? "cara" : stats->site;
         if (const world::PlacedBuilding* depot = building_of(map, *found, site)) return depot;
@@ -171,12 +157,13 @@ void MerchantTrade::change_transporter(Merchant& merchant, const Market& market,
     if (stop.transporter.empty() || stop.transporter == merchant.transporter ||
         !has_depot(c_.map.registry, c_.map.episode, market, stop.transporter))
         return;
-    const auto* next = stats_of(c_.map.registry, c_.map.episode, stop.transporter);
-    const auto* last = stats_of(c_.map.registry, c_.map.episode, merchant.transporter);
+    const data::DataRegistry& registry = c_.map.registry;
+    const auto* next = registry.transporter_stats(stop.transporter, c_.map.episode);
+    const auto* last = registry.transporter_stats(merchant.transporter, c_.map.episode);
     if (!next) return;
     // The old one is traded in for a little less than it cost.
     const double old_cost = last ? last->cost : 0;
-    const float lost = c_.map.registry.economy().transporter_depreciation;
+    const float lost = registry.economy().transporter_depreciation;
     const int price = next->cost - static_cast<int>(old_cost - old_cost * lost);
     if (price != 0) pay(merchant, -price);
     if (price > 0) {
@@ -336,7 +323,8 @@ bool MerchantTrade::complete(const Merchant& merchant, const Order& order) const
         const auto found = merchant.cargo.find(id);
         if ((found == merchant.cargo.end() ? 0 : found->second) < target) return false;
     }
-    const auto* stats = stats_of(c_.map.registry, c_.map.episode, merchant.transporter);
+    const auto* stats =
+        c_.map.registry.transporter_stats(merchant.transporter, c_.map.episode);
     if (stats && held > stats->capacity) return false;
     if (!market) return true;
     if (!order.stop.transporter.empty() && order.stop.transporter != merchant.transporter &&
@@ -370,7 +358,8 @@ void MerchantTrade::take_back(Merchant& merchant, bool staying) {
     }
     if (staying) return;
     // What there is no room for is lost, the cheapest goods first.
-    const auto* stats = stats_of(c_.map.registry, c_.map.episode, merchant.transporter);
+    const auto* stats =
+        c_.map.registry.transporter_stats(merchant.transporter, c_.map.episode);
     if (!stats) return;
     int excess = -stats->capacity;
     for (const auto& [id, count] : merchant.cargo) excess += count;

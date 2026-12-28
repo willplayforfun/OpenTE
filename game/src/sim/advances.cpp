@@ -20,13 +20,7 @@ Advances::Advances(const data::DataRegistry& registry, const data::Episode& epis
             State& state = states_[id];
             const data::Technology& technology = registry.technology(id);
             if (state.stage != Stage::Waiting || technology.available_at_tick > 0) continue;
-            const bool ready = std::all_of(
-                technology.prerequisites.begin(), technology.prerequisites.end(),
-                [&](const std::string& p) {
-                    const auto it = states_.find(p);
-                    return it != states_.end() && it->second.stage == Stage::Open;
-                });
-            if (!ready) continue;
+            if (!prerequisites_open(technology)) continue;
             if (technology.cost > 0) {
                 state.stage = Stage::OnSale;
             } else {
@@ -51,25 +45,17 @@ void Advances::tick(long long now) {
                 ++revision_;
             }
             break;
-        case Stage::OnSale: {
+        case Stage::OnSale:
             // Those on sale from the first day are announced once, as soon as
             // their prerequisites are open to all.
-            if (state.holder != 0 || state.standing[static_cast<std::size_t>(human_)] !=
-                                         Standing::Unknown)
+            if (state.holder != 0 ||
+                state.standing[static_cast<std::size_t>(human_)] != Standing::Unknown ||
+                !prerequisites_open(registry_->technology(id)))
                 break;
-            const data::Technology& technology = registry_->technology(id);
-            const bool open = std::all_of(
-                technology.prerequisites.begin(), technology.prerequisites.end(),
-                [&](const std::string& p) {
-                    const auto it = states_.find(p);
-                    return it != states_.end() && it->second.stage == Stage::Open;
-                });
-            if (!open) break;
             set_all(state, Standing::ForSale);
             events_.push_back({AdvanceEvent::Kind::Announced, id});
             ++revision_;
             break;
-        }
         case Stage::Waiting:
             if (now >= registry_->technology(id).available_at_tick) arrive(id, state);
             break;
@@ -77,6 +63,14 @@ void Advances::tick(long long now) {
             break;
         }
     }
+}
+
+bool Advances::prerequisites_open(const data::Technology& technology) const {
+    return std::all_of(technology.prerequisites.begin(), technology.prerequisites.end(),
+                       [&](const std::string& id) {
+                           const auto it = states_.find(id);
+                           return it != states_.end() && it->second.stage == Stage::Open;
+                       });
 }
 
 void Advances::arrive(const std::string& id, State& state) {

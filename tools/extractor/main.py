@@ -311,9 +311,10 @@ def run(game_dir: GameDirectory, output_dir: Path,
     main_entries = extract_main_menu_sprites(a_ui5_data, a_ui5_root, output_dir, steps.item)
     sprite_entries += main_entries
 
-    # d_ui,5.{}: debug/dev UI sprites in ARGB4444 with per-pixel alpha (379 leaves).
+    # d_ui,5.{}: the icons of goods, transporters, guards, abilities, messages and
+    # the like, in ARGB4444 with per-pixel alpha (379 leaves).
     # d_ui,6.{} is byte-identical to d_ui,5 -- skipped.
-    steps.begin("Extracting debug interface sprites")
+    steps.begin("Extracting icons")
     print("Extracting d_ui sprites (this takes a while)...")
     d_ui_data, d_ui_footer = load(game_dir.data_dir / "d_ui,5.{}")
     d_ui_root = parse_tree(d_ui_data, d_ui_footer)

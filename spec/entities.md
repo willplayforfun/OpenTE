@@ -5,78 +5,30 @@ loop, pathfinding, and merchant/market state. The original's entity system is a 
 (`SilkRoadEntity` -> `Entity`, with `Market`/`Character`/`Player`/
 `Signpost`/buildings as concrete types, each with a per-tick `Update`
 virtual). The clone reproduces the **set of entity kinds and their per-tick
-behaviors** (since that's what defines gameplay) using a simpler,
-data-oriented design suited to C++20 rather than a deep virtual hierarchy.
+behaviors** (since that's what defines gameplay) without a class hierarchy.
 
-## Design: data-oriented, not deep inheritance
+## Design: no common entity type
 
-Rather than a `SilkRoadEntity` base class with virtual `Update`, use a
-small **tagged-union / component-style** model:
+Each kind of thing is a plain struct, kept by whatever works with it:
 
-```cpp
-enum class EntityKind { Building, Transporter, Merchant, Signpost, Beacon, SpecialResource };
+| Thing | Struct | Kept by |
+|---|---|---|
+| A building on the map | `world::PlacedBuilding` | `world::Region` |
+| A market, and what its buildings make and hold | `sim::Market`, `sim::Member` | `sim::Economy` |
+| A merchant | `sim::Merchant` | `sim::GameSession` |
+| A family | `sim::Player` | `sim::GameSession` |
+| A signpost | `world::SpecialPoint` | `world::Region` |
 
-struct EntityId { uint32_t value; }; // opaque handle, never reused while alive
-
-struct Entity {
-    EntityId id;
-    EntityKind kind;
-    int owner_player;       // 0 = neutral/AI-environment
-    glm::vec2 position;     // tile-space, see world-and-maps.md
-    int rotation;           // 0-3
-    std::string type_id;    // -> data-model.md (e.g. "bldg.eur1.mill", "tran.cara")
-    std::string culture_set;
-
-    AnimationState anim;    // see rendering.md
-
-    // Kind-specific state, accessed via EntityManager's typed stores:
-    // BuildingState, TransporterState/MerchantState, etc.
-};
-```
-
-`EntityManager` owns a `std::vector<Entity>` plus **separate, kind-specific
-state stores** (`std::unordered_map<EntityId, BuildingState>`, etc.) — this
-avoids a giant variant/union in the hot `Entity` struct and lets each
-subsystem (economy, pathfinding, AI) iterate only the entities it cares
-about. This is a deliberate departure from the original's per-class virtual
-dispatch: the original needed runtime polymorphism because `Update` was
-called generically through 5 distinct implementations; the clone's
-fixed-tick simulation can instead run **5 separate typed update passes** per
-tick:
-
-```cpp
-void Simulation::tick(int tick_number) {
-    update_markets(tick_number);       // simulation.md economy
-    update_production(tick_number);    // simulation.md production
-    update_transporters(tick_number);  // movement along paths
-    update_merchants(tick_number);     // trade-order AI, see opponent-ai.md
-    update_players(tick_number);       // per-player AI strategy ticks
-    process_events(tick_number);       // simulation.md episodes/events
-}
-```
-
-This mirrors the original's "5 distinct Update functions across 23 classes"
-finding (Market/Character/Player/Signpost/default) at the *behavioral*
-level without needing virtual dispatch — adding a new entity kind means
-adding a new typed store + update pass, not slotting into a class
-hierarchy.
+`GameSession::step` runs a tick: the advances, then every market, then each
+merchant's orders and travel. A new kind of thing gets its own struct and its
+own place in that order.
 
 ## Entity kinds
 
 ### Buildings
 
-```cpp
-struct BuildingState {
-    std::string building_id;      // -> data-model.md buildings.json
-    int treasury;                 // production buildings only ('cash')
-    int production_cycle_ticks;   // countdown to next production cycle
-    bool active;                  // false if recipe inputs unavailable
-    std::vector<MarketGood> goods; // for market/depot buildings, see simulation.md
-};
-```
-
 - **Production buildings** (`bres`/`bpro`/`bdem` per the original's `bldg`
-  type taxonomy, carried into `buildings.json.category`): run the
+  type taxonomy, carried into `buildings.json`'s `type`): run the
   production-cycle logic from [simulation.md](simulation.md).
 - **Markets/depots** (`mark`/`bdep`): own one `MarketGood` per tracked
   commodity (the original's `mark.inve` table — 11 commodities observed in
@@ -94,57 +46,29 @@ struct BuildingState {
 The original distinguishes the *vehicle type* (`tran.<id>` — Camel, Wagon,
 Galley, ...) from the *merchant* riding it (`char` entities with a `spec`
 referencing a `tran` id, a `name` from the episode's merchant roster, and an
-`abil` ability index). The clone keeps this as one entity
-(`EntityKind::Merchant`) with both fields, since they're always 1:1 at
-runtime (a merchant entity *is* its vehicle):
+`abil` ability index). The clone keeps both in one struct, `sim::Merchant`,
+since they're always 1:1 at runtime (a merchant *is* its vehicle).
 
-```cpp
-struct MerchantState {
-    std::string transporter_id;   // -> transporters.json (speed/capacity class)
-    std::string name;             // from episode merchant roster, or "" for generic
-    int ability;                  // index into abilities.json, or -1 for none
-    EntityId home_market;         // -> BuildingState (market), original 'gara'
-    EntityId home_depot;          // -> BuildingState (depot), original 'depo'
-
-    std::vector<TradeOrder> orders; // queue, original 'char.orde'
-    std::vector<CommodityStack> cargo; // current inventory, original 'char.inve'/'invl'
-
-    // Path-following state:
-    std::vector<glm::ivec2> path;  // tile waypoints, computed by pathfinding
-    size_t path_index = 0;
-    glm::vec2 render_position;     // interpolated for smooth rendering between ticks
-};
-
-struct TradeOrder {
-    enum class Kind { BuyAndDeliver, Sell } kind;
-    std::string commodity_id;
-    int quantity;
-    EntityId target_market;
-};
-
-struct CommodityStack { std::string commodity_id; int quantity; };
-```
-
-**The structs above are an early sketch, not the rules.** Merchants follow
-named routes of stops, each with a market, a transporter, target cargo and
-guards; see [merchants-plan.md](../implementation/merchants-plan.md) and
-[simulation.md](simulation.md) "Merchants". Where they differ, those win.
+Merchants follow named routes of stops, each with a market, a transporter,
+target cargo and guards; see
+[merchants-plan.md](../implementation/merchants-plan.md) and
+[simulation.md](simulation.md) "Merchants".
 
 ### Signposts, Beacons, Special Resources
 
 - **Signposts** link two regions: each names a `mate` signpost in the other.
   They are one-tile solid objects, drawn with the destination's name above, and
-  right-clicking one opens a window that can switch to that region. Pathways
+  clicking one opens a window that can switch to that region. Pathways
   cross a signpost only on its own network, and markets and depots keep a tile
   clear of it. See `map-views-re.md` in the RE project.
 - **Beacons** (city-name labels) are part of [world-and-maps.md](world-and-maps.md)'s
   `cities` and don't need a separate runtime entity beyond the market
   building they label.
 - **Special resources** (`sipo`/`ghos` in the original — unique
-  per-scenario production sites like a Lapis Lazuli deposit) are
-  `EntityKind::SpecialResource`: a fixed-position entity that produces a
-  specific commodity at a fixed rate, optionally gated on a researched
-  technology (`tech` field, `0`/absent = always available).
+  per-scenario production sites like a Lapis Lazuli deposit) are not built yet:
+  a fixed-position entity that produces a specific commodity at a fixed rate,
+  optionally gated on a researched technology (`tech` field, `0`/absent = always
+  available).
 
 ## Pathfinding
 
@@ -202,9 +126,8 @@ Step costs:
   behavior (if recoverable) should come first.
 - Path-following: each tick, move a merchant `speed * dt` (tile-space)
   toward `path[path_index]`; on arrival within epsilon, advance
-  `path_index`. On reaching the final waypoint, the merchant's current
-  `TradeOrder` is fulfilled (cargo transferred to/from the target market,
-  see [opponent-ai.md](opponent-ai.md)).
+  `path_index`. At the final waypoint the merchant steps into the market and
+  trades there (see [simulation.md](simulation.md) "Merchants").
 
 ## Open questions / RE gaps
 
@@ -223,6 +146,5 @@ Step costs:
   `enti.char.abil` IS a bitmask over the 13-ability set (e.g. 132 = bits
   2+7 = abilities 2 and 7). This is distinct from the static roster field
   `epis.<ep>.merc.<i>.abil` (a single ability index 0-12, the "advertised"
-  ability at hire). `MerchantState.ability` should be a `std::bitset<13>`
-  (or equivalent) for the live/save representation; the hiring UI keeps a
-  separate single "advertised ability" index.
+  ability at hire). `sim::Merchant::abilities` is such a bitmask, set at hire
+  from the roster's single ability.

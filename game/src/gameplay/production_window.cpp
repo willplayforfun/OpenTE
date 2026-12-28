@@ -101,25 +101,25 @@ MapWindow::Button ProductionWindow::button_at(int x, int y) const {
 
 void ProductionWindow::click(const Button& button) {
     const auto& [region, x, y] = place();
-    const char* refusal = nullptr;
+    sim::Outcome outcome = sim::Outcome::ignored();
     switch (button.id) {
         case kPurchase:
-            refusal = session_->buy_workshop(region, x, y);
-            if (!refusal) audio_->play(audio::Cue::Spend);
+            outcome = session_->buy_workshop(region, x, y);
+            if (outcome.is_done()) audio_->play(audio::Cue::Spend);
             break;
         case kOff:
-            refusal = session_->set_line(region, x, y, button.commodity, sim::LineMode::Off);
+            outcome = session_->set_line(region, x, y, button.commodity, sim::LineMode::Off);
             break;
         case kAuto:
-            refusal = session_->set_line(region, x, y, button.commodity, sim::LineMode::Auto);
+            outcome = session_->set_line(region, x, y, button.commodity, sim::LineMode::Auto);
             break;
         case kActive:
-            refusal = session_->set_line(region, x, y, button.commodity, sim::LineMode::Active);
+            outcome = session_->set_line(region, x, y, button.commodity, sim::LineMode::Active);
             break;
         default:
             break;
     }
-    if (refusal) messages_->show(refusal);
+    if (outcome.refusal()) messages_->show(outcome.refusal());
 }
 
 void ProductionWindow::render(SDL_Renderer* renderer, ui::FontCache& fonts) const {

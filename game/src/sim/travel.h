@@ -18,6 +18,9 @@ struct TravelMap {
     const std::string& episode;
 };
 
+/// What a transporter travels on in this episode.
+world::Network network_of(const TravelMap& map, const std::string& transporter);
+
 /// Sends a merchant to a tile of any region, dropping where it was going. It
 /// sets off on the next tick.
 void send_to(Merchant& merchant, int region, world::Tile tile);

@@ -63,8 +63,8 @@ std::string merchant_action(const data::DataRegistry& registry, const sim::GameS
 std::string merchant_hint(const data::DataRegistry& registry, const sim::GameSession& session,
                           const sim::Merchant& merchant) {
     std::string title = merchant.name;
-    for (const sim::Player& player : session.players())
-        if (player.number == merchant.owner) title += " (" + player.family + ")";
+    if (const sim::Player* owner = session.find_player(merchant.owner))
+        title += " (" + owner->family + ")";
 
     const bool own = merchant.owner == session.human().number;
     std::string line = registry.text(own ? "uist.hint.chst" : "uist.hint.aist",

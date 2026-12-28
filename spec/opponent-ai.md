@@ -48,7 +48,7 @@ incrementally:
 
 ## Merchant trade-route AI (Stage 2)
 
-Each AI-owned merchant ([entities.md](entities.md)'s `MerchantState`) runs a
+Each AI-owned merchant (`sim::Merchant`, see [entities.md](entities.md)) runs a
 simple per-tick (or per-periodic-update, for less CPU work) decision loop
 when its `orders` queue is empty:
 
@@ -165,8 +165,6 @@ the rules those moves must obey or the state they act on.
   small (2-8 slot) ring-buffer of order records. Each slot has a `type`
   discriminator: `type=1` (travel), `type=2` (trade: `mark` + `tran` +
   commodity-qty), `type=3` (terminal sentinel marking end of active route),
-  `type=4` (return-to-depot). The real data validates `entities.md`'s
-  clean-room `TradeOrder{kind, commodity_id, quantity, target_market}`
-  design — the original's structure matches that shape. `char.invl` uses
+  `type=4` (return-to-depot). `char.invl` uses
   the same ring format but is always empty in observed saves (population
   trigger unknown, low priority).

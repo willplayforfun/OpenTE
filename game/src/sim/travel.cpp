@@ -18,32 +18,25 @@ constexpr int kAnimalHusbandry = 2;
 constexpr int kPioneering = 3;
 constexpr int kRiverPilot = 4;
 
-// A speed of 100 covers this many tiles in one movement step.
-constexpr double kTilesPerStep = 100 * 6.0 / 100 / 16;
-
-const data::Transporter& transporter_of(const TravelMap& map, const Merchant& m) {
-    return map.registry.transporter(m.transporter);
-}
+/// How far one movement step goes at a speed of 100, in tiles.
+constexpr double kFullSpeedStep = 0.375;
 
 world::Network network_of(const TravelMap& map, const Merchant& m) {
-    const auto& by_episode = transporter_of(map, m).by_episode;
-    const auto stats = by_episode.find(map.episode);
-    return stats == by_episode.end() ? world::Network::Ground
-                                     : world::network_for(stats->second.path_type);
+    return network_of(map, m.transporter);
 }
 
 int speed_on(const TravelMap& map, const Merchant& m, world::Tile from, world::Tile tile) {
-    const data::Transporter& type = transporter_of(map, m);
-    const auto stats = type.by_episode.find(map.episode);
-    if (stats == type.by_episode.end()) return 0;
+    const data::Transporter& type = map.registry.transporter(m.transporter);
+    const data::TransporterEpisodeStats* stats = type.in_episode(map.episode);
+    if (!stats) return 0;
     const auto bonus = [&](int ability) {
         return (m.abilities & (1u << ability)) ? map.registry.ability(ability).bonus : 0;
     };
     const world::SpeedBonuses bonuses{bonus(kPathfinding), bonus(kPioneering),
                                       bonus(kRiverPilot), bonus(kSeamanship),
                                       bonus(kAnimalHusbandry)};
-    return world::tile_speed(map.world.region(m.region), stats->second.speed, network_of(map, m),
-                             type.anim, bonuses, from, tile);
+    return world::tile_speed(map.world.region(m.region), stats->speed, network_of(map, m),
+                             type.drawn_by_animals, bonuses, from, tile);
 }
 
 // --- Places -------------------------------------------------------------
@@ -236,6 +229,11 @@ void enter_tile(const TravelMap& map, Merchant& m, world::Tile tile) {
 
 }  // namespace
 
+world::Network network_of(const TravelMap& map, const std::string& transporter) {
+    const auto* stats = map.registry.transporter_stats(transporter, map.episode);
+    return stats ? world::network_for(stats->path_type) : world::Network::Ground;
+}
+
 void halt(Merchant& merchant) {
     stop(merchant);
     merchant.crossing.clear();
@@ -309,7 +307,7 @@ void travel_step(const TravelMap& map, Merchant& m) {
     if (!walking(m)) return;
     const world::Point goal = m.path[m.next_point];
     if (m.steps_left == 0) {
-        const double length = m.speed / 100.0 * kTilesPerStep;
+        const double length = m.speed / 100.0 * kFullSpeedStep;
         if (length <= 0) return;
         const double dx = goal.x - m.x, dy = goal.y - m.y;
         const double distance = std::hypot(dx, dy);

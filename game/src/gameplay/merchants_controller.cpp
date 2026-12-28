@@ -3,7 +3,6 @@
 #include <array>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -165,10 +164,9 @@ ui::RosterRow MerchantsController::roster_row(int index) const {
 }
 
 void MerchantsController::center_destination(int merchant) {
-    const std::vector<sim::Merchant>& merchants = session_->merchants();
-    if (!on_center || merchant < 0 || merchant >= static_cast<int>(merchants.size())) return;
-    const sim::Merchant& found = merchants[static_cast<std::size_t>(merchant)];
-    if (const auto& to = found.destination)
+    const sim::Merchant* found = session_->find_merchant(merchant);
+    if (!on_center || !found) return;
+    if (const auto& to = found->destination)
         on_center(to->region, to->tile.x, to->tile.y);
     else
         center(merchant);
@@ -184,12 +182,18 @@ void MerchantsController::embark(int merchant, const std::string& route) {
 }
 
 void MerchantsController::hire(int candidate) {
-    if (const char* refusal = session_->hire_merchant(candidate)) {
-        if (std::string_view(refusal) == "spot")
+    switch (session_->hire_merchant(candidate)) {
+        case sim::Hiring::NotOnOffer:
+            messages_->show("wast");
+            return;
+        case sim::Hiring::TooDear:
+            messages_->show("monh");
+            return;
+        case sim::Hiring::NoRoom:
             messages_->show_text("Can't find spot for headquarters", "uerr");
-        else
-            messages_->show(refusal);
-        return;
+            return;
+        case sim::Hiring::Hired:
+            break;
     }
     audio_->play(audio::Cue::Spend);
     refresh();
@@ -199,10 +203,9 @@ void MerchantsController::hire(int candidate) {
 }
 
 void MerchantsController::center(int merchant) {
-    const std::vector<sim::Merchant>& merchants = session_->merchants();
-    if (!on_center || merchant < 0 || merchant >= static_cast<int>(merchants.size())) return;
-    const sim::Merchant& found = merchants[static_cast<std::size_t>(merchant)];
-    on_center(found.region, static_cast<int>(found.x), static_cast<int>(found.y));
+    const sim::Merchant* found = session_->find_merchant(merchant);
+    if (!on_center || !found) return;
+    on_center(found->region, static_cast<int>(found->x), static_cast<int>(found->y));
 }
 
 }  // namespace opente::gameplay

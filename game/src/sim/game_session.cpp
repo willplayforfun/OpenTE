@@ -5,7 +5,7 @@
 #include <iostream>
 
 #include "data/building_id.h"
-#include "sim/population.h"
+#include "sim/starting_buildings.h"
 #include "sim/travel.h"
 #include "world/placement.h"
 
@@ -32,7 +32,6 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
         return nullptr;
     }
     session->find_home(settings.family);
-    session->year_ = episode.start_year;
     session->ticks_per_year_ = std::max(episode.ticks_per_year, 1);
 
     // Each family's colour is its record's place, except that the chosen family
@@ -87,16 +86,15 @@ void GameSession::add_headquarters(const data::DataRegistry& registry) {
     }
 }
 
-Player* GameSession::find_player(int number) {
-    for (Player& player : players_)
+const Player* GameSession::find_player(int number) const {
+    for (const Player& player : players_)
         if (player.number == number) return &player;
     return nullptr;
 }
 
 int GameSession::colour_of(int owner) const {
-    for (const Player& player : players_)
-        if (player.number == owner) return player.colour;
-    return 0;
+    const Player* player = find_player(owner);
+    return player ? player->colour : 0;
 }
 
 void GameSession::find_home(int family) {
@@ -130,20 +128,24 @@ void GameSession::advance(double real_ms) {
     }
 }
 
+const Merchant* GameSession::find_merchant(int merchant) const {
+    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return nullptr;
+    return &merchants_[static_cast<std::size_t>(merchant)];
+}
+
 void GameSession::send_merchant(int merchant, int region, int x, int y) {
-    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
-    send_to(merchants_[static_cast<std::size_t>(merchant)], region, {x, y});
+    if (Merchant* m = find_merchant(merchant)) send_to(*m, region, {x, y});
 }
 
 void GameSession::equip_merchant(int merchant, const std::string& transporter) {
-    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
-    Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
-    m.transporter = transporter;
+    Merchant* m = find_merchant(merchant);
+    if (!m) return;
+    m->transporter = transporter;
     // It stops where it is, to plan again for what it now travels on.
-    m.path.clear();
-    m.next_point = 0;
-    m.steps_left = 0;
-    m.speed = 0;
+    m->path.clear();
+    m->next_point = 0;
+    m->steps_left = 0;
+    m->speed = 0;
 }
 
 std::vector<int> GameSession::quotas(int region_index) const {
@@ -174,18 +176,19 @@ int GameSession::hire_price() const {
     return hired < roster.size() ? roster[hired].hire_cost : 0;
 }
 
-const char* GameSession::hire_merchant(int candidate) {
+Hiring GameSession::hire_merchant(int candidate) {
     const std::vector<int> offered = hire_candidates();
-    if (std::find(offered.begin(), offered.end(), candidate) == offered.end()) return "wast";
+    if (std::find(offered.begin(), offered.end(), candidate) == offered.end())
+        return Hiring::NotOnOffer;
     const int price = hire_price();
-    if (price > money()) return "monh";
+    if (price > money()) return Hiring::TooDear;
 
     world::Region& map = world_.region(home_.region);
     const world::PlacedBuilding* head = map.building_with_corner(home_.x, home_.y);
-    if (!head || head->owner != human().number) return "spot";
+    if (!head || head->owner != human().number) return Hiring::NoRoom;
     const std::optional<world::Tile> tile =
         tile_beside(map, home_.region, *head, merchants_, random_);
-    if (!tile) return "spot";
+    if (!tile) return Hiring::NoRoom;
 
     const data::Merchant& record =
         registry_->episode(episode_id_).merchants[static_cast<std::size_t>(candidate)];
@@ -204,16 +207,16 @@ const char* GameSession::hire_merchant(int candidate) {
     // The cheapest transporter of the episode that needs no pathway.
     int cheapest = 0;
     for (const auto& [id, type] : registry_->transporters()) {
-        const auto stats = type.by_episode.find(episode_id_);
-        if (stats == type.by_episode.end() || stats->second.path_type != "none") continue;
-        if (merchant.transporter.empty() || stats->second.cost < cheapest) {
+        const data::TransporterEpisodeStats* stats = type.in_episode(episode_id_);
+        if (!stats || stats->path_type != "none") continue;
+        if (merchant.transporter.empty() || stats->cost < cheapest) {
             merchant.transporter = id;
-            cheapest = stats->second.cost;
+            cheapest = stats->cost;
         }
     }
     players_[human_].money -= price;
     merchants_.push_back(std::move(merchant));
-    return nullptr;
+    return Hiring::Hired;
 }
 
 bool GameSession::buy_advance(const std::string& id) {
@@ -245,7 +248,6 @@ void GameSession::welcome_advances() {
 
 void GameSession::step() {
     ++tick_;
-    if (tick_ % ticks_per_year_ == 0) ++year_;
     advances_.tick(tick_);
     welcome_advances();
     MerchantTrade merchants = trade();
@@ -305,7 +307,8 @@ void GameSession::delete_route(const std::string& name) {
 }
 
 bool GameSession::embark(int merchant, const std::string& name) {
-    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return false;
+    Merchant* m = find_merchant(merchant);
+    if (!m) return false;
     const auto route = std::find_if(routes_.begin(), routes_.end(),
                                     [&](const Route& r) { return r.name == name; });
     if (route == routes_.end()) return false;
@@ -316,30 +319,28 @@ bool GameSession::embark(int merchant, const std::string& name) {
         for (const auto& [id, count] : stop.cargo)
             if (!goods.count(id) || (market && !market->goods.count(id))) return false;
     }
-    Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
     MerchantTrade orders = trade();
-    const Market* here = market_of(economy_, m);
+    const Market* here = market_of(economy_, *m);
     const bool staying =
         here && !route->stops.empty() && here->region == route->stops.front().market->region &&
         here->x == route->stops.front().market->x && here->y == route->stops.front().market->y;
-    orders.clear_orders(m, staying);
-    m.route = name;
-    orders.follow_orders(m);
+    orders.clear_orders(*m, staying);
+    m->route = name;
+    orders.follow_orders(*m);
     return true;
 }
 
 void GameSession::clear_orders(int merchant) {
-    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
-    trade().clear_orders(merchants_[static_cast<std::size_t>(merchant)]);
+    if (Merchant* m = find_merchant(merchant)) trade().clear_orders(*m);
 }
 
 void GameSession::reset_earnings(int merchant) {
-    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
-    merchants_[static_cast<std::size_t>(merchant)].earnings = 0;
+    if (Merchant* m = find_merchant(merchant)) m->earnings = 0;
 }
 
 void GameSession::drop_cargo(int merchant, const std::string& good, bool on_offer) {
-    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
+    Merchant* m = find_merchant(merchant);
+    if (!m) return;
     if (on_offer) {
         // The unit that would have sold last comes off the market's sale queue.
         const int number = -merchant - 1;
@@ -356,9 +357,8 @@ void GameSession::drop_cargo(int merchant, const std::string& good, bool on_offe
         }
         return;
     }
-    auto& cargo = merchants_[static_cast<std::size_t>(merchant)].cargo;
-    const auto found = cargo.find(good);
-    if (found != cargo.end() && --found->second <= 0) cargo.erase(found);
+    const auto found = m->cargo.find(good);
+    if (found != m->cargo.end() && --found->second <= 0) m->cargo.erase(found);
 }
 
 std::vector<TradeEvent> GameSession::take_trade_events() {
@@ -372,10 +372,8 @@ std::string GameSession::market_name(const MarketRef& market) const {
 }
 
 int GameSession::capacity_of(const std::string& transporter) const {
-    const auto type = registry_->transporters().find(transporter);
-    if (type == registry_->transporters().end()) return 0;
-    const auto stats = type->second.by_episode.find(episode_id_);
-    return stats == type->second.by_episode.end() ? 0 : stats->second.capacity;
+    const auto* stats = registry_->transporter_stats(transporter, episode_id_);
+    return stats ? stats->capacity : 0;
 }
 
 std::vector<MarketRef> GameSession::stop_markets(const Route& route, std::size_t stop) const {
@@ -401,10 +399,10 @@ std::vector<MarketRef> GameSession::stop_markets(const Route& route, std::size_t
 }
 
 bool GameSession::knows_transporter(const data::Transporter& type) const {
-    const auto stats = type.by_episode.find(episode_id_);
-    if (stats == type.by_episode.end()) return false;
-    if (stats->second.tech.empty()) return true;
-    const std::string tech = episode_id_ + "." + stats->second.tech;
+    const data::TransporterEpisodeStats* stats = type.in_episode(episode_id_);
+    if (!stats) return false;
+    if (stats->tech.empty()) return true;
+    const std::string tech = episode_id_ + "." + stats->tech;
     return technologies_.count(tech) && usable(advances_.standing(tech, human().number));
 }
 
@@ -511,10 +509,10 @@ std::optional<Upgrade> GameSession::upgrade_for(int region, int x, int y) const 
     return Upgrade{next, then->first, then->second.build_cost - now->second.build_cost};
 }
 
-const char* GameSession::upgrade_market(int region, int x, int y) {
+Outcome GameSession::upgrade_market(int region, int x, int y) {
     const std::optional<Upgrade> upgrade = upgrade_for(region, x, y);
-    if (!upgrade) return nullptr;
-    if (upgrade->price > money()) return "monu";
+    if (!upgrade) return Outcome::ignored();
+    if (upgrade->price > money()) return Outcome::refused("monu");
 
     world::Region& map = world_.region(region);
     const world::PlacedBuilding& old = *map.building_with_corner(x, y);
@@ -525,13 +523,13 @@ const char* GameSession::upgrade_market(int region, int x, int y) {
     next.name = old.name;
     for (const world::PlacedBuilding& other : map.buildings())
         if (&other != &old && other.radius != 0 && world::markets_within_reach(next, other))
-            return "mkts";
+            return Outcome::refused("mkts");
     refresh_markets();
     map.remove_building(x, y);
     map.add_building(std::move(next));
     economy_.retier(world_, region, x, y, upgrade->building);
     players_[human_].money -= upgrade->price;
-    return nullptr;
+    return Outcome::done();
 }
 
 const world::PlacedBuilding* GameSession::workshop_at(int region, int x, int y) const {
@@ -554,28 +552,30 @@ Member GameSession::workings(int region, const world::PlacedBuilding& building) 
     return economy_.workings(region, building, technologies_);
 }
 
-const char* GameSession::set_line(int region, int x, int y, const std::string& commodity,
-                                  LineMode mode) {
+Outcome GameSession::set_line(int region, int x, int y, const std::string& commodity,
+                              LineMode mode) {
     const world::PlacedBuilding* shop = workshop_at(region, x, y);
-    if (!shop || shop->owner != human().number) return nullptr;
+    if (!shop || shop->owner != human().number) return Outcome::ignored();
     refresh_markets();
-    return economy_.set_line(region, *shop, technologies_, commodity, mode) ? nullptr : "marr";
+    return economy_.set_line(region, *shop, technologies_, commodity, mode)
+               ? Outcome::done()
+               : Outcome::refused("marr");
 }
 
 int GameSession::purchase_price(const std::string& building) const {
     return registry_->building(building).build_cost / 2;
 }
 
-const char* GameSession::buy_workshop(int region, int x, int y) {
+Outcome GameSession::buy_workshop(int region, int x, int y) {
     const world::PlacedBuilding* shop = workshop_at(region, x, y);
-    if (!shop || shop->owner != 0) return nullptr;
+    if (!shop || shop->owner != 0) return Outcome::ignored();
     const int price = purchase_price(shop->id);
-    if (price > money()) return "monb";
+    if (price > money()) return Outcome::refused("monb");
     refresh_markets();
     world_.region(region).set_owner(x, y, human().number);
     economy_.set_owner(region, x, y, human().number);
     players_[human_].money -= price;
-    return nullptr;
+    return Outcome::done();
 }
 
 void GameSession::set_speed(int code) {

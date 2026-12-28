@@ -77,6 +77,13 @@ public:
     const Building& building(const std::string& id) const;
     const Transporter& transporter(const std::string& id) const;
     const std::map<std::string, Transporter>& transporters() const { return transporters_; }
+    /// A transporter's figures in an episode; null if either is unknown or it is
+    /// not in it.
+    const TransporterEpisodeStats* transporter_stats(const std::string& id,
+                                                     const std::string& episode) const {
+        const auto it = transporters_.find(id);
+        return it != transporters_.end() ? it->second.in_episode(episode) : nullptr;
+    }
     /// The sprite rows of a transporter, keyed "row0", "row1", ...; null if unknown.
     const std::map<std::string, UnitRow>* unit_rows(const std::string& id) const {
         const auto it = units_.find(id);

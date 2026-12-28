@@ -286,34 +286,11 @@ pairs) — see `tools/extractor/maps/region.py`.
 
 ## In-memory world model
 
-```cpp
-namespace opente::world {
-
-struct Region {
-    std::string id;
-    int width, height;
-    std::vector<TerrainType> terrain;          // width*height
-    std::vector<TileConnectivity> connectivity; // width*height
-    std::vector<Decoration> decorations;
-};
-
-class World {
-public:
-    Region& region(std::string_view id);
-    // Entities live in entities.md's EntityManager, not here — World owns
-    // only static/semi-static map state.
-};
-
-} // namespace opente::world
-```
-
-Entities (buildings, transporters, merchants — anything with per-tick
-behavior) are **not** part of `World`/`Region`; they're owned by the entity
-manager described in [entities.md](entities.md) and reference tile
-positions into the `World` by coordinate, not by embedding themselves in the
-grid. This separation keeps the static map data trivially shareable/
-read-only across systems (rendering, pathfinding) while entity state is
-mutated by the simulation.
+`world::World` holds the episode's `world::Region`s. A region holds what is on
+the map: the terrain, the paths, decorations, signposts and the buildings
+standing on it. Whatever changes by itself from tick to tick (markets,
+merchants, families) belongs to the simulation, which refers to the map by
+region and tile. See [entities.md](entities.md).
 
 ## Save format
 

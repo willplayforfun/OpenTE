@@ -27,6 +27,11 @@ Market* market_for(std::vector<Market>& markets, const world::Region& region, in
     return nullptr;
 }
 
+/// The line that makes `commodity` no longer waits for its inputs.
+void stop_waiting(Member& member, const std::string& commodity) {
+    for (auto& [input, queue] : member.waiting) std::erase(queue, commodity);
+}
+
 }  // namespace
 
 Economy::Economy(const data::DataRegistry& registry, const std::string& episode_id)
@@ -98,8 +103,7 @@ bool Economy::set_line(int region, const world::PlacedBuilding& building,
         line.on = mode == LineMode::Active;
         if (line.on) break;
         // It stops asking for what it still needs, and keeps what it has.
-        for (auto& [input, queue] : member->waiting)
-            queue.erase(std::remove(queue.begin(), queue.end(), commodity), queue.end());
+        stop_waiting(*member, commodity);
     }
     return true;
 }
@@ -637,8 +641,7 @@ void Economy::update_lines(Tick& tick, Member& member) {
             ++it;
             continue;
         }
-        for (auto& [input, queue] : member.waiting)
-            queue.erase(std::remove(queue.begin(), queue.end(), it->commodity), queue.end());
+        stop_waiting(member, it->commodity);
         it = member.lines.erase(it);
     }
     add_lines(member, tick.technologies);
@@ -749,9 +752,7 @@ void Economy::run_workshop(Tick& tick, Member& member) {
             line.duration = line.countdown = production_time(tick.market, line.commodity);
         } else {
             line.on = false;
-            for (auto& [input, queue] : member.waiting)
-                queue.erase(std::remove(queue.begin(), queue.end(), line.commodity),
-                            queue.end());
+            stop_waiting(member, line.commodity);
         }
         for (const data::RecipeInput& input :
              episode_->commodities.at(line.commodity).inputs)

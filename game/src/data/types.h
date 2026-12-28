@@ -162,9 +162,15 @@ struct Transporter {
     std::string name;
     std::string depot_class;
     bool is_boat = false;
-    bool anim = false;  // the `anim` flag of the game data
+    bool drawn_by_animals = false;
     std::vector<Wagon> wagons;
     std::map<std::string, TransporterEpisodeStats> by_episode;
+
+    /// Its figures in an episode; null if it is not in it.
+    const TransporterEpisodeStats* in_episode(const std::string& episode) const {
+        const auto it = by_episode.find(episode);
+        return it != by_episode.end() ? &it->second : nullptr;
+    }
 };
 
 /// One sprite row of a transporter in units.json.
@@ -183,7 +189,7 @@ inline void from_json(const nlohmann::json& j, Transporter& t) {
     j.at("name").get_to(t.name);
     t.depot_class = j.value("depot_class", "");
     t.is_boat = j.value("is_boat", false);
-    t.anim = j.value("anim", false);
+    t.drawn_by_animals = j.value("anim", false);
     t.wagons = j.value("wagons", std::vector<Wagon>{});
     t.by_episode.clear();
     for (const auto& [episode, stats] : j.at("by_episode").items()) {

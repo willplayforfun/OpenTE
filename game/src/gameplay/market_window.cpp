@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "gameplay/commodity_hint.h"
+#include "ui/number_format.h"
 #include "ui/palette.h"
 #include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
@@ -125,11 +126,10 @@ MapWindow::Button MarketWindow::button_at(int x, int y) const {
 }
 
 void MarketWindow::click(const Button&) {
-    if (const char* refusal =
-            session_->upgrade_market(place().region, place().x, place().y))
-        messages_->show(refusal);
-    else
-        audio_->play(audio::Cue::Spend);
+    const sim::Outcome outcome =
+        session_->upgrade_market(place().region, place().x, place().y);
+    if (outcome.is_done()) audio_->play(audio::Cue::Spend);
+    if (outcome.refusal()) messages_->show(outcome.refusal());
 }
 
 void MarketWindow::click_list(int x, int y) {
@@ -228,10 +228,8 @@ void MarketWindow::draw_header(SDL_Renderer* renderer, ui::FontCache& fonts,
               Across::Centre);
 
     std::string founded = registry_->text("mark.labl.foun");
-    const int year = session_->year_of(market.founded);
-    std::string date = registry_->text(year < 0 ? "uist.misc.dat0" : "uist.misc.dat1");
-    ui::replace_token(date, "[1]", std::to_string(std::abs(year)));
-    ui::replace_token(founded, "[1:Date]", date);
+    ui::replace_token(founded, "[1:Date]",
+                      ui::format_year(*registry_, session_->year_of(market.founded)));
     const sim::Player* founder = session_->find_player(market.founder);
     ui::replace_token(founded, "[2:Name]", founder ? founder->family : "");
     draw_text(renderer, small, founded, at(4, 38, 297, 14), kParchment, Across::Centre);

@@ -29,7 +29,7 @@ Game state lives in `sim::GameSession`; its `advance` is the tick loop.
 sources in the RE project's `flags-re.md`). Workshop flags wave while the
 workshop is producing.
 
-**Starting buildings** (`sim/population.*`, see
+**Starting buildings** (`sim/starting_buildings.*`, see
 [world-and-maps.md](../spec/world-and-maps.md) "Starting buildings"): each game
 starts with its farms, mines, workshops, demand buildings and dwellings, and free
 technologies add theirs as they arrive. The dev tools can still spawn resource

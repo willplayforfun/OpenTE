@@ -139,11 +139,7 @@ void GameplayScene::stop_panning() {
 }
 
 void GameplayScene::update_hud_state() {
-    const int year = session_->year();
-    std::string date = year < 0 ? registry_->text("uist.misc.dat0", "[1] BC")
-                                : registry_->text("uist.misc.dat1", "[1] AD");
-    ui::replace_token(date, "[1]", std::to_string(year < 0 ? -year : year));
-    hud_ptr_->set_date(std::move(date));
+    hud_ptr_->set_date(ui::format_year(*registry_, session_->year()));
 
     // The speed field: "x 1", "x 1/2", or the Paused string.
     const int speed = session_->speed();

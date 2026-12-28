@@ -70,7 +70,7 @@ add_executable(opente
     src/sim/market.cpp
     src/sim/market_names.cpp
     src/sim/merchant.cpp
-    src/sim/population.cpp
+    src/sim/starting_buildings.cpp
     src/sim/trading.cpp
     src/sim/travel.cpp
     src/ui/advance_dialog.cpp

@@ -9,6 +9,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "data/registry.h"
@@ -16,6 +17,7 @@
 #include "sim/economy.h"
 #include "sim/market_names.h"
 #include "sim/merchant.h"
+#include "sim/outcome.h"
 #include "sim/route.h"
 #include "sim/trading.h"
 #include "world/world.h"
@@ -43,6 +45,14 @@ struct Upgrade {
     std::string tier;      // "mark", "baza" or "empo"
     std::string building;  // key into the buildings table
     int price = 0;         // the difference in building costs
+};
+
+/// What came of trying to hire a merchant.
+enum class Hiring {
+    Hired,
+    NotOnOffer,  // no candidate picked, or not one of those on offer
+    TooDear,
+    NoRoom,      // nowhere to stand beside the headquarters
 };
 
 /// The human family's headquarters.
@@ -75,7 +85,10 @@ public:
     const std::vector<Player>& players() const { return players_; }
     const Player& human() const { return players_[human_]; }
     /// The family with this `number`; null if it is not in the game.
-    Player* find_player(int number);
+    const Player* find_player(int number) const;
+    Player* find_player(int number) {
+        return const_cast<Player*>(std::as_const(*this).find_player(number));
+    }
     const Home& home() const { return home_; }
     int money() const { return players_[human_].money; }
     /// The flag colour of a building's owner: 1..4, or 0 (white) if unowned.
@@ -86,7 +99,7 @@ public:
     /// Runs the clock for `real_ms` of real time.
     void advance(double real_ms);
     long long tick() const { return tick_; }
-    int year() const { return year_; }  // negative is BC
+    int year() const { return year_of(tick_); }  // negative is BC
 
     const Economy& economy() const { return economy_; }
     std::vector<HouseEvent> take_house_events() { return economy_.take_house_events(); }
@@ -99,8 +112,7 @@ public:
     /// What the market at a tile can become; nothing if it cannot grow.
     std::optional<Upgrade> upgrade_for(int region, int x, int y) const;
     /// Raises the market at a tile to the next tier, paid by the human family.
-    /// Returns nullptr, or the `uist.mess.<code>` key of why not.
-    const char* upgrade_market(int region, int x, int y);
+    Outcome upgrade_market(int region, int x, int y);
     /// The workshop whose corner is the tile, if there is one.
     const world::PlacedBuilding* workshop_at(int region, int x, int y) const;
     /// The goods a building asks for. See `Economy::demand_rows`.
@@ -110,29 +122,32 @@ public:
     std::vector<std::string> allowed_guards(const std::string& building) const;
     /// A building's lines and money.
     Member workings(int region, const world::PlacedBuilding& building) const;
-    /// Sets a line of one of the human family's workshops. Returns nullptr, or
-    /// the `uist.mess.<code>` key of why not.
-    const char* set_line(int region, int x, int y, const std::string& commodity,
-                         LineMode mode);
+    /// Sets a line of one of the human family's workshops.
+    Outcome set_line(int region, int x, int y, const std::string& commodity, LineMode mode);
     /// What an unowned workshop of this kind sells for.
     int purchase_price(const std::string& building) const;
-    /// Buys the unowned workshop at a tile for the human family. Returns nullptr,
-    /// or the `uist.mess.<code>` key of why not.
-    const char* buy_workshop(int region, int x, int y);
+    /// Buys the unowned workshop at a tile for the human family.
+    Outcome buy_workshop(int region, int x, int y);
+
+    // A merchant is told by its place in `merchants()`. Nothing happens if there
+    // is none there.
+
     const std::vector<Merchant>& merchants() const { return merchants_; }
+    const Merchant* find_merchant(int merchant) const;
+    Merchant* find_merchant(int merchant) {
+        return const_cast<Merchant*>(std::as_const(*this).find_merchant(merchant));
+    }
     /// The places in the episode's list of the merchants now on offer: the
     /// first three the human family has not hired.
     std::vector<int> hire_candidates() const;
     /// What the next hire costs, whoever is picked.
     int hire_price() const;
-    /// Sends the merchant at `merchant` in `merchants()` to a tile.
     void send_merchant(int merchant, int region, int x, int y);
     /// Gives the merchant another transporter, free of charge.
     void equip_merchant(int merchant, const std::string& transporter);
-    /// Hires a candidate (-1 for none picked), who walks out of the
-    /// headquarters. Returns nullptr, or why not: "wast" or "monh" (both
-    /// `uist.mess` codes), or "spot" if there is nowhere to stand.
-    const char* hire_merchant(int candidate);
+    /// Hires a candidate (-1 for none picked), who walks out of the headquarters.
+    Hiring hire_merchant(int candidate);
+
     /// The human family's routes, oldest first.
     const std::vector<Route>& routes() const { return routes_; }
     /// Why a route cannot be saved in place of the one now called `replacing`
@@ -225,7 +240,6 @@ private:
     Home home_;
 
     long long tick_ = 0;
-    int year_ = 0;
     int ticks_per_year_ = 1;
     double pending_ms_ = 0.0;
     double walk_ms_ = 0.0;

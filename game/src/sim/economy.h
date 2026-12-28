@@ -194,7 +194,8 @@ private:
     bool available(const std::string& commodity,
                    const std::set<std::string>& technologies) const;
     void run(Tick& tick);
-    /// Gives a building a line for each good it can now make.
+    /// Drops a building's lines for goods the market no longer has, and adds one
+    /// for each good it can now make.
     void update_lines(Tick& tick, Member& member);
     void run_resource(Tick& tick, Member& member);
     void run_workshop(Tick& tick, Member& member);

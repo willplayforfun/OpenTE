@@ -1,0 +1,26 @@
+#pragma once
+
+namespace opente::sim {
+
+/// What came of something the player asked for.
+class Outcome {
+public:
+    static Outcome done() { return {Kind::Done, nullptr}; }
+    /// There was nothing to do it to, such as a building that is gone.
+    static Outcome ignored() { return {Kind::Ignored, nullptr}; }
+    /// The player is told why: `code` is a `uist.mess.<code>` key.
+    static Outcome refused(const char* code) { return {Kind::Refused, code}; }
+
+    bool is_done() const { return kind_ == Kind::Done; }
+    /// The code of why it was refused; null if it was not.
+    const char* refusal() const { return code_; }
+
+private:
+    enum class Kind { Done, Ignored, Refused };
+    Outcome(Kind kind, const char* code) : kind_(kind), code_(code) {}
+
+    Kind kind_;
+    const char* code_;
+};
+
+}  // namespace opente::sim
