@@ -81,14 +81,33 @@ SDL_Color opaque(Rgb c) {
     return {static_cast<Uint8>(c.r), static_cast<Uint8>(c.g), static_cast<Uint8>(c.b), 255};
 }
 
+/// The corners of a tile (NW, NE, SE, SW) and the two triangles it is drawn
+/// as, split from NE to SW.
+constexpr int kCorner[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+constexpr int kTriangles[2][3] = {{0, 1, 3}, {1, 3, 2}};
+
+/// True for the grid vertices past the last column or row of tiles. They are
+/// drawn black at height 0, which closes the south and east sides of the map.
+bool past_edge(const world::Region& region, int col, int row) {
+    return col >= region.width() || row >= region.height();
+}
+
 /// Ground colour at a grid vertex: green and brown ground pales with height.
 Rgb ground_color(const world::Region& region, int col, int row) {
-    const int x = std::min(col, region.width() - 1);
-    const int y = std::min(row, region.height() - 1);
-    const int page = region.terrain_page(x, y);
+    if (past_edge(region, col, row)) return {0, 0, 0};
+    const int page = region.terrain_page(col, row);
     const Rgb base = kPageColors[page];
-    if (page >= 3 && page <= 8) return lerp(base, {255, 255, 255}, region.height_at(x, y));
+    if (page >= 3 && page <= 8) return lerp(base, {255, 255, 255}, region.height_at(col, row));
     return base;
+}
+
+/// True if `at` is inside or on the triangle `a`, `b`, `c`.
+bool in_triangle(SDL_FPoint at, SDL_FPoint a, SDL_FPoint b, SDL_FPoint c) {
+    const auto side = [&](SDL_FPoint from, SDL_FPoint to) {
+        return (to.x - from.x) * (at.y - from.y) - (to.y - from.y) * (at.x - from.x);
+    };
+    const float ab = side(a, b), bc = side(b, c), ca = side(c, a);
+    return (ab >= 0 && bc >= 0 && ca >= 0) || (ab <= 0 && bc <= 0 && ca <= 0);
 }
 
 bool on_mini_button(const ui::Rect& panel, int x, int y) {
@@ -177,7 +196,6 @@ void RegionMapView::render_map(SDL_Renderer* renderer, const world::Region& regi
     std::vector<int> indices;
     vertices.reserve(static_cast<std::size_t>(w) * h * 4);
     indices.reserve(static_cast<std::size_t>(w) * h * 6);
-    constexpr int kCorner[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             const auto& flat = paint[static_cast<std::size_t>(y) * w + x];
@@ -186,9 +204,10 @@ void RegionMapView::render_map(SDL_Renderer* renderer, const world::Region& regi
                 const int col = x + corner[0];
                 const int row = y + corner[1];
                 const SDL_Color color = flat ? *flat : opaque(ground_color(region, col, row));
-                vertices.push_back({project(p, terrain, col, row), color, {0.0f, 0.0f}});
+                vertices.push_back({project(p, region, terrain, col, row), color, {0.0f, 0.0f}});
             }
-            for (const int i : {0, 1, 2, 0, 2, 3}) indices.push_back(first + i);
+            for (const auto& triangle : kTriangles)
+                for (const int i : triangle) indices.push_back(first + i);
         }
     }
     SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
@@ -224,18 +243,19 @@ void RegionMapView::render_labels(SDL_Renderer* renderer, render::FontCache& fon
     }
 }
 
-SDL_FPoint RegionMapView::project(const Projection& p, const render::TerrainRenderer& terrain,
-                                  int col, int row) {
+SDL_FPoint RegionMapView::project(const Projection& p, const world::Region& region,
+                                  const render::TerrainRenderer& terrain, int col, int row) {
     const render::Vec2 v = render::tile_to_world(static_cast<float>(col),
                                                  static_cast<float>(row));
-    const float lift = terrain.sample_height(col, row) * render::kPixelsPerAltiUnit;
+    const float alti = past_edge(region, col, row) ? 0.0f : terrain.sample_height(col, row);
+    const float lift = alti * render::kPixelsPerAltiUnit;
     return {p.x + v.x * p.zoom, p.y + (v.y - lift) * p.zoom};
 }
 
 SDL_Point RegionMapView::position_of(const world::Region& region,
                                      const render::TerrainRenderer& terrain,
                                      const ui::Rect& area, int col, int row) const {
-    const SDL_FPoint at = project(projection(region, area), terrain, col, row);
+    const SDL_FPoint at = project(projection(region, area), region, terrain, col, row);
     return {static_cast<int>(std::lround(at.x)), static_cast<int>(std::lround(at.y))};
 }
 
@@ -400,18 +420,18 @@ std::optional<RegionMapView::Tile> RegionMapView::tile_at(
         const ui::Rect& area, int x, int y) const {
     if (!area.contains(x, y)) return std::nullopt;
     const Projection p = projection(region, area);
-    const float wx = (x - p.x) / p.zoom;
-    const float wy = (y - p.y) / p.zoom;
-    // Flat pick, then allow for the height the surface was raised by.
-    render::Vec2 tile = render::world_to_tile(wx, wy);
-    for (int i = 0; i < 3; ++i) {
-        const float lift = terrain.sample_height(tile.x, tile.y) * render::kPixelsPerAltiUnit;
-        tile = render::world_to_tile(wx, wy + lift);
+    const SDL_FPoint at{static_cast<float>(x), static_cast<float>(y)};
+    // Test the triangles as drawn, last first, so the one on top wins.
+    for (int ty = region.height() - 1; ty >= 0; --ty) {
+        for (int tx = region.width() - 1; tx >= 0; --tx) {
+            SDL_FPoint corner[4];
+            for (int c = 0; c < 4; ++c)
+                corner[c] = project(p, region, terrain, tx + kCorner[c][0], ty + kCorner[c][1]);
+            for (const auto& t : kTriangles)
+                if (in_triangle(at, corner[t[0]], corner[t[1]], corner[t[2]])) return Tile{tx, ty};
+        }
     }
-    const int tx = static_cast<int>(std::floor(tile.x));
-    const int ty = static_cast<int>(std::floor(tile.y));
-    if (!region.contains(tx, ty)) return std::nullopt;
-    return Tile{tx, ty};
+    return std::nullopt;
 }
 
 }  // namespace opente::gameplay

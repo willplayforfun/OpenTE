@@ -76,8 +76,8 @@ private:
     static ui::Rect frame(const ui::Rect& area);
     static Projection projection(const world::Region& region, const ui::Rect& area);
     /// Where a grid vertex is drawn.
-    static SDL_FPoint project(const Projection& p, const render::TerrainRenderer& terrain,
-                              int col, int row);
+    static SDL_FPoint project(const Projection& p, const world::Region& region,
+                              const render::TerrainRenderer& terrain, int col, int row);
     std::vector<Key> layout_keys(const world::Region& region, const ui::Rect& area) const;
     void render_map(SDL_Renderer* renderer, const world::Region& region,
                     const render::TerrainRenderer& terrain, const ui::Rect& area) const;
