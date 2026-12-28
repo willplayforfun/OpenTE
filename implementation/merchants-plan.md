@@ -41,7 +41,7 @@ Done when the extractor writes them and the game loads them.
   price depends on how many have been hired, not on who is picked.
 - A hire starts at the headquarters with the cheapest off-road transporter and
   its ability.
-- Roster panel, hire view only, with the two refusal messages.
+- Merchants panel: the hire view, with the two refusal messages.
 - Draw the merchant standing.
 - The tile is drawn at random from the ring round the headquarters, clear
   ground first.
@@ -49,6 +49,9 @@ Done when the extractor writes them and the game loads them.
 - The picked candidate is marked with a green row.
 
 Done when a hired merchant stands by the headquarters and the money is right.
+
+The roster view and its status bar hints were built early (see stage 5). Stage 3
+is next.
 
 ## Stage 3: travel
 
@@ -95,9 +98,10 @@ This makes the feature playable.
   carry nothing. The market list opens at once, with `* Remove this Stop *` on
   all but the first; if no market is valid the add fails with a message.
 - Save checks in the order the notes give.
-- Roster view (built early, with Center; cargo, guards, earnings and the Orders
-  button wait for their stages), single-merchant view, Embark, Clear Orders,
-  Orders.
+- Single-merchant view, Embark, Clear Orders, Orders.
+- The roster view is built, with Center, folding and the empty cargo squares and
+  guard slots. Still to fill: goods, guards, earnings and reset, the route and
+  action boxes' clicks, and the action text of a moving merchant.
 - **Open:** what clicking a merchant on the map does; screenshots to check the
   layouts.
 
