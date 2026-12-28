@@ -1,5 +1,7 @@
 #include "sim/merchant.h"
 
+#include <random>
+
 namespace opente::sim {
 
 namespace {
@@ -25,7 +27,7 @@ bool has_object(const world::Region& region, int region_index,
 std::optional<world::Tile> tile_beside(const world::Region& region, int region_index,
                                    const world::PlacedBuilding& building,
                                    const std::vector<Merchant>& merchants,
-                                   std::mt19937& random) {
+                                   Random& random) {
     const int left = building.x - 1, right = building.x + building.width;
     const int top = building.y - 1, bottom = building.y + building.height;
 

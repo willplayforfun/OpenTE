@@ -248,7 +248,8 @@ react.
 
 ## Stage 8 — Save/load, audio, polish
 
-- Save format ([world-and-maps.md](../spec/world-and-maps.md)).
+- Saving and loading ([world-and-maps.md](../spec/world-and-maps.md) "Save
+  format"). **Done**: Save and Load screens, quick save (`Q`), autosave.
 - Audio extraction + playback ([audio.md](../spec/audio.md)). **Done** for
   menu and region music, interface cues and buttons. Still silent
   ([audio.md](../spec/audio.md) "Cues and hooks"): merchants' earnings and

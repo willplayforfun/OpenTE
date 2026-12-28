@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -145,6 +146,13 @@ public:
     /// Removes the decorations standing on a tile.
     void clear_decorations(int tx, int ty);
 
+    // The tiles, keyed `ty * width + tx`, that no longer match the loaded map.
+    // A saved game records these and leaves the rest to the map.
+
+    const std::set<int>& changed_paths() const { return changed_paths_; }
+    const std::set<int>& changed_ground() const { return changed_ground_; }
+    const std::set<int>& cleared_tiles() const { return cleared_tiles_; }
+
     const std::vector<PlacedBuilding>& buildings() const { return buildings_; }
     /// The building that covers a tile, or null.
     const PlacedBuilding* building_at(int tx, int ty) const;
@@ -170,6 +178,7 @@ public:
         const std::size_t i = static_cast<std::size_t>(ty) * width_ + tx;
         terr_[i] = static_cast<std::uint8_t>((terr_[i] & 0xf0) | page);
         texture_index_[i] = static_cast<std::uint8_t>(page);
+        changed_ground_.insert(static_cast<int>(i));
     }
 
     const std::vector<MapRegion>& regions() const { return regions_; }
@@ -206,6 +215,9 @@ private:
     std::vector<std::string> spare_city_names_;
     std::vector<SpecialPoint> special_points_;
     std::vector<BuildingSite> sites_;
+    std::set<int> changed_paths_;
+    std::set<int> changed_ground_;
+    std::set<int> cleared_tiles_;
 };
 
 }  // namespace opente::world

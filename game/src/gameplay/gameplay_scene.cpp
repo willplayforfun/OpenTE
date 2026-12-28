@@ -138,6 +138,45 @@ void GameplayScene::stop_panning() {
     pan_left_ = pan_right_ = pan_up_ = pan_down_ = false;
 }
 
+// The camera is kept as the point in the middle of the window, so that it is the
+// same place in a window of another size.
+
+nlohmann::json GameplayScene::view_state() const {
+    int win_w = 0, win_h = 0;
+    SDL_GetWindowSize(window_, &win_w, &win_h);
+    return {{"region", active_region_index_},
+            {"x", camera_.world_pixel_offset.x + win_w / (2.0f * camera_.zoom)},
+            {"y", camera_.world_pixel_offset.y + win_h / (2.0f * camera_.zoom)},
+            {"zoom", camera_.zoom},
+            {"told_of_leavers", told_of_leavers_},
+            {"shown_tips", construction_.shown_tips()}};
+}
+
+void GameplayScene::restore_view(const nlohmann::json& view) {
+    try {
+        told_of_leavers_ = view.value("told_of_leavers", told_of_leavers_);
+        construction_.set_shown_tips(view.value("shown_tips", std::set<std::string>{}));
+
+        const int region = view.at("region").get<int>();
+        if (region < 0 || region >= world_->region_count()) return;
+        const float x = view.at("x").get<float>();
+        const float y = view.at("y").get<float>();
+        camera_.set_zoom(view.at("zoom").get<float>());
+        activate_region(region);
+
+        int win_w = 0, win_h = 0;
+        SDL_GetWindowSize(window_, &win_w, &win_h);
+        camera_.world_pixel_offset = {x - win_w / (2.0f * camera_.zoom),
+                                      y - win_h / (2.0f * camera_.zoom)};
+    } catch (const nlohmann::json::exception& e) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "The saved view was not used: %s", e.what());
+    }
+}
+
+void GameplayScene::announce(const std::string& text, bool failed) {
+    messages_.show_text(text, failed ? "uerr" : "tips");
+}
+
 void GameplayScene::update_hud_state() {
     hud_ptr_->set_date(ui::format_year(*registry_, session_->year()));
 
@@ -463,6 +502,10 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
         if (action == input::Action::Pause) {
             // Code 0 is PAUSE on the speed menu. A held key toggles only once.
             if (!event.key.repeat) session_->set_speed(0);
+            return true;
+        }
+        if (action == input::Action::QuickSave) {
+            if (!event.key.repeat) wants_quick_save_ = true;
             return true;
         }
         if (action == input::Action::TerrainView) { set_view(View::Terrain); return true; }

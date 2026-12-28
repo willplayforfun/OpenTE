@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <random>
 
 #include "data/building_id.h"
 #include "sim/construction.h"
@@ -421,7 +422,7 @@ bool Economy::produced(const Market& market, const std::string& commodity) const
 }
 
 void Economy::tick(world::World& world, const std::set<std::string>& technologies,
-                   std::mt19937& random, long long now, Traders* traders) {
+                   Random& random, long long now, Traders* traders) {
     sync(world, technologies, now);
     int largest = 0;
     for (const Market& market : markets_) largest = std::max(largest, market.dwellings);

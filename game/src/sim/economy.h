@@ -7,7 +7,6 @@
 #include <deque>
 #include <map>
 #include <optional>
-#include <random>
 #include <set>
 #include <string>
 #include <tuple>
@@ -15,6 +14,7 @@
 
 #include "data/registry.h"
 #include "sim/market.h"
+#include "sim/random.h"
 #include "world/world.h"
 
 namespace opente::sim {
@@ -108,7 +108,7 @@ public:
     /// tick. Houses come and go in `world`. `technologies` are the advances in
     /// use and `now` is the game's tick.
     void tick(world::World& world, const std::set<std::string>& technologies,
-              std::mt19937& random, long long now, Traders* traders = nullptr);
+              Random& random, long long now, Traders* traders = nullptr);
     /// The market a building at a tile belongs to, the market itself included;
     /// null if none.
     const Market* market_at(int region, int x, int y) const;
@@ -168,6 +168,8 @@ public:
                                             const std::set<std::string>& technologies) const;
 
 private:
+    friend struct SaveCodec;
+
     // Which building: region, x, y and id. The id tells a building from one
     // later put up over it.
     using Key = std::tuple<int, int, int, std::string>;
@@ -178,7 +180,7 @@ private:
         world::Region& region;  // the market's
         const std::set<std::string>& technologies;
         int largest = 0;  // the most dwellings any market has
-        std::mt19937& random;
+        Random& random;
         long long now = 0;
         Traders* traders = nullptr;
     };

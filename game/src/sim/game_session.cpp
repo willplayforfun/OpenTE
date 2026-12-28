@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <exception>
 #include <iostream>
+#include <random>
 
 #include "data/building_id.h"
 #include "sim/starting_buildings.h"

@@ -2,6 +2,8 @@
 
 #include <SDL.h>
 
+#include <nlohmann/json.hpp>
+
 #include <array>
 #include <memory>
 #include <optional>
@@ -65,6 +67,20 @@ public:
     void suspend();
     /// The episode the dev GUI asked to start, or empty.
     std::string take_dev_episode() { return std::exchange(dev_episode_, {}); }
+
+    // --- Saved games ---
+
+    /// What of the view is kept with a save: where the camera is, and which
+    /// one-time explanations have been given.
+    nlohmann::json view_state() const;
+    /// Takes up a saved view. Anything missing or unfit is left as it is.
+    void restore_view(const nlohmann::json& view);
+    /// Whether the game is in a state to be saved without the player asking.
+    bool can_save() const { return !question_open(); }
+    /// Whether the player has pressed for a quick save since last asked.
+    bool take_quick_save() { return std::exchange(wants_quick_save_, false); }
+    /// A message to the player, as when a save is made.
+    void announce(const std::string& text, bool failed);
 
 private:
     /// The three views of the world.
@@ -209,6 +225,7 @@ private:
 
     bool told_of_leavers_ = false;  // the first house lost has been explained
     bool wants_main_menu_ = false;
+    bool wants_quick_save_ = false;
 };
 
 }  // namespace opente::gameplay

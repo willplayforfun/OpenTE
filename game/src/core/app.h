@@ -7,13 +7,14 @@
 #include <optional>
 
 #include "audio/audio_system.h"
+#include "core/save_store.h"
 #include "core/scene_manager.h"
 #include "data/registry.h"
 #include "input/key_bindings.h"
 #include "sim/game_session.h"
 
 // Forward-declare to avoid pulling in the full headers here.
-namespace opente::ui       { class MainMenuScene; class NewGameScene; }
+namespace opente::ui       { class MainMenuScene; class NewGameScene; class SaveScene; }
 namespace opente::gameplay { class GameplayScene; }
 
 namespace opente::core {
@@ -40,7 +41,18 @@ private:
     void show_main_menu();
     void show_new_game();
     void begin_game(const sim::NewGameSettings& settings);
+    /// Puts a game on screen in place of any other.
+    void play(std::unique_ptr<sim::GameSession> session);
     void show_game();
+
+    // --- Saved games ---
+
+    void show_saves(bool saving);
+    bool save_game(const std::string& name);
+    void load_game(const std::string& key);
+    void quick_save();
+    /// Saves now and then while the game is running.
+    void autosave(float dt);
 
     // SDL resources declared before scene_manager_ so they outlive it.
     SDL_Window*   window_   = nullptr;
@@ -49,6 +61,9 @@ private:
     std::optional<data::DataRegistry> registry_;
     audio::AudioSystem audio_;  // the scenes refer to it
     input::KeyBindings keys_;   // and to these
+    std::unique_ptr<FolderSaveStore> save_store_;
+    std::optional<SaveLibrary> saves_;  // on the store
+    float autosave_clock_ = 0.0f;       // seconds of play since the last one
 
     // Declared after the SDL resources so scenes' textures are freed first.
     // The view refers to the session, so it is declared after it.
@@ -56,6 +71,7 @@ private:
     std::unique_ptr<gameplay::GameplayScene> gameplay_scene_;
     std::unique_ptr<ui::MainMenuScene>       main_menu_;
     std::unique_ptr<ui::NewGameScene>        new_game_;
+    std::unique_ptr<ui::SaveScene>           save_scene_;
 
     SceneManager scene_manager_;  // points at one of the scenes
 

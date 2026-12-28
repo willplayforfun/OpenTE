@@ -294,47 +294,30 @@ region and tile. See [entities.md](entities.md).
 
 ## Save format
 
-A save captures: the `World` (terrain is immutable so only `connectivity`
-+ `decorations` deltas are needed, though storing the full grid is simpler
-and 96KB is negligible), all live entities (with full state per
-[entities.md](entities.md)), per-player state (treasury, researched tech,
-AI state), and the simulation clock (current tick, episode, etc.).
-
-Recommended format: **the same JSON schema family as `game_data/`**, written
-to a separate `saves/` directory (outside `game_data/`, since saves are
-user data, not extracted/moddable game data). One JSON file per save,
-pretty-printed is fine (saves are infrequent, not perf-critical) — this
-makes saves human-readable/diffable/hand-editable, a nice property for
-debugging and for players who want to hand-tweak a save.
+A save is one JSON document, in a `.tesave` file in a `saves` folder under the
+user's preferences folder (it is user data, apart from `game_data/`):
 
 ```json
 {
-  "format_version": 1,
-  "tick": 184320,
-  "episode": "ep01",
-  "players": [ { "id": 1, "treasury": 48200, "researched": ["ep01.pric"] } ],
-  "regions": {
-    "chin": {
-      "connectivity": "...",
-      "decorations": [ ... ],
-      "entities": [ /* see entities.md */ ]
-    }
-  }
+  "format": "opente-save",
+  "version": 1,
+  "info":  { "id": "...", "name": "...", "revision": 1, "saved_at": 0,
+             "episode": "ep01", "family": "...", "year": -2500 },
+  "state": { "...": "the whole GameSession" },
+  "view":  { "...": "camera and one-time tips; the simulation does not read it" }
 }
 ```
 
-`format_version` follows the same "bump on breaking change, refuse to load
-on mismatch" policy as `game_data/manifest.json` (see
-[data-model.md](data-model.md)) — saves are **not** forward/backward
-compatible across format versions in the spike; add a migration system only
-once there's a real save-compatibility need (per CLAUDE.md guidance against
-speculative compatibility shims).
-
-The original's save format (`game.regi.<region>.enti`/`furn`/`ghos`/`dist`)
-is **not** the clone's save format — it's referenced here only as a source
-of *what state needs to be captured* (entity types, market inventory,
-merchant order queues, etc.), which directly shapes the entity schema in
-[entities.md](entities.md).
+- `state` holds everything that affects how the game goes on, the random
+  generator included, so a loaded game and the one saved stay identical tick
+  for tick (`tests/save_test.cpp` checks this for every episode). Maps are
+  saved as what play has changed: paths, ground, cleared decorations and
+  buildings. Speed and pause are not saved.
+- `version` is `kSaveFormatVersion`. A change to what is saved raises it and
+  adds a step to `save_upgrades()` that converts the older document, or marks
+  the change as breaking.
+- Code: `sim/save_game.*` (the document), `core/save_store.*` (where saves are
+  kept; `SaveStore` is the seam for a cloud service), `ui/save_scene.*`.
 
 ## Open questions / RE gaps
 

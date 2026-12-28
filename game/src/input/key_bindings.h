@@ -24,6 +24,7 @@ enum class Action {
     PanDown,
     ToggleLabels,  // the names over signposts and markets
     ToggleMerchantNames,
+    QuickSave,
 };
 
 struct KeyBinding {

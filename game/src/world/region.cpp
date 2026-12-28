@@ -192,13 +192,16 @@ Region Region::load(const std::filesystem::path& path) {
 
 void Region::set_connectivity(const std::unordered_map<int, TileConnectivity>& tiles)
 {
-    for (const auto& [key, conn] : tiles)
+    for (const auto& [key, conn] : tiles) {
         connectivity_[static_cast<std::size_t>(key)] = conn;
+        changed_paths_.insert(key);
+    }
 }
 
 void Region::clear_decorations(int tx, int ty) {
-    std::erase_if(decorations_,
-                  [&](const Decoration& d) { return tile_of(d.x, d.y) == Tile{tx, ty}; });
+    const auto removed = std::erase_if(
+        decorations_, [&](const Decoration& d) { return tile_of(d.x, d.y) == Tile{tx, ty}; });
+    if (removed > 0) cleared_tiles_.insert(ty * width_ + tx);
 }
 
 bool Region::sea_beside(int tx, int ty) const {

@@ -19,7 +19,7 @@ const MainMenuScene::Button MainMenuScene::kButtons[] = {
     {"load", {655, 184, 354, 30}, "Load Game",   24, true },
     {"tuto", {655, 239, 354, 30}, "Learn to Play", 24, true },
     {"quit", {655, 293, 354, 30}, "Quit",        24, true },
-    {"save", {655, 344, 354, 30}, "Save Game",   24, false},  // not implemented
+    {"save", {655, 344, 354, 30}, "Save Game",   24, false},  // needs a game
     {"resu", {655, 395, 354, 30}, "Resume",      24, false},  // needs a game
     {"cred", {655, 592, 200, 25}, "Credits",     14, true },
     {"high", {655, 628, 200, 25}, "High Scores", 14, true },
@@ -59,6 +59,7 @@ bool MainMenuScene::handle_event(const SDL_Event& event) {
     if (confirm_.is_open()) {
         if (confirm_.handle_event(event) == ConfirmDialog::Choice::Okay) {
             if (pending_ == Pending::Quit) wants_quit_ = true;
+            else if (pending_ == Pending::LoadGame) wants_load_ = true;
             else wants_new_game_ = true;
         }
         return false;
@@ -156,7 +157,8 @@ int MainMenuScene::hit_button(int mx, int my) const {
 }
 
 bool MainMenuScene::enabled(int idx) const {
-    if (std::string(kButtons[idx].id) == "resu") return game_active_;
+    const std::string id = kButtons[idx].id;
+    if (id == "resu" || id == "save") return game_active_;
     return kButtons[idx].enabled;
 }
 
@@ -175,18 +177,31 @@ void MainMenuScene::activate(int idx) {
         confirm_quit();
     } else if (id == "resu") {
         wants_resume_ = true;
+    } else if (id == "save") {
+        wants_save_ = true;
     } else if (id == "game") {
         if (!game_active_) {
             wants_new_game_ = true;
             return;
         }
         pending_ = Pending::NewGame;
-        confirm_.open(registry_->text("uist.misc.diti", "Abandon Game Confirmation"),
-                      registry_->text("uist.misc.dime",
-                                      "The current game will be lost. Do you wish to continue?"));
-        hovered_ = -1;
+        confirm_abandon();
+    } else if (id == "load") {
+        if (!game_active_) {
+            wants_load_ = true;
+            return;
+        }
+        pending_ = Pending::LoadGame;
+        confirm_abandon();
     }
-    // load, tuto, high, opts, cred: not yet implemented.
+    // tuto, high, opts, cred: not yet implemented.
+}
+
+void MainMenuScene::confirm_abandon() {
+    confirm_.open(registry_->text("uist.misc.diti", "Abandon Game Confirmation"),
+                  registry_->text("uist.misc.dime",
+                                  "The current game will be lost. Do you wish to continue?"));
+    hovered_ = -1;
 }
 
 }  // namespace opente::ui

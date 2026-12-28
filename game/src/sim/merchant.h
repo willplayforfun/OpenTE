@@ -6,10 +6,10 @@
 #include <deque>
 #include <map>
 #include <optional>
-#include <random>
 #include <string>
 #include <vector>
 
+#include "sim/random.h"
 #include "sim/route.h"
 #include "world/region.h"
 #include "world/travel.h"
@@ -70,6 +70,6 @@ struct Merchant {
 std::optional<world::Tile> tile_beside(const world::Region& region, int region_index,
                                    const world::PlacedBuilding& building,
                                    const std::vector<Merchant>& merchants,
-                                   std::mt19937& random);
+                                   Random& random);
 
 }  // namespace opente::sim

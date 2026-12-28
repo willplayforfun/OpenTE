@@ -27,6 +27,8 @@ public:
                      int city_reach);
 
 private:
+    friend struct SaveCodec;
+
     /// The words the compass forms of a city's name are made from, each with a
     /// `[1]` for the city: north first, then clockwise.
     std::array<std::string, 8> direction_formats_;

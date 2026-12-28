@@ -5,12 +5,12 @@
 // episode's region says how many of each group to put up. Nobody owns or pays
 // for them. See spec/world-and-maps.md "Starting buildings".
 
-#include <random>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "data/registry.h"
+#include "sim/random.h"
 #include "world/region.h"
 
 namespace opente::sim {
@@ -21,7 +21,7 @@ namespace opente::sim {
 /// in the region for `unlock_sites`.
 void populate(world::Region& region, const data::DataRegistry& registry,
               const std::vector<int>& quotas, const std::set<std::string>& technologies,
-              std::mt19937& random);
+              Random& random);
 
 /// Builds on the sites waiting for any of `buildings` (ids without the culture),
 /// which a new technology allows: at most `quotas[group]` of each group, picked
@@ -29,6 +29,6 @@ void populate(world::Region& region, const data::DataRegistry& registry,
 /// the nearest clear ground.
 void unlock_sites(world::Region& region, const data::DataRegistry& registry,
                   const std::vector<int>& quotas, const std::vector<std::string>& buildings,
-                  std::mt19937& random);
+                  Random& random);
 
 }  // namespace opente::sim

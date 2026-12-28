@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <random>
 #include <set>
 #include <string>
 #include <utility>
@@ -18,6 +17,7 @@
 #include "sim/market_names.h"
 #include "sim/merchant.h"
 #include "sim/outcome.h"
+#include "sim/random.h"
 #include "sim/route.h"
 #include "sim/trading.h"
 #include "world/world.h"
@@ -204,6 +204,8 @@ public:
     bool paused() const { return paused_; }
 
 private:
+    friend struct SaveCodec;  // writes and reads all of the state below
+
     GameSession() = default;
     void step();
     TravelMap travel_map() const { return {world_, *registry_, episode_id_}; }
@@ -229,7 +231,7 @@ private:
     std::set<std::string> technologies_;  // in use by some family
     bool populated_ = false;              // the starting buildings are up
     bool held_ = false;
-    std::mt19937 random_;
+    Random random_;
     world::World world_;
     std::vector<MarketNames> market_names_;  // one per region
     std::vector<Player> players_;

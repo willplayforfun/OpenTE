@@ -44,6 +44,9 @@ public:
 
     /// Switches to another region, abandoning any construction.
     void set_region(int region_index);
+    /// The one-time tips already given.
+    const std::set<std::string>& shown_tips() const { return shown_tips_; }
+    void set_shown_tips(std::set<std::string> tips) { shown_tips_ = std::move(tips); }
 
     /// Whether something is being placed. Time stands still while it is.
     bool is_active() const { return mode_.is_active(); }

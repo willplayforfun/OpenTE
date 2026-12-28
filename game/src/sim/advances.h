@@ -85,6 +85,8 @@ public:
     unsigned revision() const { return revision_; }
 
 private:
+    friend struct SaveCodec;
+
     enum class Stage {
         Waiting,    // not due, or its prerequisites are missing
         OnSale,     // to everyone, or only to `holder`

@@ -22,6 +22,33 @@ find_package(SDL2_mixer CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 
+# The game itself, without SDL, so that it can be run and tested headless.
+add_library(opente_sim STATIC
+    src/core/save_store.cpp
+    src/data/registry.cpp
+    src/sim/advances.cpp
+    src/sim/construction.cpp
+    src/sim/economy.cpp
+    src/sim/game_session.cpp
+    src/sim/market.cpp
+    src/sim/market_names.cpp
+    src/sim/merchant.cpp
+    src/sim/save_game.cpp
+    src/sim/starting_buildings.cpp
+    src/sim/trading.cpp
+    src/sim/travel.cpp
+    src/world/pathway.cpp
+    src/world/placement.cpp
+    src/world/region.cpp
+    src/world/travel.cpp
+    src/world/world.cpp
+)
+target_include_directories(opente_sim PUBLIC src)
+target_link_libraries(opente_sim PUBLIC nlohmann_json::nlohmann_json)
+
+add_executable(save_test EXCLUDE_FROM_ALL tests/save_test.cpp)
+target_link_libraries(save_test PRIVATE opente_sim)
+
 add_executable(opente
     src/main.cpp
     src/audio/audio_system.cpp
@@ -29,7 +56,6 @@ add_executable(opente
     src/core/app.cpp
     src/core/paths.cpp
     src/core/scene_manager.cpp
-    src/data/registry.cpp
     src/gameplay/advances_controller.cpp
     src/gameplay/anim_script.cpp
     src/gameplay/building_hint.cpp
@@ -63,16 +89,6 @@ add_executable(opente
     src/render/terrain_renderer.cpp
     src/render/terrain_tileset.cpp
     src/render/texture.cpp
-    src/sim/advances.cpp
-    src/sim/construction.cpp
-    src/sim/economy.cpp
-    src/sim/game_session.cpp
-    src/sim/market.cpp
-    src/sim/market_names.cpp
-    src/sim/merchant.cpp
-    src/sim/starting_buildings.cpp
-    src/sim/trading.cpp
-    src/sim/travel.cpp
     src/ui/advance_dialog.cpp
     src/ui/advances_panel.cpp
     src/ui/build_menu.cpp
@@ -84,19 +100,14 @@ add_executable(opente
     src/ui/new_game_scene.cpp
     src/ui/panel.cpp
     src/ui/route_panel.cpp
+    src/ui/save_scene.cpp
     src/ui/scroll_area.cpp
     src/ui/sprite_draw.cpp
     src/ui/text_layout.cpp
-    src/world/pathway.cpp
-    src/world/placement.cpp
-    src/world/region.cpp
-    src/world/travel.cpp
-    src/world/world.cpp
 )
 
-target_include_directories(opente PRIVATE src)
-
 target_link_libraries(opente PRIVATE
+    opente_sim
     $<TARGET_NAME_IF_EXISTS:SDL2::SDL2main>
     $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
     $<IF:$<TARGET_EXISTS:SDL2_image::SDL2_image>,SDL2_image::SDL2_image,SDL2_image::SDL2_image-static>

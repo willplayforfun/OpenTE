@@ -38,7 +38,7 @@ Each one ends playable.
 5. **Episode end.** Game Over after `endy`, High Scores screen, Continue Game.
 6. **Scores.** Wealth and special conditions. After Stage 4/5, since wealth
    counts goods, merchants and transporters.
-7. **Save/load.** Later (Stage 8), unless the owner wants it sooner.
+7. **Save/load.** Done.
 
 ## Settled with the owner (2026-12-26)
 

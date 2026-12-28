@@ -12,12 +12,24 @@
 #include "gameplay/gameplay_scene.h"
 #include "ui/main_menu_scene.h"
 #include "ui/new_game_scene.h"
+#include "ui/save_scene.h"
 #include "ui/scaling.h"
 
 namespace opente::core {
 
 namespace {
 constexpr const char* kWindowTitle = "OpenTE";
+constexpr const char* kAutosaveName = "Autosave";
+constexpr float kAutosaveSeconds = 300.0f;  // of running play
+
+/// Where this player's saves are.
+std::filesystem::path save_folder() {
+    char* pref = SDL_GetPrefPath("OpenTE", "OpenTE");
+    if (!pref) return std::filesystem::path("saves");  // beside where the game was run
+    const std::string base = pref;
+    SDL_free(pref);
+    return std::filesystem::path(std::u8string(base.begin(), base.end())) / "saves";
+}
 
 /// Tells the player why the game cannot start.
 void show_startup_error(SDL_Window* window, const std::string& message) {
@@ -100,6 +112,8 @@ bool App::init(const std::filesystem::path& executable_path) {
     }
 
     audio_.init(*registry_);
+    save_store_ = std::make_unique<FolderSaveStore>(save_folder());
+    saves_.emplace(*save_store_);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -139,6 +153,7 @@ int App::run() {
         last_ticks = now;
 
         scene_manager_.update(dt);
+        autosave(dt);
         render();
     }
     return 0;
@@ -148,6 +163,19 @@ void App::change_scene() {
     if (main_menu_) {
         if (main_menu_->wants_new_game()) show_new_game();
         else if (main_menu_->wants_resume()) show_game();
+        else if (main_menu_->wants_load()) show_saves(false);
+        else if (main_menu_->wants_save()) show_saves(true);
+    } else if (save_scene_) {
+        if (save_scene_->wants_close()) {
+            show_main_menu();
+        } else if (const auto name = save_scene_->take_save()) {
+            if (save_game(*name))
+                show_main_menu();
+            else
+                save_scene_->report_failure("Save Failed", "The game could not be saved.");
+        } else if (const auto key = save_scene_->take_load()) {
+            load_game(*key);
+        }
     } else if (new_game_) {
         if (new_game_->wants_cancel()) {
             show_main_menu();
@@ -156,6 +184,7 @@ void App::change_scene() {
         }
     } else if (gameplay_scene_) {
         const std::string dev_episode = gameplay_scene_->take_dev_episode();
+        if (gameplay_scene_->take_quick_save()) quick_save();
         if (!dev_episode.empty()) {
             begin_game({dev_episode});
         } else if (gameplay_scene_->wants_main_menu()) {
@@ -171,8 +200,9 @@ void App::change_scene() {
 void App::show_main_menu() {
     scene_manager_.set_scene(nullptr);
     new_game_.reset();
+    save_scene_.reset();
     main_menu_.reset();
-    main_menu_ = std::make_unique<ui::MainMenuScene>(renderer_, *registry_, audio_, keys_,
+    main_menu_ =std::make_unique<ui::MainMenuScene>(renderer_, *registry_, audio_, keys_,
                                                      session_ != nullptr);
     audio_.play_menu_music();
     scene_manager_.set_scene(main_menu_.get());
@@ -195,15 +225,72 @@ void App::begin_game(const sim::NewGameSettings& settings) {
         show_main_menu();
         return;
     }
+    play(std::move(session));
+}
+
+void App::play(std::unique_ptr<sim::GameSession> session) {
     scene_manager_.set_scene(nullptr);
-    gameplay_scene_.reset();  // the dev GUI replaces a running game
+    gameplay_scene_.reset();  // the dev GUI and loading replace a running game
     session_ = std::move(session);
     main_menu_.reset();
     new_game_.reset();
+    save_scene_.reset();
+    autosave_clock_ = 0.0f;
     audio_.stop_menu_music();
     gameplay_scene_ = std::make_unique<gameplay::GameplayScene>(
         window_, renderer_, *registry_, audio_, keys_, *session_);
     scene_manager_.set_scene(gameplay_scene_.get());
+}
+
+void App::show_saves(bool saving) {
+    scene_manager_.set_scene(nullptr);
+    main_menu_.reset();
+    save_scene_ = std::make_unique<ui::SaveScene>(
+        renderer_, *registry_, audio_, keys_, *saves_,
+        saving ? ui::SaveScene::Mode::Save : ui::SaveScene::Mode::Load);
+    scene_manager_.set_scene(save_scene_.get());
+}
+
+bool App::save_game(const std::string& name) {
+    if (!session_ || !gameplay_scene_) return false;
+    try {
+        saves_->save(name, *session_, gameplay_scene_->view_state());
+        return true;
+    } catch (const std::exception& e) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Saving failed: %s", e.what());
+        return false;
+    }
+}
+
+void App::load_game(const std::string& key) {
+    try {
+        const sim::SaveDocument document = saves_->load(key);
+        auto session = sim::read_state(*registry_, document.state);
+        play(std::move(session));  // the save screen is gone from here on
+        gameplay_scene_->restore_view(document.view);
+    } catch (const sim::SaveError& e) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Loading failed: %s", e.what());
+        if (save_scene_)
+            save_scene_->report_failure(
+                "Load Failed", registry_->text("uist.misc.corr", "CORRUPTED SAVE FILE"));
+    }
+}
+
+void App::quick_save() {
+    const bool saved = save_game(registry_->text("uist.misc.quic", "Quick Save"));
+    gameplay_scene_->announce(saved ? registry_->text("uist.misc.saco", "Game Saved")
+                                    : std::string("The game could not be saved."),
+                              !saved);
+}
+
+void App::autosave(float dt) {
+    const bool playing = gameplay_scene_ && !main_menu_ && !new_game_ && !save_scene_;
+    if (!playing || session_->paused()) return;
+    autosave_clock_ += dt;
+    if (autosave_clock_ < kAutosaveSeconds || !gameplay_scene_->can_save()) return;
+    autosave_clock_ = 0.0f;
+    if (!save_game(kAutosaveName))
+        gameplay_scene_->announce("The game could not be saved.", true);
 }
 
 void App::show_game() {
@@ -238,6 +325,7 @@ App::~App() {
     scene_manager_.set_scene(nullptr);
     new_game_.reset();
     main_menu_.reset();
+    save_scene_.reset();
     gameplay_scene_.reset();
 
     if (ImGui::GetCurrentContext()) {  // not there if `init` failed

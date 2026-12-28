@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <map>
 #include <optional>
+#include <random>
 #include <utility>
 
 #include "sim/construction.h"
@@ -34,7 +35,7 @@ bool allowed(const data::DataRegistry& registry, const std::set<std::string>& te
     });
 }
 
-int random_below(std::mt19937& random, int bound) {
+int random_below(Random& random, int bound) {
     return std::uniform_int_distribution<int>(0, bound - 1)(random);
 }
 
@@ -66,7 +67,7 @@ std::optional<std::pair<int, int>> nearest_clear(const world::Region& region,
 
 void populate(world::Region& region, const data::DataRegistry& registry,
               const std::vector<int>& quotas, const std::set<std::string>& technologies,
-              std::mt19937& random) {
+              Random& random) {
     std::vector<world::BuildingSite> waiting;
     std::map<int, std::vector<world::BuildingSite>> groups;
     for (const world::BuildingSite& site : region.sites()) {
@@ -100,7 +101,7 @@ void populate(world::Region& region, const data::DataRegistry& registry,
 
 void unlock_sites(world::Region& region, const data::DataRegistry& registry,
                   const std::vector<int>& quotas, const std::vector<std::string>& buildings,
-                  std::mt19937& random) {
+                  Random& random) {
     const std::vector<world::BuildingSite>& sites = region.sites();
     std::map<int, std::vector<std::size_t>> groups;  // indices into `sites`
     for (std::size_t i = 0; i < sites.size(); ++i)

@@ -57,6 +57,7 @@ action a key stands for, and never names a key itself. A new shortcut is a new
 | `PanLeft`, `PanRight`, `PanUp`, `PanDown` | arrows, A D W S |
 | `ToggleLabels` (names over signposts and markets) | Shift+S |
 | `ToggleMerchantNames` | Shift+M |
+| `QuickSave` | Q |
 
 A key press prefers a binding whose modifier is held; a release ignores
 modifiers, so a panning key is let go of even if Shift went down meanwhile.

@@ -42,6 +42,8 @@ public:
     bool wants_quit()       const override { return wants_quit_; }
     bool wants_new_game() const            { return wants_new_game_; }
     bool wants_resume() const              { return wants_resume_; }
+    bool wants_load() const                { return wants_load_; }
+    bool wants_save() const                { return wants_save_; }
 
 private:
     struct Button {
@@ -58,6 +60,8 @@ private:
     void activate(int idx);
     bool enabled(int idx) const;
     void confirm_quit();
+    /// Asks before the game in progress is given up.
+    void confirm_abandon();
 
     SDL_Renderer* renderer_ = nullptr;
 
@@ -67,7 +71,7 @@ private:
     audio::AudioSystem* audio_ = nullptr;
     const input::KeyBindings* keys_ = nullptr;
     /// What the open confirmation is about.
-    enum class Pending { Quit, NewGame };
+    enum class Pending { Quit, NewGame, LoadGame };
     Pending pending_ = Pending::Quit;
     bool game_active_ = false;
 
@@ -78,6 +82,8 @@ private:
     bool wants_quit_        = false;
     bool wants_new_game_    = false;
     bool wants_resume_      = false;
+    bool wants_load_        = false;
+    bool wants_save_        = false;
 
     static const Button  kButtons[];
     static const int     kButtonCount;
