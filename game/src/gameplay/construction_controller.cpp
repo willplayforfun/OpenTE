@@ -398,16 +398,8 @@ void ConstructionController::render(const render::Camera& camera,
                               static_cast<float>(m.ty), terrain.sample_height(m.tx, m.ty));
 }
 
-std::vector<render::OverlayTileSet> ConstructionController::building_overlays() const {
-    const auto type = registry_->buildings().find(mode_.selected_id());
-    if (type == registry_->buildings().end()) return {};
-    const std::optional<world::PlacedBuilding> pinned = pinned_building();
-    const world::PlacedBuilding placed =
-        pinned ? *pinned
-               : world::make_placed(type->first, type->second, mode_.cursor_tx(), mode_.cursor_ty());
-
+std::vector<render::OverlayTileSet> ConstructionController::market_radius_overlays() const {
     std::vector<render::OverlayTileSet> overlays;
-    // The radius of every market, as other buildings need one.
     for (const world::PlacedBuilding& market : region().buildings()) {
         if (market.radius == 0) continue;
         render::OverlayTileSet circle = footprint_overlay(market);
@@ -416,6 +408,19 @@ std::vector<render::OverlayTileSet> ConstructionController::building_overlays() 
         circle.radius_color = render::kOverlayMarketRadius;
         overlays.push_back(circle);
     }
+    return overlays;
+}
+
+std::vector<render::OverlayTileSet> ConstructionController::building_overlays() const {
+    const auto type = registry_->buildings().find(mode_.selected_id());
+    if (type == registry_->buildings().end()) return {};
+    const std::optional<world::PlacedBuilding> pinned = pinned_building();
+    const world::PlacedBuilding placed =
+        pinned ? *pinned
+               : world::make_placed(type->first, type->second, mode_.cursor_tx(), mode_.cursor_ty());
+
+    // Other buildings need a market.
+    std::vector<render::OverlayTileSet> overlays = market_radius_overlays();
 
     render::OverlayTileSet own = footprint_overlay(placed);
     own.exclusion_shape_id = placed.radius;
@@ -443,7 +448,7 @@ std::vector<render::OverlayTileSet> ConstructionController::building_overlays() 
 std::vector<render::OverlayTileSet> ConstructionController::path_overlays(
         const render::Camera& camera, SDL_Point window_size) {
     const world::Region& reg = region();
-    std::vector<render::OverlayTileSet> overlays;
+    std::vector<render::OverlayTileSet> overlays = market_radius_overlays();
 
     // Ground too high for a canal is red, where it is in view.
     if (mode_.selected_id() == "cana") {

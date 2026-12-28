@@ -102,6 +102,7 @@ private:
     void finish_click(const std::optional<ConstructionResult>& confirmed);
     void apply(const ConstructionResult& result);
 
+    std::vector<render::OverlayTileSet> market_radius_overlays() const;
     std::vector<render::OverlayTileSet> building_overlays() const;
     std::vector<render::OverlayTileSet> path_overlays(const render::Camera& camera,
                                                       SDL_Point window_size);

@@ -82,6 +82,19 @@ void blit(SDL_Renderer* renderer, render::SpriteCache& sprites, const std::strin
     SDL_RenderCopy(renderer, texture->handle(), &src, &dst);
 }
 
+/// The last `w` pixels of a sprite, where they lie when all of it is drawn at
+/// (x, y).
+void blit_right(SDL_Renderer* renderer, render::SpriteCache& sprites, const std::string& id,
+                int x, int y, int w) {
+    const render::Texture* texture = sprites.get(id);
+    if (!texture) return;
+    const int shown = std::min(w, texture->width());
+    const int cut = texture->width() - shown;
+    const SDL_Rect src{cut, 0, shown, texture->height()};
+    const SDL_Rect dst{x + cut, y, shown, texture->height()};
+    SDL_RenderCopy(renderer, texture->handle(), &src, &dst);
+}
+
 /// One frame of a button sheet, whose frames lie side by side.
 void blit_frame(SDL_Renderer* renderer, render::SpriteCache& sprites, const std::string& id,
                 const ui::Rect& box, int frame) {
@@ -338,7 +351,8 @@ void MarketWindow::draw_row(SDL_Renderer* renderer, ui::FontCache& fonts,
         const float strength = std::min((std::abs(trend) - 0.0001f) / 0.3999f, 1.0f);
         const int w = static_cast<int>(kArrowW * strength * 0.666f + kArrowW * 0.334f);
         if (trend < 0) art(items + "pfal", 221, 4, w);
-        else art(items + "pris", 346, 4, w);
+        // The rising arrow keeps its head, at the far end.
+        else blit_right(renderer, *sprites_, items + "pris", row.x + 346, row.y + 4, w);
     }
 
     draw_text(renderer, small, std::to_string(state.base), cell(257, 2, 34, 13), kParchment,

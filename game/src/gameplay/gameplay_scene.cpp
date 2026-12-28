@@ -328,7 +328,9 @@ void GameplayScene::build_world_views() {
         terrain_renderers_.back()->set_tileset(terrain_tilesets_.back().get());
     }
 
-    // A game opens on the family's headquarters.
+    // A game opens on the family's headquarters, zoomed all the way in. The zoom
+    // comes first, as centring depends on it.
+    camera_.set_zoom(render::Camera::kMaxZoom);
     activate_region(session_->home().region);
     play_region_music();  // even if it is the region the view starts on
     center_on(session_->home().x, session_->home().y);

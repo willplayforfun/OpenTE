@@ -332,8 +332,8 @@ outline from x=46. A single line is centred on the icon. Each lasts 15 seconds; 
 shift-click dismisses all. Selecting a market or `dock` for the first time
 shows the tip `uist.mess.bmar` / `rivp`.
 
-While a building is being placed, every existing market's radius is drawn in
-yellow; the pending market's own radius is orange.
+While a building is being placed or a pathway is being built, every existing
+market's radius is drawn in yellow. A pending market's own radius is orange.
 
 ### Advances
 
