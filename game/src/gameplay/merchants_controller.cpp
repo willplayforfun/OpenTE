@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "sim/game_session.h"
+#include "ui/number_format.h"
 
 namespace opente::gameplay {
 
@@ -17,6 +18,12 @@ namespace {
 constexpr std::array<const char*, 13> kAbilityIcons = {
     "path", "seam", "anim", "pion", "rive", "mili", "fami",
     "pric", "prio", "hone", "lead", "pers", "esca"};
+
+ui::AbilityEntry ability_entry(const data::DataRegistry& registry, int index) {
+    const data::Ability& ability = registry.ability(index);
+    return {std::string("ui.d_ui.abil.") + kAbilityIcons.at(static_cast<std::size_t>(index)),
+            ability.name, ability.desc};
+}
 
 }  // namespace
 
@@ -36,9 +43,12 @@ void MerchantsController::open_panel(int canvas_w, int canvas_h) {
     if (panel_) return;
     auto panel = std::make_unique<ui::MerchantPanel>(*registry_, *sprites_, *audio_);
     panel->on_hire = [this](int candidate) { hire(candidate); };
+    panel->on_center = [this](int merchant) { center(merchant); };
     panel_ = panel.get();
-    refresh();
     ui_manager_->open(std::move(panel), canvas_w, canvas_h);
+    refresh();
+    panel_->show(session_->merchants().empty() ? ui::MerchantPanel::View::Hire
+                                               : ui::MerchantPanel::View::Roster);
 }
 
 void MerchantsController::close_panel() {
@@ -51,17 +61,47 @@ int MerchantsController::panel_right() const {
     return panel_ ? panel_->bounds().x + panel_->bounds().w : 0;
 }
 
+std::string MerchantsController::hint(int x, int y) const {
+    return panel_ ? panel_->hint(x, y) : std::string();
+}
+
+void MerchantsController::update(float dt) {
+    if (panel_) panel_->update(dt);
+}
+
 void MerchantsController::refresh() {
     if (!panel_) return;
-    const auto& roster = registry_->episode(session_->episode_id()).merchants;
-    std::vector<ui::CandidateRow> rows;
+    const auto& list = registry_->episode(session_->episode_id()).merchants;
+    std::vector<ui::CandidateRow> candidates;
     for (const int i : session_->hire_candidates()) {
-        const data::Merchant& record = roster[static_cast<std::size_t>(i)];
-        rows.push_back({i, record.name, registry_->ability(record.ability).name,
-                        std::string("ui.d_ui.abil.") +
-                            kAbilityIcons.at(static_cast<std::size_t>(record.ability))});
+        const data::Merchant& record = list[static_cast<std::size_t>(i)];
+        candidates.push_back({i, record.name, ability_entry(*registry_, record.ability)});
     }
-    panel_->set_candidates(std::move(rows), session_->hire_price());
+    panel_->set_candidates(std::move(candidates), session_->hire_price());
+
+    std::vector<ui::RosterRow> roster;
+    const std::vector<sim::Merchant>& merchants = session_->merchants();
+    for (std::size_t i = 0; i < merchants.size(); ++i) {
+        const sim::Merchant& merchant = merchants[i];
+        if (merchant.owner != session_->human().number) continue;
+        ui::RosterRow row;
+        row.merchant = static_cast<int>(i);
+        row.name = merchant.name;
+        row.picture = "ui.d_ui.unit." + merchant.transporter + ".pla" +
+                      std::to_string(session_->colour_of(merchant.owner));
+        // Merchants cannot be given routes yet, so none is moving or earning.
+        row.route = registry_->text("merc.labl.noro", "No Route Assigned");
+        row.action = registry_->text("uist.hint.idle", "Idle!");
+        row.earnings = ui::format_number(0);
+        for (int a = 0; a < static_cast<int>(kAbilityIcons.size()); ++a)
+            if (merchant.abilities & (1u << a))
+                row.abilities.push_back(ability_entry(*registry_, a));
+        const auto& by_episode = registry_->transporter(merchant.transporter).by_episode;
+        const auto stats = by_episode.find(session_->episode_id());
+        if (stats != by_episode.end()) row.capacity = stats->second.capacity;
+        roster.push_back(std::move(row));
+    }
+    panel_->set_roster(std::move(roster));
 }
 
 void MerchantsController::hire(int candidate) {
@@ -74,6 +114,16 @@ void MerchantsController::hire(int candidate) {
     }
     audio_->play(audio::Cue::Spend);
     refresh();
+    panel_->show(ui::MerchantPanel::View::Roster);
+    // The newest merchant is the last one.
+    panel_->select(static_cast<int>(session_->merchants().size()) - 1);
+}
+
+void MerchantsController::center(int merchant) {
+    const std::vector<sim::Merchant>& merchants = session_->merchants();
+    if (!on_center || merchant < 0 || merchant >= static_cast<int>(merchants.size())) return;
+    const sim::Merchant& found = merchants[static_cast<std::size_t>(merchant)];
+    on_center(found.region, static_cast<int>(found.x), static_cast<int>(found.y));
 }
 
 }  // namespace opente::gameplay

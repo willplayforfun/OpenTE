@@ -77,6 +77,11 @@ GameplayScene::GameplayScene(SDL_Window* window,
         center_on(tx, ty);
     };
 
+    merchants_.on_center = [this](int region, int tx, int ty) {
+        activate_region(region);
+        center_on(tx, ty);
+    };
+
     if (!ui_manager_.init(renderer_, registry.game_data_dir())) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "GameplayScene: UIManager::init failed");
@@ -573,6 +578,7 @@ void GameplayScene::update(float dt) {
     announce_house_events();
     messages_.update(dt);
     advances_.update(dt);
+    merchants_.update(dt);
     update_hud_state();
     update_hint();
     // Keys let go while the question is up are never seen.
@@ -1059,6 +1065,7 @@ void GameplayScene::update_hint() {
         if (hint.empty()) hint = resource_windows_.hint(ux, uy);
         if (hint.empty()) hint = production_windows_.hint(ux, uy);
         if (hint.empty()) hint = demand_windows_.hint(ux, uy);
+        if (hint.empty()) hint = merchants_.hint(ux, uy);
     }
     if (hint.empty()) {
         if (const world::PlacedBuilding* b = hovered_building())

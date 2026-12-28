@@ -95,7 +95,9 @@ This makes the feature playable.
   carry nothing. The market list opens at once, with `* Remove this Stop *` on
   all but the first; if no market is valid the add fails with a message.
 - Save checks in the order the notes give.
-- Roster view, single-merchant view, Embark, Clear Orders, Orders, Center.
+- Roster view (built early, with Center; cargo, guards, earnings and the Orders
+  button wait for their stages), single-merchant view, Embark, Clear Orders,
+  Orders.
 - **Open:** what clicking a merchant on the map does; screenshots to check the
   layouts.
 
