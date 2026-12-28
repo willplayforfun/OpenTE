@@ -215,9 +215,10 @@ Choices made by the project owner; do not "fix" these.
 Choices made by the project owner; do not "fix" these.
 
 - Escape, one step per press. Terrain view: leaves construction placement, then
-  closes the side menu, then an open window (market, farm or mine, workshop,
-  demand, signpost), then returns to the main menu. Region and Episode Map:
-  closes a market or signpost window, else returns to the terrain view. Main menu: opens the quit confirmation; Escape cancels it.
+  closes the side menu, then the open windows (market, farm or mine, workshop,
+  demand, signpost), newest first, then returns to the main menu. Region and
+  Episode Map: closes the newest market or signpost window, else returns to the
+  terrain view. Main menu: opens the quit confirmation; Escape cancels it.
 - The quit confirmation is always shown (Escape and the Quit button). The
   original skips it when no game would be lost.
 - Signpost windows close when the view or region changes. In the original they

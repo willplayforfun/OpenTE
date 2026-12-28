@@ -207,7 +207,7 @@ and `color.a` differ per pass):
 - **Bridge decks**: bridges are *sprites*, not tile decals — a bridge tile
   (`bridge != 0xff`) suppresses its network decal (above) and a separate
   billboard pass draws the deck. **Implemented** in
-  `GameplayScene::render_bridges()`, which runs after the terrain and
+  `MapRenderer::render_bridges()`, which runs after the terrain and
   construction overlays but before decorations/buildings (the deck sorts one
   tile-sum behind entities, so units read as crossing *over* it). Per tile:
   `variant = pack4(cardinal dirs of the first non-empty network,
@@ -375,7 +375,7 @@ highlight-overlay layer (above buildings, below UI):
   then calls `draw_network_conn()` per tile — no Region mutation, no set/clear
   dance. Small semi-transparent colored overlays remain for waypoint markers
   (yellow dots showing clicked joints) and the live cursor tile (orange);
-  these still go through the `AreaOverlayRenderer`.
+  these still go through `render_area_overlays`.
 
 Implementation: draw a flat-shaded isometric diamond (`TILE_W x TILE_H`)
 at each highlighted tile's screen position with `SDL_SetRenderDrawBlendMode(

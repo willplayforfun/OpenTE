@@ -40,17 +40,11 @@ constexpr int kQuadIndices[6] = {0, 1, 2, 0, 2, 3};
 /// center, vertices 1-4 are the NW/NE/SE/SW corners.
 constexpr int kFanIndices[12] = {0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1};
 
-/// 8-direction neighbor offsets, `world-and-maps.md` order:
-/// 0=NW 1=N 2=NE 3=E 4=SE 5=S 6=SW 7=W.
-constexpr int kDirDx[8] = {-1, 0, 1, 1, 1, 0, -1, -1};
-constexpr int kDirDy[8] = {-1, -1, -1, 0, 1, 1, 1, 0};
-
 /// UV cell size and half-texel edge inset for sampling the edge-blend dissolve atlas without bleeding into adjacent cells.
 constexpr float kTranCellUV = 64.0f / 256.0f;
 constexpr float kTranInsetUV = 0.5f / 256.0f;
 
-/// The 4 edge-blend directions, in `world-and-maps.md`'s 8-direction
-/// order (1=N, 3=E, 5=S, 7=W -- see `render_edge_blends`).
+/// The 4 edge-blend directions: N, E, S, W (see `render_edge_blends`).
 constexpr int kEdgeBlendDirs[4] = {1, 3, 5, 7};
 constexpr int kEdgeBlendK[4] = {2, 3, 0, 1};
 
@@ -248,12 +242,12 @@ void TerrainRenderer::rebuild_vertex_colors() {
         for (int col = 0; col < vw; ++col) {
             const float hc = vertex_height(col, row);
 
-            // 8 direction vectors (kDirDx/kDirDy order).
+            // The vectors to the 8 neighbours, in direction order.
             Vec3 dirs[8];
             for (int d = 0; d < 8; ++d) {
-                const float hn = vertex_height(col + kDirDx[d], row + kDirDy[d]);
-                dirs[d] = {static_cast<float>(kDirDx[d]),
-                           static_cast<float>(kDirDy[d]),
+                const float hn = vertex_height(col + world::kDx[d], row + world::kDy[d]);
+                dirs[d] = {static_cast<float>(world::kDx[d]),
+                           static_cast<float>(world::kDy[d]),
                            (hn - hc) * kAltiToWorldHeight * kSlopeGradientScale};
             }
 
@@ -450,21 +444,21 @@ void TerrainRenderer::render_edge_blends(int tx, int ty, const SDL_Vertex corner
     }
 
     const int own_index = texture_index_at(tx, ty);
-    const bool own_is_water = own_index <= 2;
+    const bool own_is_sea = world::is_sea_page(own_index);
 
     // For each of the 4 cardinal directions, queue an edge-blend pass
     // if the neighbor is in the same water/land class but uses a different
     // texture page. Map-edge tiles (no neighbor) are skipped.
     for (int i = 0; i < 4; ++i) {
         const int dir = kEdgeBlendDirs[i];
-        const int nx = tx + kDirDx[dir];
-        const int ny = ty + kDirDy[dir];
+        const int nx = tx + world::kDx[dir];
+        const int ny = ty + world::kDy[dir];
         if (nx < 0 || nx >= region_->width() || ny < 0 || ny >= region_->height()) {
             continue;
         }
 
         const int nbr_index = texture_index_at(nx, ny);
-        if (nbr_index == own_index || (nbr_index <= 2) != own_is_water) {
+        if (nbr_index == own_index || world::is_sea_page(nbr_index) != own_is_sea) {
             continue;
         }
 
@@ -680,10 +674,10 @@ std::uint8_t TerrainRenderer::water_neighbor_mask(int tx, int ty) const {
     const int h = region_->height();
     std::uint8_t mask = 0xFF;
     for (int dir = 0; dir < 8; ++dir) {
-        const int nx = tx + kDirDx[dir];
-        const int ny = ty + kDirDy[dir];
+        const int nx = tx + world::kDx[dir];
+        const int ny = ty + world::kDy[dir];
         if (nx >= 0 && nx < w && ny >= 0 && ny < h &&
-            texture_index_at(nx, ny) == 2) {
+            texture_index_at(nx, ny) == world::kOpenSeaPage) {
             mask = static_cast<std::uint8_t>(mask & ~(1 << dir));
         }
     }

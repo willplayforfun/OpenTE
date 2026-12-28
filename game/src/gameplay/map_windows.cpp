@@ -4,6 +4,7 @@
 #include <optional>
 #include <utility>
 
+#include "data/building_id.h"
 #include "gameplay/demand_window.h"
 #include "gameplay/market_window.h"
 #include "gameplay/production_window.h"
@@ -13,12 +14,6 @@
 namespace opente::gameplay {
 
 namespace {
-
-const world::PlacedBuilding* building_on(const world::Region& region, int tx, int ty) {
-    for (const world::PlacedBuilding& b : region.buildings())
-        if (ui::Rect{b.x, b.y, b.width, b.height}.contains(tx, ty)) return &b;
-    return nullptr;
-}
 
 /// The window for a kind of building; null if it has none.
 std::unique_ptr<MapWindow> window_for(const MapWindow::Context& context,
@@ -31,7 +26,7 @@ std::unique_ptr<MapWindow> window_for(const MapWindow::Context& context,
     if (kind == "bres") return std::make_unique<ResourceWindow>(context, place, anchor);
     if (kind == "bpro") return std::make_unique<ProductionWindow>(context, place, anchor);
     // Bridges are demand buildings too, but have no window.
-    if (kind == "bdem" && !building.id.ends_with(".brid"))
+    if (kind == "bdem" && data::building_tag(building.id) != "brid")
         return std::make_unique<DemandWindow>(context, place, anchor);
     return nullptr;
 }
@@ -51,7 +46,7 @@ void MapWindows::show(std::unique_ptr<MapWindow> window, SDL_Point canvas) {
 bool MapWindows::open_building(int region, int tx, int ty, SDL_Point anchor, SDL_Point canvas) {
     context_.session.refresh_markets();  // it may have been built since the last tick
     const world::PlacedBuilding* building =
-        building_on(context_.session.world().region(region), tx, ty);
+        context_.session.world().region(region).building_at(tx, ty);
     if (!building) return false;
     const MapWindow::Place place{region, building->x, building->y};
     if (is_open(place)) return true;
@@ -63,26 +58,23 @@ bool MapWindows::open_building(int region, int tx, int ty, SDL_Point anchor, SDL
 
 bool MapWindows::open_market(int region, int tx, int ty, SDL_Point anchor, SDL_Point canvas) {
     const world::PlacedBuilding* building =
-        building_on(context_.session.world().region(region), tx, ty);
+        context_.session.world().region(region).building_at(tx, ty);
     return building && building->radius != 0 && open_building(region, tx, ty, anchor, canvas);
 }
 
 bool MapWindows::open_signpost(int region, int tx, int ty, SDL_Point anchor, SDL_Point canvas) {
-    for (const world::SpecialPoint& sign :
-         context_.session.world().region(region).special_points()) {
-        if (static_cast<int>(sign.x) != tx || static_cast<int>(sign.y) != ty) continue;
-        const MapWindow::Place place{region, tx, ty};
-        if (is_open(place)) return true;
-        std::optional<SignpostWindow::Content> content =
-            SignpostWindow::describe(context_, region, sign);
-        if (!content) return false;
-        auto window =
-            std::make_unique<SignpostWindow>(context_, place, anchor, std::move(*content));
-        window->on_travel = on_travel;
-        show(std::move(window), canvas);
-        return true;
-    }
-    return false;
+    const world::SpecialPoint* sign =
+        context_.session.world().region(region).signpost_at(tx, ty);
+    if (!sign) return false;
+    const MapWindow::Place place{region, tx, ty};
+    if (is_open(place)) return true;
+    std::optional<SignpostWindow::Content> content =
+        SignpostWindow::describe(context_, region, *sign);
+    if (!content) return false;
+    auto window = std::make_unique<SignpostWindow>(context_, place, anchor, std::move(*content));
+    window->on_travel = on_travel;
+    show(std::move(window), canvas);
+    return true;
 }
 
 void MapWindows::update(float dt) {

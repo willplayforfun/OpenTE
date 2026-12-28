@@ -37,9 +37,7 @@ MapWindow::MapWindow(const Context& context, const Place& place, SDL_Point ancho
       position_{anchor.x - opening_size.x / 2, anchor.y - opening_size.y / 2} {}
 
 const world::PlacedBuilding* MapWindow::building() const {
-    for (const world::PlacedBuilding& b : session_->world().region(place_.region).buildings())
-        if (b.x == place_.x && b.y == place_.y) return &b;
-    return nullptr;
+    return session_->world().region(place_.region).building_with_corner(place_.x, place_.y);
 }
 
 void MapWindow::layout(ui::Rect canvas) {

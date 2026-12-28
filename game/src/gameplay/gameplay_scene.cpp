@@ -3,13 +3,13 @@
 #include <imgui.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <iostream>
 #include <utility>
 
 #include "gameplay/building_hint.h"
 #include "gameplay/merchant_text.h"
+#include "render/area_overlay.h"
 #include "render/iso.h"
 #include "sim/game_session.h"
 #include "sim/trading.h"
@@ -25,11 +25,12 @@ namespace {
 constexpr float kPanSpeed = 600.0f;  // world-pixels/sec at zoom 1.0
 constexpr float kZoomStep = 0.1f;
 
-const std::string kDecorationSpritePrefix = "flor.";
-
-// Bridge deck sprites, each followed by a `world::bridge_variant`.
-const std::string kRoadDeckPrefix = "terrain.brid.";
-const std::string kRailDeckPrefix = "terrain.rbrd.";
+/// The pointer in the window.
+SDL_Point mouse_position() {
+    SDL_Point at{};
+    SDL_GetMouseState(&at.x, &at.y);
+    return at;
+}
 
 }  // namespace
 
@@ -47,6 +48,9 @@ GameplayScene::GameplayScene(SDL_Window* window,
       session_(&session),
       world_(&session.world()),
       view_sprites_(renderer, registry),
+      map_sprites_(renderer, registry),
+      map_renderer_(renderer, registry, session, map_sprites_),
+      map_labels_(renderer, registry, session, map_sprites_),
       region_view_(registry, view_sprites_),
       episode_view_(registry, view_sprites_),
       messages_(registry, view_sprites_, audio),
@@ -57,8 +61,6 @@ GameplayScene::GameplayScene(SDL_Window* window,
       routes_(renderer, registry, session, view_sprites_, ui_manager_, messages_, audio, keys),
       windows_({registry, session, view_sprites_, messages_, audio}, ui_manager_)
 {
-    load_sprites();
-
     dev_tools_.on_episode_selected = [this](const std::string& id) { dev_episode_ = id; };
     dev_tools_.on_region_selected = [this](int index) { activate_region(index); };
     dev_tools_.on_zoom_selected = [this](float zoom) { set_zoom_centered(zoom); };
@@ -260,7 +262,7 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
     // Region Map: the HUD bars stay up and come first.
     const bool consumed = ui_manager_.handle_event(ui_event);
     if (consumed) return true;
-    const world::Region& reg = world_->region(active_region_index_);
+    const world::Region& reg = active_region();
     const ui::Rect area = region_map_area();
     if (click) {
         const bool right = event.button.button == SDL_BUTTON_RIGHT;
@@ -310,7 +312,7 @@ void GameplayScene::build_world_views() {
 void GameplayScene::play_region_music() {
     const auto episode = registry_->episodes().find(session_->episode_id());
     if (episode == registry_->episodes().end()) return;
-    const std::string& id = world_->region(active_region_index_).id();
+    const std::string& id = active_region().id();
     for (const data::EpisodeRegion& region : episode->second.regions)
         if (session_->episode_id() + "_" + region.id == id) audio_->play_region_music(region.music);
 }
@@ -323,7 +325,7 @@ void GameplayScene::activate_region(int index) {
     advances_.set_region(index);
     if (reopen_menu) construction_.open_panel(ui_w_, ui_h_);
     windows_.close_all();
-    animations_.clear();
+    map_renderer_.reset_animations();
     const bool changed = index != active_region_index_;
     active_region_index_ = index;
     if (changed) play_region_music();
@@ -349,24 +351,8 @@ void GameplayScene::activate_region(int index) {
     }
 }
 
-render::TerrainRenderer& GameplayScene::active_terrain_renderer() const {
-    return *terrain_renderers_[active_region_index_];
-}
-
 GameplayScene::~GameplayScene() {
     ui_manager_.shutdown();
-}
-
-void GameplayScene::load_sprites() {
-    for (const data::SpriteEntry& entry : registry_->manifest().sprites) {
-        const bool decoration = entry.id.starts_with(kDecorationSpritePrefix);
-        const bool bridge = entry.id.starts_with(kRoadDeckPrefix) ||
-                            entry.id.starts_with(kRailDeckPrefix);
-        if (!decoration && !bridge) continue;
-        (decoration ? decoration_sprites_ : bridge_sprites_)
-            .emplace(entry.id, render::load_anchored_sprite(
-                                   renderer_, registry_->game_data_dir(), entry));
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -530,10 +516,10 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                 case input::Action::PanUp:    pan_up_    = down; return true;
                 case input::Action::PanDown:  pan_down_  = down; return true;
                 case input::Action::ToggleLabels:
-                    if (down && !event.key.repeat) name_labels_ = !name_labels_;
+                    if (down && !event.key.repeat) map_labels_.toggle_places();
                     return true;
                 case input::Action::ToggleMerchantNames:
-                    if (down && !event.key.repeat) merchant_names_ = !merchant_names_;
+                    if (down && !event.key.repeat) map_labels_.toggle_merchants();
                     return true;
                 default: break;
             }
@@ -542,32 +528,30 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
 
         case SDL_MOUSEMOTION:
             if (construction_.is_active()) {
-                const SDL_Point tile = pick_tile_from_mouse(event.motion.x, event.motion.y);
+                const world::Tile tile = terrain_view().tile_at({event.motion.x, event.motion.y});
                 construction_.on_mouse_move(tile.x, tile.y);
             }
             return false;  // don't consume — let camera hover work
 
         case SDL_MOUSEBUTTONDOWN: {
+            const SDL_Point screen{event.button.x, event.button.y};
+            const world::Tile tile = terrain_view().tile_at(screen);
             if (!construction_.is_active()) {
                 if (io.WantCaptureMouse || (SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL)))
                     break;
                 const std::optional<int> sent = dev_tools_.merchant_to_send();
                 if (sent && event.button.button == SDL_BUTTON_LEFT) {
-                    const SDL_Point tile = pick_tile_from_mouse(event.button.x, event.button.y);
                     session_->send_merchant(*sent, active_region_index_, tile.x, tile.y);
                     return true;
                 }
                 // Buildings open on a left click, signposts on a right one.
-                if (event.button.button == SDL_BUTTON_LEFT &&
-                    open_building_window_at(event.button.x, event.button.y))
+                if (event.button.button == SDL_BUTTON_LEFT && open_building_window_at(screen))
                     return true;
-                if (event.button.button == SDL_BUTTON_RIGHT &&
-                    open_signpost_window_at(event.button.x, event.button.y))
+                if (event.button.button == SDL_BUTTON_RIGHT && open_signpost_window_at(screen))
                     return true;
                 break;
             }
             if (io.WantCaptureMouse) return false;  // a click on a developer window
-            const SDL_Point tile = pick_tile_from_mouse(event.button.x, event.button.y);
             construction_.on_mouse_move(tile.x, tile.y);
             if (event.button.button == SDL_BUTTON_LEFT) construction_.on_left_click();
             else if (event.button.button == SDL_BUTTON_RIGHT) construction_.on_right_click();
@@ -626,7 +610,7 @@ void GameplayScene::update_audio(float dt) {
     if (view_ == View::Terrain) {
         SDL_Point window{};
         SDL_GetWindowSize(window_, &window.x, &window.y);
-        const SDL_Point centre = pick_tile_from_mouse(window.x / 2, window.y / 2);
+        const world::Tile centre = terrain_view().tile_at({window.x / 2, window.y / 2});
         audio_->set_listener(active_region_index_, static_cast<float>(centre.x),
                              static_cast<float>(centre.y));
     } else {
@@ -634,7 +618,7 @@ void GameplayScene::update_audio(float dt) {
     }
 
     std::vector<audio::Market> markets;
-    for (const world::PlacedBuilding& b : world_->region(active_region_index_).buildings()) {
+    for (const world::PlacedBuilding& b : active_region().buildings()) {
         if (b.radius == 0) continue;
         // Every market passes for a quiet one: how busy one is, and how far it
         // scatters its sounds, is not worked out.
@@ -662,9 +646,8 @@ void GameplayScene::render() {
         SDL_GetWindowSize(window_, &window_size.x, &window_size.y);
         construction_.render(camera_, active_terrain_renderer(), window_size);
         render_market_radii();
-        render_bridges();
-        render_decorations();
-        render_buildings();
+        map_renderer_.render(terrain_view(), construction_.planned_tiles(),
+                             construction_.pinned_building());
     }
 
     update_ui_layout();
@@ -672,8 +655,8 @@ void GameplayScene::render() {
     SDL_RenderSetScale(renderer_, scale, scale);
     switch (view_) {
         case View::Terrain:
-            render_name_labels();  // part of the map, under the HUD
-            render_merchant_names();
+            // Part of the map, under the HUD.
+            map_labels_.render(terrain_view(), ui_manager_.fonts(), scale);
             render_hud_overlay(ui_w_, ui_h_);  // before UI widgets so they draw on top
             dev_tools_.render_zoom_overlay(renderer_, ui_manager_.fonts(), camera_.zoom, ui_w_);
             ui_manager_.render();
@@ -708,382 +691,22 @@ void GameplayScene::render() {
                        session_->advances().ids(), session_->merchants()});
 }
 
-// ---------------------------------------------------------------------------
-// World rendering
-// ---------------------------------------------------------------------------
-
-void GameplayScene::draw_on_terrain(const render::AnchoredSprite& sprite, double tx, double ty,
-                                    SDL_Point offset) const {
-    render::draw_anchored(renderer_, camera_, sprite, static_cast<float>(tx),
-                          static_cast<float>(ty),
-                          active_terrain_renderer().sample_height(tx, ty), offset);
-}
-
-void GameplayScene::render_decorations() {
-    for (const world::Decoration& dec : world_->region(active_region_index_).decorations()) {
-        const auto it = decoration_sprites_.find(dec.sprite);
-        if (it == decoration_sprites_.end() || !it->second.texture.valid()) continue;
-        draw_on_terrain(it->second, dec.x, dec.y);
-    }
-}
-
-void GameplayScene::render_bridges() {
-    const world::Region& reg = world_->region(active_region_index_);
-    const world::PathwayPlan::Tiles* planned = construction_.planned_tiles();
-
-    struct Deck { int tx; int ty; float altitude; const render::AnchoredSprite* sprite; };
-    std::vector<Deck> decks;
-    for (int ty = 0; ty < reg.height(); ++ty) {
-        for (int tx = 0; tx < reg.width(); ++tx) {
-            const world::TileConnectivity* tile = &reg.connectivity_at(tx, ty);
-            if (planned) {
-                const auto found = planned->find(ty * reg.width() + tx);
-                if (found != planned->end()) tile = &found->second;
-            }
-            const int variant = world::bridge_variant(*tile);
-            if (variant == 0) continue;
-            const std::string id = (tile->rail ? kRailDeckPrefix : kRoadDeckPrefix) +
-                                   std::to_string(variant);
-            const auto it = bridge_sprites_.find(id);
-            if (it == bridge_sprites_.end() || !it->second.texture.valid()) continue;
-            // A bridge is level: its tiles share one altitude, whatever the
-            // ground below them does.
-            decks.push_back({tx, ty, static_cast<float>(tile->bridge), &it->second});
-        }
-    }
-    // Back to front, so that long decks overlap correctly.
-    std::sort(decks.begin(), decks.end(), [](const Deck& a, const Deck& b) {
-        return a.tx + a.ty < b.tx + b.ty;
-    });
-    for (const Deck& d : decks)
-        render::draw_anchored(renderer_, camera_, *d.sprite, static_cast<float>(d.tx),
-                              static_cast<float>(d.ty), d.altitude);
-}
-
-const render::AnchoredSprite* GameplayScene::building_sprite(const std::string& building_id) {
-    auto it = building_sprites_.find(building_id);
-    if (it == building_sprites_.end()) {
-        it = building_sprites_.emplace(building_id, render::AnchoredSprite{}).first;
-        const std::string sprite_id = "bldg." + building_id;
-        for (const data::SpriteEntry& sprite : registry_->manifest().sprites) {
-            if (sprite.id != sprite_id) continue;
-            it->second = render::load_anchored_sprite(renderer_, registry_->game_data_dir(), sprite);
-            break;
-        }
-    }
-    return it->second.texture.valid() ? &it->second : nullptr;
-}
-
-namespace {
-// A waving flag hangs still (frame 0) for 2 s, then loops frames 1..11.
-int waving_flag_frame(double ms) {
-    constexpr double kStartMs = 2000.0;
-    constexpr double kFrameMs = 100.0;
-    constexpr int kWaveFrames = 11;
-    if (ms < kStartMs) return 0;
-    return 1 + static_cast<int>(static_cast<long long>((ms - kStartMs) / kFrameMs) % kWaveFrames);
-}
-}  // namespace
-
-// A headquarters' flags always wave. A workshop's waves only while it is
-// producing.
-void GameplayScene::render_flags(const world::PlacedBuilding& building) {
-    const auto type = registry_->buildings().find(building.id);
-    if (type == registry_->buildings().end() || type->second.flags.empty()) return;
-    const bool waving =
-        type->second.type == "bdep" ||
-        session_->economy().producing(active_region_index_, building.x, building.y);
-    const int frame = waving ? waving_flag_frame(session_->animation_ms()) : 0;
-    const render::AnchoredSprite* sprite = building_sprite(
-        "flag.pla" + std::to_string(session_->colour_of(building.owner)) + "." +
-        std::to_string(frame));
-    if (!sprite) return;
-    for (const std::array<int, 2>& at : type->second.flags)
-        draw_on_terrain(*sprite, building.x, building.y, {at[0], at[1]});
-}
-
-int GameplayScene::animation_frame(const world::PlacedBuilding& building,
-                                   const std::string& sprite) {
-    const auto type = registry_->buildings().find(building.id);
-    if (type == registry_->buildings().end() || type->second.type != "bres") return 0;
-    const std::tuple<int, int, int> at{active_region_index_, building.x, building.y};
-    if (!session_->economy().producing(active_region_index_, building.x, building.y)) {
-        animations_.erase(at);  // it starts afresh when work does
-        return 0;
-    }
-
-    int frames = 1;
-    while (building_sprite(sprite + ".f" + std::to_string(frames))) ++frames;
-    if (frames == 1) return 0;
-
-    auto running = animations_.find(at);
-    // A script that plays once is run again for as long as work goes on.
-    if (running == animations_.end() || running->second.finished()) {
-        // The building's own script, else the one it names, else its
-        // category's, else the default.
-        const std::string tag = building.id.substr(building.id.find('.') + 1);
-        std::string script;
-        for (const std::string& name :
-             {tag, type->second.anim, type->second.category, std::string("defa")}) {
-            script = registry_->animation(name);
-            if (!script.empty()) break;
-        }
-        running = animations_
-                      .insert_or_assign(
-                          at, AnimScript(script, frames, session_->animation_ms()))
-                      .first;
-    }
-    return running->second.frame(session_->animation_ms(), animation_random_);
-}
-
-void GameplayScene::render_buildings() {
-    const world::Region& reg = world_->region(active_region_index_);
-
-    std::vector<world::PlacedBuilding> draws = reg.buildings();
-    constexpr int kNoFlags = -1;  // the pinned preview is not a building yet
-    if (const auto pinned = construction_.pinned_building()) {
-        draws.push_back(*pinned);
-        draws.back().owner = kNoFlags;
-    }
-    // Signposts are one-tile buildings whose art is shared by all cultures
-    // and picked by the way they face.
-    for (const world::SpecialPoint& sign : reg.special_points()) {
-        const std::string id = "cher." + sign.kind + ".rot" + std::to_string(sign.rotation);
-        draws.push_back({id, static_cast<int>(sign.x), static_cast<int>(sign.y), 1, 1});
-    }
-    // Back to front by the footprint's nearest corner.
-    std::stable_sort(draws.begin(), draws.end(),
-                     [](const world::PlacedBuilding& a, const world::PlacedBuilding& b) {
-                         return a.x + a.y + a.width + a.height < b.x + b.y + b.width + b.height;
-                     });
-    // A merchant goes just before the first building that stands in front of
-    // them: one whose footprint reaches past their tile both ways.
-    std::vector<std::vector<const sim::Merchant*>> before(draws.size() + 1);
-    for (const sim::Merchant& m : session_->merchants()) {
-        if (m.region != active_region_index_ || m.inside) continue;
-        // Boats sort as if further back, so that what overhangs the water
-        // covers them.
-        const double back = registry_->transporter(m.transporter).is_boat ? 3.0 : 0.0;
-        std::size_t at = 0;
-        while (at < draws.size() && !(m.x - back < draws[at].x + draws[at].width &&
-                                      m.y - back < draws[at].y + draws[at].height))
-            ++at;
-        before[at].push_back(&m);
-    }
-    for (std::size_t i = 0; i < draws.size(); ++i) {
-        for (const sim::Merchant* m : before[i]) render_merchant(*m);
-        const world::PlacedBuilding& b = draws[i];
-        const std::string facing = b.rotation ? ".rot" + std::to_string(b.rotation) : "";
-        std::string key = b.id + facing;
-        if (const int frame = animation_frame(b, key); frame > 0)
-            key += ".f" + std::to_string(frame);
-        if (const render::AnchoredSprite* sprite = building_sprite(key))
-            draw_on_terrain(*sprite, b.x, b.y);
-        if (b.owner != kNoFlags) render_flags(b);
-    }
-    for (const sim::Merchant* m : before[draws.size()]) render_merchant(*m);
-}
-
-void GameplayScene::render_merchant(const sim::Merchant& merchant) {
-    int frames = 1;
-    if (const auto* rows = registry_->unit_rows(merchant.transporter)) {
-        const auto row = rows->find("row0");
-        if (row != rows->end() && row->second.frames > 0) frames = row->second.frames;
-    }
-    const std::string id = "unit." + merchant.transporter + ".pla" +
-                           std::to_string(session_->colour_of(merchant.owner)) + ".row0.dir" +
-                           std::to_string(merchant.direction) + "." +
-                           std::to_string(merchant.frame % frames);
-    auto it = unit_sprites_.find(id);
-    if (it == unit_sprites_.end()) {
-        const data::SpriteEntry* entry = view_sprites_.entry(id);
-        it = unit_sprites_
-                 .emplace(id, entry ? render::load_anchored_sprite(
-                                          renderer_, registry_->game_data_dir(), *entry)
-                                    : render::AnchoredSprite{})
-                 .first;
-    }
-    if (it->second.texture.valid()) draw_on_terrain(it->second, merchant.x, merchant.y);
-}
-
-// The names of markets and, on signposts, of the regions they lead to. They do
-// not zoom with the map; each keeps the distance to the top of its sprite that
-// it has at 1:1.
-SDL_Point GameplayScene::name_label_origin(const render::BitmapFont& font, int tx, int ty,
-                                           const std::string& name,
-                                           const std::string& sprite_id) {
-    constexpr int kBoxH = 25;  // the text is centred in a box this tall
-    constexpr int kRise = 20;  // whose top is this far above the tile
-    constexpr int kLineH = 31;  // ascender 22 + descender 8 + 1
-    const float scale = view_scale();
-    const render::Vec2 p = camera_.tile_to_screen(
-        static_cast<float>(tx), static_cast<float>(ty),
-        active_terrain_renderer().sample_height(tx, ty));
-    float rise = kRise;
-    if (const render::AnchoredSprite* sprite = building_sprite(sprite_id))
-        rise -= sprite->anchor_y * (camera_.zoom / scale - 1.0f);
-    return {static_cast<int>(p.x / scale) - font.measure_text(name.c_str()) / 2,
-            static_cast<int>(p.y / scale - rise) + (kBoxH - kLineH) / 2 + font.ascender()};
-}
-
-void GameplayScene::render_name_labels() {
-    render::BitmapFont* font = ui_manager_.fonts().get("clea", 14);
-    const auto episode = registry_->episodes().find(session_->episode_id());
-    if (!name_labels_ || !font) return;
-
-    const auto label = [&](int tx, int ty, const std::string& name, const std::string& sprite_id) {
-        const auto [x, baseline] = name_label_origin(*font, tx, ty, name, sprite_id);
-        for (int dx : {-1, 1})
-            font->draw_text(renderer_, name.c_str(), x + dx, baseline, {0, 0, 0, 255});
-        font->draw_text(renderer_, name.c_str(), x, baseline, {255, 255, 255, 255});
-    };
-
-    const world::Region& region = world_->region(active_region_index_);
-    for (const world::PlacedBuilding& b : region.buildings())
-        if (!b.name.empty()) label(b.x, b.y, b.name, "bldg." + b.id);
-
-    if (episode == registry_->episodes().end()) return;
-    for (const world::SpecialPoint& point : region.special_points()) {
-        const auto sign = episode->second.signs.find(point.id);
-        if (sign == episode->second.signs.end()) continue;
-        const auto mate = world_->find_signpost(sign->second.mate);
-        if (!mate) continue;
-        label(static_cast<int>(point.x), static_cast<int>(point.y),
-              world_->region(mate->region).name(),
-              "cher." + point.kind + ".rot" + std::to_string(point.rotation));
-    }
-}
-
-// Each merchant's name in their family's colour, kept at its size like the
-// other map names. Those inside a market are listed beside its name.
-void GameplayScene::render_merchant_names() {
-    constexpr int kBoxH = 25;
-    constexpr int kColumnGap = 5;  // between a market's name and its column
-    constexpr int kRise = 60;  // the box's top is this far above the merchant
-    // By family colour, 0 being none.
-    constexpr SDL_Color kColours[] = {{192, 192, 192, 255}, {240, 208, 0, 255},
-                                      {240, 64, 64, 255},   {124, 124, 253, 255},
-                                      {112, 240, 240, 255}};
-    constexpr int kDarkColour = 3;  // edged in grey, as black would not set it off
-    render::BitmapFont* font = ui_manager_.fonts().get("clea", 10);
-    if (!merchant_names_ || !font) return;
-
-    const float scale = view_scale();
-    const int line_h = font->ascender() + font->descender() + 1;
-    render::BitmapFont* title = ui_manager_.fonts().get("clea", 14);
-    const world::Region& region = world_->region(active_region_index_);
-    std::map<const sim::Market*, int> listed;  // names already in each market's column
-    for (const sim::Merchant& m : session_->merchants()) {
-        if (m.region != active_region_index_) continue;
-        const int colour = session_->colour_of(m.owner);
-        if (colour < 0 || colour >= static_cast<int>(std::size(kColours))) continue;
-        int x = 0, baseline = 0;
-        const sim::Market* market = sim::market_of(session_->economy(), m);
-        if (market && title) {
-            std::string name, sprite;
-            for (const world::PlacedBuilding& b : region.buildings()) {
-                if (b.x != market->x || b.y != market->y) continue;
-                name = b.name;
-                sprite = "bldg." + b.id;
-            }
-            const SDL_Point at =
-                name_label_origin(*title, market->x, market->y, name, sprite);
-            x = at.x + title->measure_text(name.c_str()) + kColumnGap;
-            baseline = at.y - title->ascender() + listed[market]++ * ui::cell_height(*font) +
-                       font->ascender();
-        } else {
-            const render::Vec2 p = camera_.tile_to_screen(
-                static_cast<float>(m.x), static_cast<float>(m.y),
-                active_terrain_renderer().sample_height(m.x, m.y));
-            x = static_cast<int>(p.x / scale) - font->measure_text(m.name.c_str()) / 2;
-            // Keeps its distance from the merchant's head, about 30 above the ground.
-            const float rise = kRise + 30 * (camera_.zoom / scale - 1.0f);
-            baseline = static_cast<int>(p.y / scale - rise) + (kBoxH - line_h) / 2 +
-                       font->ascender();
-        }
-        const SDL_Color edge = colour == kDarkColour ? SDL_Color{64, 64, 64, 255}
-                                                     : SDL_Color{0, 0, 0, 255};
-        for (int dx : {-1, 1})
-            font->draw_text(renderer_, m.name.c_str(), x + dx, baseline, edge);
-        font->draw_text(renderer_, m.name.c_str(), x, baseline, kColours[colour]);
-    }
-}
-
-const sim::Merchant* GameplayScene::hovered_merchant() const {
-    if (view_ != View::Terrain || !pointer_on_map()) return nullptr;
-    int x = 0, y = 0;
-    SDL_GetMouseState(&x, &y);
-    const float wx = x / camera_.zoom + camera_.world_pixel_offset.x;
-    const float wy = y / camera_.zoom + camera_.world_pixel_offset.y;
-    for (const sim::Merchant& m : session_->merchants()) {
-        if (m.region != active_region_index_ || m.inside) continue;
-        // Undo the tile's own height to test whether it is under the point.
-        const float altitude = active_terrain_renderer().sample_height(m.tile.x, m.tile.y);
-        const render::Vec2 tile =
-            render::world_to_tile(wx, wy + altitude * render::kPixelsPerAltiUnit);
-        if (static_cast<int>(std::floor(tile.x)) == m.tile.x &&
-            static_cast<int>(std::floor(tile.y)) == m.tile.y)
-            return &m;
-    }
-    return nullptr;
-}
-
-const world::SpecialPoint* GameplayScene::signpost_at(int screen_x, int screen_y) const {
-    const world::Region& reg = world_->region(active_region_index_);
-    const float wx = screen_x / camera_.zoom + camera_.world_pixel_offset.x;
-    const float wy = screen_y / camera_.zoom + camera_.world_pixel_offset.y;
-    for (const world::SpecialPoint& point : reg.special_points()) {
-        const int tx = static_cast<int>(point.x);
-        const int ty = static_cast<int>(point.y);
-        // Undo the signpost's own height to test whether its tile is under the point.
-        const float altitude = active_terrain_renderer().sample_height(tx, ty);
-        const render::Vec2 tile =
-            render::world_to_tile(wx, wy + altitude * render::kPixelsPerAltiUnit);
-        if (static_cast<int>(std::floor(tile.x)) == tx &&
-            static_cast<int>(std::floor(tile.y)) == ty)
-            return &point;
-    }
-    return nullptr;
-}
-
 SDL_Point GameplayScene::canvas_position(int tx, int ty) const {
-    const render::Vec2 p = camera_.tile_to_screen(
-        static_cast<float>(tx), static_cast<float>(ty),
-        active_terrain_renderer().sample_height(tx, ty));
+    const render::Vec2 p = terrain_view().screen_position(tx, ty);
     const float scale = view_scale();
     return {static_cast<int>(p.x / scale), static_cast<int>(p.y / scale)};
 }
 
-bool GameplayScene::open_signpost_window_at(int screen_x, int screen_y) {
-    const world::SpecialPoint* point = signpost_at(screen_x, screen_y);
+bool GameplayScene::open_signpost_window_at(SDL_Point screen) {
+    const world::SpecialPoint* point = terrain_view().signpost_at(screen);
     if (!point) return false;
-    const int tx = static_cast<int>(point->x), ty = static_cast<int>(point->y);
+    const auto [tx, ty] = world::tile_of(point->x, point->y);
     return windows_.open_signpost(active_region_index_, tx, ty, canvas_position(tx, ty),
                                   {ui_w_, ui_h_});
 }
 
-const world::PlacedBuilding* GameplayScene::building_at(int screen_x, int screen_y) const {
-    const world::Region& reg = world_->region(active_region_index_);
-    const float wx = screen_x / camera_.zoom + camera_.world_pixel_offset.x;
-    const float wy = screen_y / camera_.zoom + camera_.world_pixel_offset.y;
-    for (const world::PlacedBuilding& b : reg.buildings()) {
-        for (int ty = b.y; ty < b.y + b.height; ++ty) {
-            for (int tx = b.x; tx < b.x + b.width; ++tx) {
-                // Undo the tile's own height to test whether it is under the point.
-                const float altitude = active_terrain_renderer().sample_height(tx, ty);
-                const render::Vec2 tile = render::world_to_tile(
-                    wx, wy + altitude * render::kPixelsPerAltiUnit);
-                if (static_cast<int>(std::floor(tile.x)) == tx &&
-                    static_cast<int>(std::floor(tile.y)) == ty)
-                    return &b;
-            }
-        }
-    }
-    return nullptr;
-}
-
-bool GameplayScene::open_building_window_at(int screen_x, int screen_y) {
-    const world::PlacedBuilding* b = building_at(screen_x, screen_y);
+bool GameplayScene::open_building_window_at(SDL_Point screen) {
+    const world::PlacedBuilding* b = terrain_view().building_at(screen);
     return b && windows_.open_building(active_region_index_, b->x, b->y,
                                        canvas_position(b->x, b->y), {ui_w_, ui_h_});
 }
@@ -1092,69 +715,50 @@ std::optional<SDL_Point> GameplayScene::pointer_on_map() const {
     if (view_ == View::Episode || construction_.is_active() || question_open() ||
         ImGui::GetIO().WantCaptureMouse || SDL_GetMouseFocus() != window_)
         return std::nullopt;
-    int x = 0, y = 0;
-    SDL_GetMouseState(&x, &y);
+    const SDL_Point mouse = mouse_position();
     const float scale = view_scale();
-    const int ux = static_cast<int>(x / scale), uy = static_cast<int>(y / scale);
+    const int ux = static_cast<int>(mouse.x / scale), uy = static_cast<int>(mouse.y / scale);
     // Not through the bars, an open dropdown or a window.
     if (uy < ui::HudBars::kTopBarH || uy >= ui_h_ - ui::HudBars::kBottomBarH ||
         hud_ptr_->wants_event_priority() || windows_.covers(ux, uy))
         return std::nullopt;
     if (view_ == View::Terrain ? ux < panel_right()
-                               : region_view_.on_key(world_->region(active_region_index_),
-                                                     region_map_area(), ux, uy))
+                               : region_view_.on_key(active_region(), region_map_area(), ux, uy))
         return std::nullopt;
     return SDL_Point{ux, uy};
 }
 
+std::optional<world::Tile> GameplayScene::region_map_tile(SDL_Point pointer) const {
+    return region_view_.tile_at(active_region(), active_terrain_renderer(), region_map_area(),
+                                pointer.x, pointer.y);
+}
+
 const world::PlacedBuilding* GameplayScene::hovered_building() const {
-    const std::optional<SDL_Point> at = pointer_on_map();
-    if (!at) return nullptr;
-    if (view_ == View::Terrain) {
-        int x = 0, y = 0;
-        SDL_GetMouseState(&x, &y);
-        return building_at(x, y);
-    }
-    const world::Region& reg = world_->region(active_region_index_);
-    const auto tile = region_view_.tile_at(reg, active_terrain_renderer(), region_map_area(),
-                                           at->x, at->y);
-    if (!tile) return nullptr;
-    for (const world::PlacedBuilding& b : reg.buildings())
-        if (tile->x >= b.x && tile->x < b.x + b.width && tile->y >= b.y &&
-            tile->y < b.y + b.height)
-            return &b;
-    return nullptr;
+    const std::optional<SDL_Point> pointer = pointer_on_map();
+    if (!pointer) return nullptr;
+    if (view_ == View::Terrain) return terrain_view().building_at(mouse_position());
+    const auto tile = region_map_tile(*pointer);
+    return tile ? active_region().building_at(tile->x, tile->y) : nullptr;
 }
 
 const world::SpecialPoint* GameplayScene::hovered_signpost() const {
-    const std::optional<SDL_Point> at = pointer_on_map();
-    if (!at) return nullptr;
-    if (view_ == View::Terrain) {
-        int x = 0, y = 0;
-        SDL_GetMouseState(&x, &y);
-        return signpost_at(x, y);
-    }
-    const world::Region& reg = world_->region(active_region_index_);
-    const auto tile = region_view_.tile_at(reg, active_terrain_renderer(), region_map_area(),
-                                           at->x, at->y);
-    if (!tile) return nullptr;
-    for (const world::SpecialPoint& point : reg.special_points())
-        if (static_cast<int>(point.x) == tile->x && static_cast<int>(point.y) == tile->y)
-            return &point;
-    return nullptr;
+    const std::optional<SDL_Point> pointer = pointer_on_map();
+    if (!pointer) return nullptr;
+    if (view_ == View::Terrain) return terrain_view().signpost_at(mouse_position());
+    const auto tile = region_map_tile(*pointer);
+    return tile ? active_region().signpost_at(tile->x, tile->y) : nullptr;
 }
 
-const world::PlacedBuilding* GameplayScene::hovered_market() const {
-    const world::PlacedBuilding* b = hovered_building();
-    return b && b->radius != 0 ? b : nullptr;
+const sim::Merchant* GameplayScene::hovered_merchant() const {
+    if (view_ != View::Terrain || !pointer_on_map()) return nullptr;
+    return terrain_view().merchant_at(mouse_position(), session_->merchants());
 }
 
 void GameplayScene::update_hint() {
     if (view_ == View::Episode) return;
-    int x = 0, y = 0;
-    SDL_GetMouseState(&x, &y);
+    const SDL_Point mouse = mouse_position();
     const float scale = view_scale();
-    const int ux = static_cast<int>(x / scale), uy = static_cast<int>(y / scale);
+    const int ux = static_cast<int>(mouse.x / scale), uy = static_cast<int>(mouse.y / scale);
 
     // Whatever is on top of the map speaks first: a window, then the map's keys or
     // the side panel.
@@ -1162,7 +766,7 @@ void GameplayScene::update_hint() {
     if (windows_.covers(ux, uy)) {
         hint = windows_.hint(ux, uy);
     } else if (view_ == View::Region) {
-        hint = region_view_.hint(world_->region(active_region_index_), region_map_area(), ux, uy);
+        hint = region_view_.hint(active_region(), region_map_area(), ux, uy);
     } else {
         for (const ModePanel& entry : side_panels_)
             if (hint.empty()) hint = entry.panel->hint(ux, uy);
@@ -1173,42 +777,24 @@ void GameplayScene::update_hint() {
         else if (const world::PlacedBuilding* b = hovered_building())
             hint = building_hint(*registry_, session_->economy(), active_region_index_, *b);
         else if (const world::SpecialPoint* point = hovered_signpost())
-            hint = signpost_hint(*registry_, world_->region(active_region_index_), *point);
+            hint = signpost_hint(*registry_, active_region(), *point);
     }
     hud_ptr_->set_tooltip(std::move(hint));
 }
 
 void GameplayScene::render_market_radii() {
     std::vector<render::OverlayTileSet> overlays;
-    if (const world::PlacedBuilding* b = hovered_market()) {
-        render::OverlayTileSet set;
-        set.anchor_tx = b->x;
-        set.anchor_ty = b->y;
-        set.footprint_w = b->width;
-        set.footprint_h = b->height;
-        set.exclusion_shape_id = b->radius;
-        set.show_footprint = false;
-        set.radius_color = render::kOverlayMarketRadius;
-        overlays.push_back(set);
-    }
+    if (const world::PlacedBuilding* b = hovered_building(); b && b->radius != 0)
+        overlays.push_back(render::radius_overlay(*b, b->radius, render::kOverlayMarketRadius));
     for (const MapWindow* window : windows_.windows()) {
         const int radius = window->previewed_radius();
         const MapWindow::Place& place = window->place();
         if (radius == 0 || place.region != active_region_index_) continue;
-        for (const world::PlacedBuilding& b : world_->region(place.region).buildings()) {
-            if (b.x != place.x || b.y != place.y || b.radius == 0) continue;
-            render::OverlayTileSet set;
-            set.anchor_tx = b.x;
-            set.anchor_ty = b.y;
-            set.footprint_w = b.width;
-            set.footprint_h = b.height;
-            set.exclusion_shape_id = radius;
-            set.show_footprint = false;
-            overlays.push_back(set);
-        }
+        if (const world::PlacedBuilding* market =
+                active_region().building_with_corner(place.x, place.y))
+            overlays.push_back(render::radius_overlay(*market, radius, render::kOverlayExclusion));
     }
-    if (!overlays.empty())
-        upgrade_overlay_.render(renderer_, camera_, active_terrain_renderer(), overlays);
+    render::render_area_overlays(renderer_, camera_, active_terrain_renderer(), overlays);
 }
 
 void GameplayScene::set_zoom_centered(float new_zoom) {
@@ -1241,39 +827,6 @@ void GameplayScene::render_hud_overlay(int screen_right, int screen_bottom) {
     const int baseline = box_y + (kBoxH - ui::cell_height(*font)) / 2 + font->ascender();
     font->draw_text_shadowed(renderer_, text.c_str(), x, baseline, {255, 204, 0, 255},
                              {0, 0, 0, 255}, 2, 2);
-}
-
-SDL_Point GameplayScene::pick_tile_from_mouse(int screen_x, int screen_y) const {
-    // screen → world (inverse camera projection). Only world-Y carries the
-    // terrain-height displacement — the mesh shifts each vertex up by
-    // height·kPixelsPerAltiUnit before zoom (see terrain_renderer.cpp /
-    // area_overlay.cpp); world-X is unaffected.
-    const float wx = static_cast<float>(screen_x) / camera_.zoom
-                     + camera_.world_pixel_offset.x;
-    const float wy = static_cast<float>(screen_y) / camera_.zoom
-                     + camera_.world_pixel_offset.y;
-
-    // Pick as if the ground were flat, then correct for its height.
-    render::Vec2 tile = render::world_to_tile(wx, wy);
-
-    // The surface point under the cursor was drawn at world-Y `wy` after its
-    // height was subtracted, so its own world-Y is `wy + height·k`. Pick again
-    // with that until the tile stops changing, which takes 1-2 steps on smooth
-    // terrain.
-    for (int i = 0; i < 3; ++i) {
-        const int stx = static_cast<int>(std::floor(tile.x));
-        const int sty = static_cast<int>(std::floor(tile.y));
-        const float h = active_terrain_renderer().sample_height(
-            static_cast<double>(stx) + 0.5, static_cast<double>(sty) + 0.5);
-        const render::Vec2 next = render::world_to_tile(
-            wx, wy + h * render::kPixelsPerAltiUnit);
-        const bool stable = static_cast<int>(std::floor(next.x)) == stx &&
-                            static_cast<int>(std::floor(next.y)) == sty;
-        tile = next;
-        if (stable) break;
-    }
-
-    return {static_cast<int>(std::floor(tile.x)), static_cast<int>(std::floor(tile.y))};
 }
 
 }  // namespace opente::gameplay

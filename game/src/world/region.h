@@ -3,16 +3,16 @@
 // A loaded `game_data/maps/<id>.json` -- terrain grid plus static decorations/cities/regions. 
 // See spec/world-and-maps.md "Map data".
 
-#include <array>
 #include <cstdint>
 #include <filesystem>
-#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "world/map_data.h"
+#include "world/terrain.h"
+#include "world/tile.h"
 
 namespace opente::world {
 
@@ -50,9 +50,6 @@ inline int bridge_variant(const TileConnectivity& c) {
     return pack_cardinals(c.trail ? c.trail : c.road ? c.road : c.rail) + c.bridge_aux;
 }
 
-/// The terrain page of open sea.
-inline constexpr int kOpenSeaPage = 2;
-
 /// Small terrain-type enum (world-and-maps.md).
 /// Values are the bytes stored in `terrain.data` after RLE decoding -- see
 /// `tools/extractor/maps/region.py`'s `_TERRAIN_TYPES` (must stay in sync).
@@ -79,6 +76,12 @@ struct PlacedBuilding {
     int owner = 0;   // the family's `play` record number (1-4); 0 = unowned
     int rotation = 0;  // which way it faces, 0-3
     std::string name = {};  // a market's own name; empty for anything else
+
+    bool covers(int tx, int ty) const {
+        return tx >= x && ty >= y && tx < x + width && ty < y + height;
+    }
+    /// The middle tile, which a market's radius is measured from.
+    Tile centre() const { return {x + width / 2, y + height / 2}; }
 };
 
 class Region {
@@ -106,11 +109,15 @@ public:
     /// Raw `mapp.terr` byte: low nibble = terrain page, bit 0x40 = water.
     std::uint8_t terr_at(int tx, int ty) const { return terr_[static_cast<std::size_t>(ty) * width_ + tx]; }
 
-    /// The terrain page (0-15) of a tile.
+    /// The terrain page (0-15) of a tile; see world/terrain.h.
     int terrain_page(int tx, int ty) const { return terr_at(tx, ty) & 0x0f; }
 
     /// Whether a tile holds any water: sea, river or shore.
     bool is_water(int tx, int ty) const { return (terr_at(tx, ty) & 0x40) != 0; }
+
+    bool is_open_sea(int tx, int ty) const { return terrain_page(tx, ty) == kOpenSeaPage; }
+    /// Whether open sea lies along any of a tile's four sides.
+    bool sea_beside(int tx, int ty) const;
 
     /// The map's base `alti` value, used to position the starry backdrop and build the edge skirt.
     std::uint8_t sea_level() const { return sea_level_; }
@@ -139,14 +146,24 @@ public:
     void clear_decorations(int tx, int ty);
 
     const std::vector<PlacedBuilding>& buildings() const { return buildings_; }
-    void add_building(PlacedBuilding building) { buildings_.push_back(std::move(building)); }
-    /// Removes the building at `index` in `buildings()`; later ones move down.
-    void remove_building(std::size_t index) {
-        buildings_.erase(buildings_.begin() + static_cast<std::ptrdiff_t>(index));
-    }
+    /// The building that covers a tile, or null.
+    const PlacedBuilding* building_at(int tx, int ty) const;
+    /// The building whose top tile this is, or null. No two share one, so it
+    /// tells a region's buildings apart.
+    const PlacedBuilding* building_with_corner(int tx, int ty) const;
 
-    /// The building at `index` passes to another family.
-    void set_owner(std::size_t index, int owner) { buildings_[index].owner = owner; }
+    // Any change to the buildings may move those in the list.
+
+    void add_building(PlacedBuilding building) { buildings_.push_back(std::move(building)); }
+    /// Removes every building that `unwanted(building)` is true of.
+    template <class Predicate>
+    void remove_buildings(Predicate unwanted) { std::erase_if(buildings_, unwanted); }
+    /// Removes the building whose top tile this is, if there is one.
+    void remove_building(int tx, int ty) {
+        remove_buildings([&](const PlacedBuilding& b) { return b.x == tx && b.y == ty; });
+    }
+    /// Passes the building whose top tile this is to another family.
+    void set_owner(int tx, int ty, int owner);
 
     /// Changes the terrain page (low nibble of `terr`) of a tile.
     void set_ground(int tx, int ty, int page) {
@@ -163,20 +180,13 @@ public:
 
     const std::vector<Decoration>& decorations() const { return decorations_; }
     const std::vector<City>& cities() const { return cities_; }
+    /// Names for markets that cannot be named after a city, in order of use.
+    const std::vector<std::string>& spare_city_names() const { return spare_city_names_; }
     const std::vector<SpecialPoint>& special_points() const { return special_points_; }
-
-    /// Gives the market at `index` in `buildings()` its name, from the nearest
-    /// city. A name, once given, is not given again.
-    void name_market(std::size_t index, int city_reach);
-
-    /// The words the eight compass forms of a city's name are made from, each
-    /// with a `[1]` for the city: north first, then clockwise.
-    void set_direction_formats(std::array<std::string, 8> formats) {
-        direction_formats_ = std::move(formats);
-    }
+    /// The signpost on a tile, or null.
+    const SpecialPoint* signpost_at(int tx, int ty) const;
 
 private:
-    std::string next_market_name(const PlacedBuilding& market, int city_reach);
     std::string id_;
     std::string name_;
     std::string episode_;
@@ -194,10 +204,6 @@ private:
     std::vector<PlacedBuilding> buildings_;
     std::vector<City> cities_;
     std::vector<std::string> spare_city_names_;
-    std::size_t spare_names_taken_ = 0;
-    // City and form (-1 its plain name, 0-7 a compass form) already in use.
-    std::set<std::pair<std::size_t, int>> names_taken_;
-    std::array<std::string, 8> direction_formats_;
     std::vector<SpecialPoint> special_points_;
     std::vector<BuildingSite> sites_;
 };

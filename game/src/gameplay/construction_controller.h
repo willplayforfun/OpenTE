@@ -131,7 +131,6 @@ private:
     bool cursor_valid_ = false;  // whether a click there would be accepted
 
     render::AnchoredSprite path_marker_;
-    render::AreaOverlayRenderer overlay_renderer_;
 };
 
 }  // namespace opente::gameplay

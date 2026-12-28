@@ -10,6 +10,7 @@
 
 #include "data/types.h"
 #include "world/region.h"
+#include "world/tile.h"
 
 namespace opente::world {
 
@@ -23,24 +24,11 @@ Network network_for(const std::string& path_type);
 /// travellers on `network`.
 bool accepts(const std::string& category, Network network);
 
-struct Tile {
-    int x = 0;
-    int y = 0;
-    bool operator==(const Tile& other) const { return x == other.x && y == other.y; }
-    bool operator!=(const Tile& other) const { return !(*this == other); }
-};
-
-/// A map position in tiles; tile (i, j) covers [i, i+1).
-struct Point {
-    double x = 0;
-    double y = 0;
-};
-
-inline Tile tile_of(double x, double y) { return {static_cast<int>(x), static_cast<int>(y)}; }
-
-/// The direction, 0..7 (0 = north-west, then clockwise to 7 = west), of a step
-/// of `dx`, `dy` tiles.
+/// The direction (see world/tile.h) of a step of `dx`, `dy` tiles.
 int map_direction(double dx, double dy);
+
+/// Whether a traveller off any path may walk onto this tile from anywhere.
+bool open_ground(const Region& region, Tile tile);
 
 /// The tiles from `start` (left out) to `goal` for a traveller on `network`;
 /// empty if it is already there, nothing if there is no way.

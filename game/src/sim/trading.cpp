@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "data/building_id.h"
+
 namespace opente::sim {
 
 namespace {
@@ -12,11 +14,6 @@ constexpr int kFamineRelief = 6;
 constexpr int kPriceGouging = 7;
 constexpr int kMarketeering = 8;
 constexpr int kHonestReputation = 9;
-
-std::string tag_of(const std::string& id) {
-    const auto dot = id.rfind('.');
-    return dot == std::string::npos ? id : id.substr(dot + 1);
-}
 
 const data::TransporterEpisodeStats* stats_of(const data::DataRegistry& registry,
                                               const std::string& episode,
@@ -32,18 +29,12 @@ world::Network network_of(const TravelMap& map, const std::string& transporter) 
     return stats ? world::network_for(stats->path_type) : world::Network::Ground;
 }
 
-const world::PlacedBuilding* building_at(const world::Region& region, int x, int y) {
-    for (const world::PlacedBuilding& b : region.buildings())
-        if (b.x == x && b.y == y) return &b;
-    return nullptr;
-}
-
 /// A building of the market with this tag, or null.
 const world::PlacedBuilding* building_of(const TravelMap& map, const Market& market,
                                          const std::string& tag) {
     for (const Member& member : market.members)
-        if (tag_of(member.id) == tag)
-            return building_at(map.world.region(market.region), member.x, member.y);
+        if (data::building_tag(member.id) == tag)
+            return map.world.region(market.region).building_with_corner(member.x, member.y);
     return nullptr;
 }
 
@@ -70,7 +61,7 @@ world::Tile standing_tile(const world::Region& region, world::Network network,
 std::string market_name(const world::World& world, const data::DataRegistry& registry,
                         const Economy& economy, const MarketRef& market) {
     const world::PlacedBuilding* b =
-        building_at(world.region(market.region), market.x, market.y);
+        world.region(market.region).building_with_corner(market.x, market.y);
     if (b && !b->name.empty()) return b->name;
     const Market* hub = economy.market_hub(market.region, market.x, market.y);
     return hub ? registry.building(hub->id).name : std::string();
@@ -82,7 +73,7 @@ bool has_depot(const data::DataRegistry& registry, const std::string& episode,
     if (!stats) return false;
     if (stats->site == "none") return true;
     return std::any_of(market.members.begin(), market.members.end(),
-                       [&](const Member& m) { return tag_of(m.id) == stats->site; });
+                       [&](const Member& m) { return data::building_tag(m.id) == stats->site; });
 }
 
 const world::PlacedBuilding* stopping_place(const TravelMap& map, const Economy& economy,
@@ -90,6 +81,7 @@ const world::PlacedBuilding* stopping_place(const TravelMap& map, const Economy&
                                             const std::string& transporter) {
     const Market* found = economy.market_hub(market.region, market.x, market.y);
     if (!found) return nullptr;
+    const world::Region& region = map.world.region(market.region);
     const auto* stats = stats_of(map.registry, map.episode, transporter);
     if (stats) {
         const std::string site = stats->site == "none" ? "cara" : stats->site;
@@ -99,11 +91,11 @@ const world::PlacedBuilding* stopping_place(const TravelMap& map, const Economy&
     const world::Network network = network_of(map, transporter);
     for (const Member& member : found->members) {
         const data::Building& type = map.registry.building(member.id);
-        if (type.type == "bdep" && tag_of(member.id) != "head" &&
+        if (type.type == "bdep" && data::building_tag(member.id) != "head" &&
             world::accepts(type.category, network))
-            return building_at(map.world.region(market.region), member.x, member.y);
+            return region.building_with_corner(member.x, member.y);
     }
-    return building_at(map.world.region(market.region), market.x, market.y);
+    return region.building_with_corner(market.x, market.y);
 }
 
 bool markets_linked(const TravelMap& map, const Economy& economy, const MarketRef& from,

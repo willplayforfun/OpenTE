@@ -4,10 +4,10 @@
 #include <exception>
 #include <iostream>
 
+#include "data/building_id.h"
 #include "sim/population.h"
 #include "sim/travel.h"
 #include "world/placement.h"
-#include "world/radius_shapes.h"
 
 namespace opente::sim {
 
@@ -59,15 +59,9 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
     session->economy_ = Economy(registry, settings.episode_id);
     session->economy_.set_player(session->human().number);
     for (int i = 0; i < session->world_.region_count(); ++i) {
-        world::Region& region = session->world_.region(i);
-        std::array<std::string, 8> forms;
-        const char* directions[8] = {"nort", "noea", "east", "soea",
-                                     "sout", "sowe", "west", "nowe"};
-        for (std::size_t d = 0; d < forms.size(); ++d)
-            forms[d] = registry.text(std::string("uist.dirs.") + directions[d], "[1]");
-        region.set_direction_formats(std::move(forms));
-        populate(region, registry, session->quotas(i), session->technologies_,
-                 session->random_);
+        session->market_names_.emplace_back(registry);
+        populate(session->world_.region(i), registry, session->quotas(i),
+                 session->technologies_, session->random_);
     }
     session->populated_ = true;
     return session;
@@ -187,10 +181,8 @@ const char* GameSession::hire_merchant(int candidate) {
     if (price > money()) return "monh";
 
     world::Region& map = world_.region(home_.region);
-    const world::PlacedBuilding* head = nullptr;
-    for (const world::PlacedBuilding& b : map.buildings())
-        if (b.x == home_.x && b.y == home_.y && b.owner == human().number) head = &b;
-    if (!head) return "spot";
+    const world::PlacedBuilding* head = map.building_with_corner(home_.x, home_.y);
+    if (!head || head->owner != human().number) return "spot";
     const std::optional<world::Tile> tile =
         tile_beside(map, home_.region, *head, merchants_, random_);
     if (!tile) return "spot";
@@ -418,22 +410,14 @@ bool GameSession::knows_transporter(const data::Transporter& type) const {
 
 bool GameSession::water_in_radius(const MarketRef& market, bool canals) const {
     const world::Region& region = world_.region(market.region);
-    for (const world::PlacedBuilding& b : region.buildings()) {
-        if (b.x != market.x || b.y != market.y || b.radius == 0) continue;
-        const world::RowExtent* rows = world::radius_rows(b.radius);
-        if (!rows) return false;
-        const int cx = b.x + b.width / 2;
-        const int cy = b.y + b.height / 2;
-        for (int row = 0; row < 2 * b.radius; ++row) {
-            const int y = cy + row - b.radius;
-            for (int x = cx + rows[row].min_dx; x <= cx + rows[row].max_dx; ++x) {
-                if (!region.contains(x, y)) continue;
-                if (region.is_water(x, y) || (canals && region.connectivity_at(x, y).canal))
-                    return true;
-            }
-        }
-    }
-    return false;
+    const world::PlacedBuilding* hub = region.building_with_corner(market.x, market.y);
+    if (!hub) return false;
+    const std::vector<world::Tile> tiles = world::radius_tiles(*hub);
+    return std::any_of(tiles.begin(), tiles.end(), [&](world::Tile tile) {
+        return region.contains(tile.x, tile.y) &&
+               (region.is_water(tile.x, tile.y) ||
+                (canals && region.connectivity_at(tile.x, tile.y).canal));
+    });
 }
 
 std::vector<std::string> GameSession::depotless_transporters(const Route& route,
@@ -511,24 +495,20 @@ bool GameSession::can_build(const std::string& building) const {
 }
 
 std::optional<Upgrade> GameSession::upgrade_for(int region, int x, int y) const {
-    for (const world::PlacedBuilding& b : world_.region(region).buildings()) {
-        if (b.x != x || b.y != y || b.radius == 0) continue;
-        const auto dot = b.id.find('.');
-        const std::string culture = b.id.substr(0, dot);
-        const std::string tier = b.id.substr(dot + 1);
-        const std::string next = tier == "trad"   ? "mark"
-                                 : tier == "mark" ? "baza"
-                                 : tier == "baza" ? "empo"
-                                                  : "";
-        const auto now = registry_->buildings().find(b.id);
-        const auto then = registry_->buildings().find(culture + "." + next);
-        if (next.empty() || now == registry_->buildings().end() ||
-            then == registry_->buildings().end() || !can_build(next))
-            return std::nullopt;
-        return Upgrade{next, then->first,
-                       then->second.build_cost - now->second.build_cost};
-    }
-    return std::nullopt;
+    const world::PlacedBuilding* market = world_.region(region).building_with_corner(x, y);
+    if (!market || market->radius == 0) return std::nullopt;
+    const std::string tier = data::building_tag(market->id);
+    const std::string next = tier == "trad"   ? "mark"
+                             : tier == "mark" ? "baza"
+                             : tier == "baza" ? "empo"
+                                              : "";
+    const auto now = registry_->buildings().find(market->id);
+    const auto then =
+        registry_->buildings().find(data::building_culture(market->id) + "." + next);
+    if (next.empty() || now == registry_->buildings().end() ||
+        then == registry_->buildings().end() || !can_build(next))
+        return std::nullopt;
+    return Upgrade{next, then->first, then->second.build_cost - now->second.build_cost};
 }
 
 const char* GameSession::upgrade_market(int region, int x, int y) {
@@ -537,35 +517,28 @@ const char* GameSession::upgrade_market(int region, int x, int y) {
     if (upgrade->price > money()) return "monu";
 
     world::Region& map = world_.region(region);
-    const data::Building& type = registry_->building(upgrade->building);
-    for (std::size_t i = 0; i < map.buildings().size(); ++i) {
-        const world::PlacedBuilding old = map.buildings()[i];
-        if (old.x != x || old.y != y || old.radius == 0) continue;
-        world::PlacedBuilding next = world::make_placed(upgrade->building, type, x, y);
-        next.owner = old.owner;
-        next.rotation = old.rotation;
-        next.name = old.name;
-        for (const world::PlacedBuilding& other : map.buildings()) {
-            if (other.radius == 0 || (other.x == x && other.y == y)) continue;
-            if (world::markets_within_reach(next, other)) return "mkts";
-        }
-        refresh_markets();
-        map.remove_building(i);
-        map.add_building(std::move(next));
-        economy_.retier(world_, region, x, y, upgrade->building);
-        players_[human_].money -= upgrade->price;
-        break;
-    }
+    const world::PlacedBuilding& old = *map.building_with_corner(x, y);
+    world::PlacedBuilding next =
+        world::make_placed(upgrade->building, registry_->building(upgrade->building), x, y);
+    next.owner = old.owner;
+    next.rotation = old.rotation;
+    next.name = old.name;
+    for (const world::PlacedBuilding& other : map.buildings())
+        if (&other != &old && other.radius != 0 && world::markets_within_reach(next, other))
+            return "mkts";
+    refresh_markets();
+    map.remove_building(x, y);
+    map.add_building(std::move(next));
+    economy_.retier(world_, region, x, y, upgrade->building);
+    players_[human_].money -= upgrade->price;
     return nullptr;
 }
 
 const world::PlacedBuilding* GameSession::workshop_at(int region, int x, int y) const {
-    for (const world::PlacedBuilding& b : world_.region(region).buildings()) {
-        if (b.x != x || b.y != y) continue;
-        const auto type = registry_->buildings().find(b.id);
-        if (type != registry_->buildings().end() && type->second.type == "bpro") return &b;
-    }
-    return nullptr;
+    const world::PlacedBuilding* b = world_.region(region).building_with_corner(x, y);
+    if (!b) return nullptr;
+    const auto type = registry_->buildings().find(b->id);
+    return type != registry_->buildings().end() && type->second.type == "bpro" ? b : nullptr;
 }
 
 std::vector<DemandRow> GameSession::demand_rows(
@@ -599,15 +572,9 @@ const char* GameSession::buy_workshop(int region, int x, int y) {
     const int price = purchase_price(shop->id);
     if (price > money()) return "monb";
     refresh_markets();
-    world::Region& map = world_.region(region);
-    for (std::size_t i = 0; i < map.buildings().size(); ++i) {
-        const world::PlacedBuilding& b = map.buildings()[i];
-        if (b.x != x || b.y != y) continue;
-        map.set_owner(i, human().number);
-        economy_.set_owner(region, x, y, human().number);
-        players_[human_].money -= price;
-        break;
-    }
+    world_.region(region).set_owner(x, y, human().number);
+    economy_.set_owner(region, x, y, human().number);
+    players_[human_].money -= price;
     return nullptr;
 }
 

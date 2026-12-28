@@ -45,8 +45,7 @@ public:
     const Tiles& tiles() const;
 
 private:
-    struct Pos { int x = 0, y = 0; };
-    struct Step { Pos pos; int dir = -1; };  // dir: A* edge direction into pos
+    struct Step { Tile pos; int dir = -1; };  // dir: A* edge direction into pos
     struct State {
         std::pair<int,int> point;
         int price = 0;
@@ -60,26 +59,26 @@ private:
     bool blocked(int x, int y) const;
     bool can_hold_waypoint(const Tiles& t, int x, int y) const;
 
-    bool find_route(const Tiles& t, Pos start, Pos goal, std::vector<Step>& route) const;
+    bool find_route(const Tiles& t, Tile start, Tile goal, std::vector<Step>& route) const;
     void neighbours(const Tiles& t, const std::vector<Step>& chain, std::vector<Step>& out) const;
-    bool crossing_ok(const Tiles& t, Pos cur, Pos next, int dir, int back_dir,
-                     bool& jumped, Pos& landing) const;
-    void bridge_search(const Tiles& t, Pos from, int dir, std::vector<Step>& out) const;
+    bool crossing_ok(const Tiles& t, Tile cur, Tile next, int dir, int back_dir,
+                     bool& jumped, Tile& landing) const;
+    void bridge_search(const Tiles& t, Tile from, int dir, std::vector<Step>& out) const;
     void canal_neighbours(const Tiles& t, const std::vector<Step>& chain,
                           std::vector<Step>& out) const;
-    bool canal_step_ok(const Tiles& t, Pos cur, Pos next, int dir, bool from_start) const;
+    bool canal_step_ok(const Tiles& t, Tile cur, Tile next, int dir, bool from_start) const;
     /// The neighbours that are not open sea, as connectivity bits.
     int land_sides(int x, int y) const;
     int step_cost(const std::vector<Step>& chain, const Step& next) const;
-    void expand(const std::vector<Step>& route, std::vector<Pos>& path,
+    void expand(const std::vector<Step>& route, std::vector<Tile>& path,
                 std::vector<Bridge>& bridges) const;
     /// What laying this path over a tile costs, by what is already there.
-    int tile_price(const TileConnectivity& c, Pos p) const;
-    float lay(Tiles& t, const std::vector<Pos>& path, const std::vector<Bridge>& bridges,
+    int tile_price(const TileConnectivity& c, Tile p) const;
+    float lay(Tiles& t, const std::vector<Tile>& path, const std::vector<Bridge>& bridges,
               int prev_tile) const;
-    float lay_canal(Tiles& t, const std::vector<Pos>& path, int prev_tile) const;
-    void lay_canal_sides(Tiles& t, Pos p, int in, TileConnectivity& here) const;
-    std::uint8_t deck_depth(Pos a, Pos b) const;
+    float lay_canal(Tiles& t, const std::vector<Tile>& path, int prev_tile) const;
+    void lay_canal_sides(Tiles& t, Tile p, int in, TileConnectivity& here) const;
+    std::uint8_t deck_depth(Tile a, Tile b) const;
 
     const Region* region_;
     std::string path_type_;

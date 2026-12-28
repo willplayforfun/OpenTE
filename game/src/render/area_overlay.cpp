@@ -5,16 +5,13 @@
 
 namespace opente::render {
 
-// ---------------------------------------------------------------------------
-// render_tile_quad — one colored isometric tile quad with height displacement.
-// Uses the same vertex layout as TerrainRenderer: the 4 grid-corner vertices
-// of tile (tx,ty) are at grid positions (tx,ty),(tx+1,ty),(tx+1,ty+1),(tx,ty+1).
-// ---------------------------------------------------------------------------
-void AreaOverlayRenderer::render_tile_quad(SDL_Renderer* renderer,
-                                           const Camera& camera,
-                                           const TerrainRenderer& terrain,
-                                           int tx, int ty,
-                                           SDL_Color color) {
+namespace {
+
+/// One colored isometric tile quad with height displacement. Uses the same
+/// vertex layout as TerrainRenderer: the 4 grid-corner vertices of tile (tx,ty)
+/// are at grid positions (tx,ty),(tx+1,ty),(tx+1,ty+1),(tx,ty+1).
+void render_tile_quad(SDL_Renderer* renderer, const Camera& camera,
+                      const TerrainRenderer& terrain, int tx, int ty, SDL_Color color) {
     const int gx[4] = {tx,   tx+1, tx+1, tx  };
     const int gy[4] = {ty,   ty,   ty+1, ty+1};
 
@@ -34,13 +31,29 @@ void AreaOverlayRenderer::render_tile_quad(SDL_Renderer* renderer,
     SDL_RenderGeometry(renderer, nullptr, verts, 4, indices, 6);
 }
 
-// ---------------------------------------------------------------------------
-// render
-// ---------------------------------------------------------------------------
-void AreaOverlayRenderer::render(SDL_Renderer* renderer,
-                                 const Camera& camera,
-                                 const TerrainRenderer& terrain,
-                                 const std::vector<OverlayTileSet>& overlays) {
+}  // namespace
+
+OverlayTileSet footprint_overlay(const world::PlacedBuilding& building) {
+    OverlayTileSet overlay;
+    overlay.anchor_tx = building.x;
+    overlay.anchor_ty = building.y;
+    overlay.footprint_w = building.width;
+    overlay.footprint_h = building.height;
+    return overlay;
+}
+
+OverlayTileSet radius_overlay(const world::PlacedBuilding& building, int radius,
+                              SDL_Color color) {
+    OverlayTileSet overlay = footprint_overlay(building);
+    overlay.exclusion_shape_id = radius;
+    overlay.show_footprint = false;
+    overlay.radius_color = color;
+    return overlay;
+}
+
+void render_area_overlays(SDL_Renderer* renderer, const Camera& camera,
+                          const TerrainRenderer& terrain,
+                          const std::vector<OverlayTileSet>& overlays) {
     for (const OverlayTileSet& ots : overlays) {
         // 1. Market radius (drawn first so the footprint renders on top),
         //    centred on the middle of the footprint.

@@ -25,7 +25,7 @@ text has contained invented rules.
 see [game-flow-plan.md](game-flow-plan.md) for what remains.
 Game state lives in `sim::GameSession`; its `advance` is the tick loop.
 
-**Ownership flags** are in (headquarters and workshops, `GameplayScene::render_flags`;
+**Ownership flags** are in (headquarters and workshops, `MapRenderer::render_flags`;
 sources in the RE project's `flags-re.md`). Workshop flags wave while the
 workshop is producing.
 

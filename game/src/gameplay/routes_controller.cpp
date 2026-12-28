@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "data/building_id.h"
 #include "gameplay/building_hint.h"
 #include "sim/game_session.h"
 #include "ui/sprite_draw.h"
@@ -138,12 +139,11 @@ std::string RoutesController::hint(int x, int y) const {
     if (panel_->over_market_name(x, y) && selected_ >= 0 &&
         selected_ < static_cast<int>(draft_.stops.size())) {
         const auto& market = draft_.stops[static_cast<std::size_t>(selected_)].market;
-        if (market) {
-            for (const world::PlacedBuilding& b :
-                 session_->world().region(market->region).buildings())
-                if (b.x == market->x && b.y == market->y && b.radius != 0)
-                    return building_hint(*registry_, session_->economy(), market->region, b);
-        }
+        const world::PlacedBuilding* hub =
+            market ? session_->world().region(market->region).building_with_corner(market->x,
+                                                                                   market->y)
+                   : nullptr;
+        if (hub) return building_hint(*registry_, session_->economy(), market->region, *hub);
     }
     return panel_->hint(x, y);
 }
@@ -366,7 +366,7 @@ void RoutesController::transporter_menu(int index) {
     const auto depot_name = [&](const std::string& id) -> std::string {
         const std::string& site = registry_->transporter(id).by_episode.at(episode).site;
         for (const auto& [key, building] : registry_->buildings())
-            if (key.substr(key.find('.') + 1) == site) return building.name;
+            if (data::building_tag(key) == site) return building.name;
         return "none";
     };
     const auto hint = [&](const std::string& id) {

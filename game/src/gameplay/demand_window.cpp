@@ -1,5 +1,6 @@
 #include "gameplay/demand_window.h"
 
+#include "data/building_id.h"
 #include "gameplay/commodity_hint.h"
 #include "ui/palette.h"
 #include "ui/sprite_draw.h"
@@ -19,9 +20,6 @@ constexpr SDL_Point kTall = {256, 294};
 constexpr int kListX = 15, kListY = 71, kListW = 230, kListH = 150;
 constexpr int kRowH = 30;
 
-/// A building id without its culture.
-std::string tag_of(const std::string& id) { return id.substr(id.find('.') + 1); }
-
 }  // namespace
 
 DemandWindow::DemandWindow(const Context& context, const Place& place, SDL_Point anchor)
@@ -37,7 +35,7 @@ std::vector<sim::DemandRow> DemandWindow::rows() const {
 std::string DemandWindow::footer() const {
     const world::PlacedBuilding* shown = building();
     if (!shown) return "";
-    const std::string tag = tag_of(shown->id);
+    const std::string tag = data::building_tag(shown->id);
     if (tag == "dwel") return registry_->text("dmnd.labl.dtip");
 
     const std::vector<std::string> guards = session_->allowed_guards(tag);

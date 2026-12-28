@@ -3,11 +3,9 @@
 #include <SDL.h>
 
 #include <array>
-#include <map>
 #include <memory>
-#include <random>
+#include <optional>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -15,19 +13,20 @@
 #include "core/scene.h"
 #include "data/registry.h"
 #include "gameplay/advances_controller.h"
-#include "gameplay/anim_script.h"
 #include "gameplay/construction_controller.h"
 #include "gameplay/dev_tools.h"
 #include "gameplay/episode_map_view.h"
+#include "gameplay/map_labels.h"
+#include "gameplay/map_renderer.h"
 #include "gameplay/map_windows.h"
 #include "gameplay/merchants_controller.h"
 #include "gameplay/message_stack.h"
 #include "gameplay/region_map_view.h"
 #include "gameplay/routes_controller.h"
 #include "gameplay/side_panel.h"
+#include "gameplay/terrain_view.h"
 #include "input/key_bindings.h"
 #include "render/anchored_sprite.h"
-#include "render/area_overlay.h"
 #include "render/camera.h"
 #include "render/sprite_cache.h"
 #include "render/terrain_renderer.h"
@@ -43,10 +42,10 @@ struct Merchant;
 
 namespace opente::gameplay {
 
-/// The main in-game view: isometric map, camera pan/zoom, build menu, and
-/// dev-overlay tools. The game itself lives in the GameSession it is given;
-/// this owns only what is needed to show and drive it (terrain, sprites,
-/// camera, UIManager). App keeps it alive while the main menu is up.
+/// The main in-game view: the camera, input, and which of the maps, panels and
+/// windows are up. The game itself lives in the GameSession it is given; this
+/// owns only what is needed to show and drive it. App keeps it alive while the
+/// main menu is up.
 class GameplayScene : public core::Scene {
 public:
     GameplayScene(SDL_Window* window,
@@ -71,106 +70,92 @@ private:
     /// The three views of the world.
     enum class View { Terrain, Region, Episode };
 
+    /// A side panel and the HUD mode that opens it.
+    struct ModePanel {
+        const char* mode;
+        SidePanel* panel;
+    };
+
+    // --- Views, regions and the camera ---
+
     void build_world_views();
-    /// Opens the side panel of a HUD mode in place of any other; "" closes
-    /// whichever is open. The HUD's button follows.
-    void show_side_panel(std::string mode);
-    void stop_panning();
-    /// Whether a question is up, which holds everything else.
-    bool question_open() const { return advances_.dialog_open() || routes_.dialog_open(); }
-    /// Tells the player what has happened to their merchants on the way.
-    void announce_trade_events();
-    /// The right edge of whichever side panel is open, 0 if none.
-    int panel_right() const;
-    /// Shows the session's date, speed and treasury on the HUD.
-    void update_hud_state();
     void set_view(View view);
-    /// Input while the Region Map or Episode Map is up.
-    bool handle_map_view_event(const SDL_Event& event, const SDL_Event& ui_event);
-    /// The part of the UI canvas the Region Map fills, between the HUD bars.
-    ui::Rect region_map_area() const;
+    void activate_region(int index);
+    const world::Region& active_region() const { return world_->region(active_region_index_); }
+    render::TerrainRenderer& active_terrain_renderer() const {
+        return *terrain_renderers_[static_cast<std::size_t>(active_region_index_)];
+    }
+    /// The active region as the camera now shows it.
+    TerrainView terrain_view() const {
+        return {active_region(), active_region_index_, active_terrain_renderer(), camera_};
+    }
     /// Centres the terrain view's camera on a tile.
     void center_on(int tx, int ty);
-    void activate_region(int index);
-    void play_region_music();
-    /// Tells the audio where the view is and which markets are around it.
-    void update_audio(float dt);
-    int ambient_region_ = -1;
-    std::size_t ambient_markets_ = 0;
-    /// Sounds the houses that came and went, and explains the first loss.
-    void announce_house_events();
-    bool told_of_leavers_ = false;
-    render::TerrainRenderer& active_terrain_renderer() const;
-    void load_sprites();
-    void render_decorations();
-    void render_bridges();
-    void render_buildings();
-    void render_merchant(const sim::Merchant& merchant);
-    /// Loaded transporter sprites, by sprite id.
-    std::map<std::string, render::AnchoredSprite> unit_sprites_;
-    /// Where the name of the building at a tile is written: the text's left
-    /// edge and baseline.
-    SDL_Point name_label_origin(const render::BitmapFont& font, int tx, int ty,
-                                const std::string& name, const std::string& sprite_id);
-    /// The names of markets, and over signposts of the regions they lead to.
-    void render_name_labels();
-    bool name_labels_ = true;
-    void render_merchant_names();
-    bool merchant_names_ = true;
-    /// The merchant on the tile under the pointer, in the terrain view.
-    const sim::Merchant* hovered_merchant() const;
-    const render::AnchoredSprite* building_sprite(const std::string& building_id);
-    /// Draws a sprite standing on the ground. `offset` is in map pixels.
-    void draw_on_terrain(const render::AnchoredSprite& sprite, double tx, double ty,
-                         SDL_Point offset = {0, 0}) const;
-    /// The ownership flags of a headquarters or workshop.
-    void render_flags(const world::PlacedBuilding& building);
-    /// The frame a building shows: a working farm or mine is animated.
-    /// `sprite` is the key of its still sprite.
-    int animation_frame(const world::PlacedBuilding& building, const std::string& sprite);
-    std::map<std::tuple<int, int, int>, AnimScript> animations_;  // region, x, y
-    std::mt19937 animation_random_;
-    /// Where a tile is drawn on the UI canvas, in the terrain view.
-    SDL_Point canvas_position(int tx, int ty) const;
-    /// Opens the window of the signpost drawn at a screen position, if any.
-    bool open_signpost_window_at(int screen_x, int screen_y);
-    /// The signpost on the tile at a screen position, if any.
-    const world::SpecialPoint* signpost_at(int screen_x, int screen_y) const;
-    /// The building on the tile at a screen position, if any.
-    const world::PlacedBuilding* building_at(int screen_x, int screen_y) const;
-    /// Opens the window of the building drawn at a screen position, if any.
-    bool open_building_window_at(int screen_x, int screen_y);
-    /// The pointer on the UI canvas, if it is over the Terrain or Region Map with
-    /// nothing on top of it and nothing being placed.
-    std::optional<SDL_Point> pointer_on_map() const;
-    /// The building under the pointer, if it is on the map.
-    const world::PlacedBuilding* hovered_building() const;
-    /// The signpost under the pointer, if it is on the map.
-    const world::SpecialPoint* hovered_signpost() const;
-    /// The market under the pointer on the Terrain view, if it is free to be shown.
-    const world::PlacedBuilding* hovered_market() const;
-    /// Puts what is under the pointer into the bottom bar.
-    void update_hint();
-    /// The radius of the hovered market, and the one an upgrade button offers.
-    void render_market_radii();
-    render::AreaOverlayRenderer upgrade_overlay_;
     /// Re-zooms the camera to `new_zoom`, keeping the viewport center fixed.
     void set_zoom_centered(float new_zoom);
-    // UI scaling (ui/scaling.h). The HUD, panels and on-screen text are laid out
-    // on a canvas of the window size divided by ui_scale_; the map is not scaled.
-    // The Episode Map is one fixed screen, so it instead fills what it can of
-    // the window.
+    void stop_panning();
+
+    // --- UI scaling (ui/scaling.h) ---
+    // The HUD, panels and on-screen text are laid out on a canvas of the window
+    // size divided by ui_scale_; the map is not scaled. The Episode Map is one
+    // fixed screen, so it instead fills what it can of the window.
+
     void update_ui_layout();                       // follows the window size
     float view_scale() const;                      // of the current view's canvas
     void update_dialog_canvas();                   // tells the pop-up that canvas's size
     SDL_Event to_ui_coords(SDL_Event event) const;  // mouse positions onto the canvas
+    /// Where a tile is drawn on the UI canvas, in the terrain view.
+    SDL_Point canvas_position(int tx, int ty) const;
+    /// The part of the UI canvas the Region Map fills, between the HUD bars.
+    ui::Rect region_map_area() const;
 
+    // --- Panels and windows ---
+
+    /// Opens the side panel of a HUD mode in place of any other; "" closes
+    /// whichever is open. The HUD's button follows.
+    void show_side_panel(std::string mode);
+    /// The right edge of whichever side panel is open, 0 if none.
+    int panel_right() const;
+    /// Whether a question is up, which holds everything else.
+    bool question_open() const { return advances_.dialog_open() || routes_.dialog_open(); }
+    /// Opens the window of the signpost drawn at a screen position, if any.
+    bool open_signpost_window_at(SDL_Point screen);
+    /// Opens the window of the building drawn at a screen position, if any.
+    bool open_building_window_at(SDL_Point screen);
+    /// Input while the Region Map or Episode Map is up.
+    bool handle_map_view_event(const SDL_Event& event, const SDL_Event& ui_event);
+
+    // --- What is under the pointer; null if it is not free to be shown ---
+
+    /// The pointer on the UI canvas, if it is over the Terrain or Region Map with
+    /// nothing on top of it and nothing being placed.
+    std::optional<SDL_Point> pointer_on_map() const;
+    /// The tile under a pointer that is on the Region Map.
+    std::optional<world::Tile> region_map_tile(SDL_Point pointer) const;
+    const world::PlacedBuilding* hovered_building() const;
+    const world::SpecialPoint* hovered_signpost() const;
+    /// Only in the terrain view.
+    const sim::Merchant* hovered_merchant() const;
+
+    // --- Every frame ---
+
+    /// Shows the session's date, speed and treasury on the HUD.
+    void update_hud_state();
+    /// Puts what is under the pointer into the bottom bar.
+    void update_hint();
+    /// Tells the audio where the view is and which markets are around it.
+    void update_audio(float dt);
+    /// Sounds the houses that came and went, and explains the first loss.
+    void announce_house_events();
+    /// Tells the player what has happened to their merchants on the way.
+    void announce_trade_events();
+    void play_region_music();
+    /// The radius of the hovered market, and the one an upgrade button offers.
+    void render_market_radii();
     /// The large "Paused" notice at the bottom right, shown while the game is
     /// paused or something is being placed. Placed from the bottom right corner
     /// of the view's screen, in canvas coordinates.
     void render_hud_overlay(int screen_right, int screen_bottom);
-    /// The tile drawn at a screen position, allowing for its height.
-    SDL_Point pick_tile_from_mouse(int screen_x, int screen_y) const;
 
     SDL_Window*   window_   = nullptr;
     SDL_Renderer* renderer_ = nullptr;
@@ -186,11 +171,6 @@ private:
     render::Camera camera_;
     int active_region_index_ = 0;
 
-    /// Loaded sprites of placed buildings, by building id.
-    std::map<std::string, render::AnchoredSprite> building_sprites_;
-    std::map<std::string, render::AnchoredSprite> decoration_sprites_;
-    std::map<std::string, render::AnchoredSprite> bridge_sprites_;  // by sprite id
-
     ui::UIManager ui_manager_;
     ui::HudBars*  hud_ptr_  = nullptr;  // owned by ui_manager_
     float         ui_scale_ = 1.0f;
@@ -199,7 +179,10 @@ private:
 
     View view_ = View::Terrain;
     // The members below hold references to the ones above and to each other.
-    render::SpriteCache    view_sprites_;
+    render::SpriteCache         view_sprites_;
+    render::AnchoredSpriteCache map_sprites_;
+    MapRenderer            map_renderer_;
+    MapLabels              map_labels_;
     RegionMapView          region_view_;
     EpisodeMapView         episode_view_;
     MessageStack           messages_;
@@ -210,11 +193,6 @@ private:
     MapWindows             windows_;
     DevTools               dev_tools_;
 
-    /// The side panels by the HUD mode that opens each.
-    struct ModePanel {
-        const char* mode;
-        SidePanel* panel;
-    };
     const std::array<ModePanel, 4> side_panels_{{{"play", &merchants_},
                                                  {"rout", &routes_},
                                                  {"cons", &construction_},
@@ -225,6 +203,11 @@ private:
     bool pan_up_    = false;
     bool pan_down_  = false;
 
+    // The region and number of markets the audio was last told of.
+    int         ambient_region_  = -1;
+    std::size_t ambient_markets_ = 0;
+
+    bool told_of_leavers_ = false;  // the first house lost has been explained
     bool wants_main_menu_ = false;
 };
 

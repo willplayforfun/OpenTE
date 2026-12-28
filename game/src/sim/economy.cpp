@@ -3,19 +3,13 @@
 #include <algorithm>
 #include <optional>
 
+#include "data/building_id.h"
 #include "sim/construction.h"
 #include "world/placement.h"
-#include "world/radius_shapes.h"
 
 namespace opente::sim {
 
 namespace {
-
-/// A building id without its culture.
-std::string tag_of(const std::string& id) {
-    const auto dot = id.rfind('.');
-    return dot == std::string::npos ? id : id.substr(dot + 1);
-}
 
 /// The market whose radius holds the first tile of `building` that is in any,
 /// going down each column in turn. Null if none does.
@@ -23,15 +17,10 @@ Market* market_for(std::vector<Market>& markets, const world::Region& region, in
                    const world::PlacedBuilding& building) {
     for (int x = building.x; x < building.x + building.width; ++x) {
         for (int y = building.y; y < building.y + building.height; ++y) {
-            world::PlacedBuilding tile;
-            tile.x = x;
-            tile.y = y;
             for (Market& market : markets) {
                 if (market.region != region_index) continue;
-                for (const world::PlacedBuilding& b : region.buildings()) {
-                    if (b.radius == 0 || b.x != market.x || b.y != market.y) continue;
-                    if (world::in_market(b, tile)) return &market;
-                }
+                const world::PlacedBuilding* hub = region.building_with_corner(market.x, market.y);
+                if (hub && world::in_radius(*hub, {x, y})) return &market;
             }
         }
     }
@@ -227,7 +216,7 @@ void Economy::sync(const world::World& world, const std::set<std::string>& techn
     for (Market& market : markets_) {
         market.dwellings = static_cast<int>(
             std::count_if(market.members.begin(), market.members.end(),
-                          [](const Member& m) { return tag_of(m.id) == "dwel"; }));
+                          [](const Member& m) { return data::building_tag(m.id) == "dwel"; }));
     }
 }
 
@@ -246,7 +235,7 @@ void Economy::update_demands(const world::World& world,
                              const std::set<std::string>& technologies) {
     for (int i = 0; i < world.region_count(); ++i) {
         for (const world::PlacedBuilding& b : world.region(i).buildings()) {
-            const auto wanted = episode_->demand.find(tag_of(b.id));
+            const auto wanted = episode_->demand.find(data::building_tag(b.id));
             if (wanted == episode_->demand.end()) continue;
             std::vector<std::string>& goods = demands_[{i, b.x, b.y, b.id}];
             for (const auto& [id, demand] : wanted->second) {
@@ -268,7 +257,7 @@ std::vector<DemandRow> Economy::demand_rows(
     const std::set<std::string>& technologies) const {
     std::vector<DemandRow> rows;
     const auto goods = demands_.find({region, building.x, building.y, building.id});
-    const auto wanted = episode_->demand.find(tag_of(building.id));
+    const auto wanted = episode_->demand.find(data::building_tag(building.id));
     if (goods == demands_.end() || wanted == episode_->demand.end()) return rows;
 
     const auto rate = [&](const std::string& id) {
@@ -361,7 +350,7 @@ std::optional<int> Economy::guard_price(const Market& market, const std::string&
     const data::Guard& type = registry_->guard(guard);
     if (!type.produced_by_building.empty() &&
         std::none_of(market.members.begin(), market.members.end(), [&](const Member& m) {
-            return tag_of(m.id) == type.produced_by_building;
+            return data::building_tag(m.id) == type.produced_by_building;
         }))
         return std::nullopt;
     // The dearer its cheapest weapon, the dearer the guard.
@@ -383,21 +372,20 @@ void Economy::retier(const world::World& world, int region, int x, int y,
     for (Market& market : markets_) {
         if (market.region != region || market.x != x || market.y != y) continue;
         const world::Region& map = world.region(region);
-        for (const world::PlacedBuilding& hub : map.buildings()) {
-            if (hub.x != x || hub.y != y || hub.id != id) continue;
-            seen_.erase({region, x, y, market.id});
-            seen_.insert({region, x, y, id});
-            market.id = id;
-            // The wider radius takes in what no other market has.
-            for (const world::PlacedBuilding& other : map.buildings()) {
-                const Key at{region, other.x, other.y, other.id};
-                if (other.radius != 0 || joined_.count(at) || !world::in_market(hub, other))
-                    continue;
-                market.members.push_back(join(at, other));
-                joined_.insert(at);
-                seen_.insert(at);
-                if (tag_of(other.id) == "dwel") ++market.dwellings;
-            }
+        const world::PlacedBuilding* hub = map.building_with_corner(x, y);
+        if (!hub || hub->id != id) continue;
+        seen_.erase({region, x, y, market.id});
+        seen_.insert({region, x, y, id});
+        market.id = id;
+        // The wider radius takes in what no other market has.
+        for (const world::PlacedBuilding& other : map.buildings()) {
+            const Key at{region, other.x, other.y, other.id};
+            if (other.radius != 0 || joined_.count(at) || !world::in_market(*hub, other))
+                continue;
+            market.members.push_back(join(at, other));
+            joined_.insert(at);
+            seen_.insert(at);
+            if (data::building_tag(other.id) == "dwel") ++market.dwellings;
         }
     }
 }
@@ -409,7 +397,7 @@ bool Economy::dwellings_want(const std::string& commodity) const {
 
 bool Economy::demanded(const Market& market, const std::string& commodity) const {
     for (const Member& member : market.members) {
-        const auto wanted = episode_->demand.find(tag_of(member.id));
+        const auto wanted = episode_->demand.find(data::building_tag(member.id));
         if (wanted != episode_->demand.end() && wanted->second.count(commodity)) return true;
         // Or a workshop needs it for something.
         for (const Line& line : member.lines)
@@ -424,7 +412,7 @@ bool Economy::produced(const Market& market, const std::string& commodity) const
     const auto entry = episode_->commodities.find(commodity);
     if (entry == episode_->commodities.end()) return false;
     return std::any_of(market.members.begin(), market.members.end(), [&](const Member& m) {
-        return tag_of(m.id) == entry->second.produced_by_building;
+        return data::building_tag(m.id) == entry->second.produced_by_building;
     });
 }
 
@@ -568,77 +556,55 @@ void Economy::check_population(Tick& tick) {
     }
     if (market.dwellings == before) return;
 
-    int owner = 0;
-    for (const world::PlacedBuilding& b : tick.region.buildings())
-        if (b.x == market.x && b.y == market.y && b.id == market.id) owner = b.owner;
-    house_events_.push_back(
-        {market.dwellings > before, market.region, market.x, market.y, owner});
+    const world::PlacedBuilding* hub = tick.region.building_with_corner(market.x, market.y);
+    house_events_.push_back({market.dwellings > before, market.region, market.x, market.y,
+                             hub ? hub->owner : 0});
 }
 
 void Economy::add_house(Tick& tick) {
     Market& market = tick.market;
-    const std::string culture = market.id.substr(0, market.id.find('.'));
-    const std::string id = culture + ".dwel";
+    const std::string id = data::building_culture(market.id) + ".dwel";
     const auto type = registry_->buildings().find(id);
     if (type == registry_->buildings().end()) return;
-
-    const auto& standing = tick.region.buildings();
-    const auto hub = std::find_if(standing.begin(), standing.end(),
-                                  [&](const world::PlacedBuilding& b) {
-                                      return b.x == market.x && b.y == market.y &&
-                                             b.id == market.id;
-                                  });
-    if (hub == standing.end()) return;
-    const world::RowExtent* rows = world::radius_rows(hub->radius);
-    if (!rows) return;
-    const int cx = hub->x + hub->width / 2;
-    const int cy = hub->y + hub->height / 2;
+    const world::PlacedBuilding* hub = tick.region.building_with_corner(market.x, market.y);
+    if (!hub) return;
 
     // The houses are drawn towards the middle of those already there.
-    int sum_x = 0, sum_y = 0;
-    for (const Member& member : market.members) {
-        if (tag_of(member.id) != "dwel") continue;
-        sum_x += member.x;
-        sum_y += member.y;
+    world::Tile middle = hub->centre();
+    if (market.dwellings > 0) {
+        world::Tile sum;
+        for (const Member& member : market.members) {
+            if (data::building_tag(member.id) != "dwel") continue;
+            sum.x += member.x;
+            sum.y += member.y;
+        }
+        middle = {sum.x / market.dwellings, sum.y / market.dwellings};
     }
-    const int centre_x = market.dwellings > 0 ? sum_x / market.dwellings : cx;
-    const int centre_y = market.dwellings > 0 ? sum_y / market.dwellings : cy;
-
-    std::vector<std::pair<int, int>> tiles;  // every tile of the radius
-    for (int row = 0; row < 2 * hub->radius; ++row)
-        for (int dx = rows[row].min_dx; dx <= rows[row].max_dx; ++dx)
-            tiles.emplace_back(cx + dx, cy + row - hub->radius);
-
-    const float pull = registry_->economy().house_centre_pull;
-    const auto clear = [&](int x, int y) {
-        return world::site_clear(tick.region, type->second, x, y);
+    const auto drawn_in = [pull = registry_->economy().house_centre_pull](int from, int to) {
+        return static_cast<int>(static_cast<float>(from) * (1.0f - pull) +
+                                static_cast<float>(to) * pull + 0.5f);
     };
-    const auto in_radius = [&](int x, int y) {
-        const int row = y - cy + hub->radius;
-        return row >= 0 && row < 2 * hub->radius && x - cx >= rows[row].min_dx &&
-               x - cx <= rows[row].max_dx;
+    const auto clear = [&](world::Tile tile) {
+        return world::site_clear(tick.region, type->second, tile.x, tile.y);
     };
-    std::optional<std::pair<int, int>> site, fallback;
+
+    std::vector<world::Tile> tiles = world::radius_tiles(*hub);
+    std::optional<world::Tile> site, fallback;
     while (!site && !tiles.empty()) {
         const auto picked =
             tiles.begin() + static_cast<std::ptrdiff_t>(tick.random() % tiles.size());
-        const auto [x, y] = *picked;
-        const int near_x = static_cast<int>(static_cast<float>(x) * (1.0f - pull) +
-                                            static_cast<float>(centre_x) * pull + 0.5f);
-        const int near_y = static_cast<int>(static_cast<float>(y) * (1.0f - pull) +
-                                            static_cast<float>(centre_y) * pull + 0.5f);
-        if (in_radius(near_x, near_y) && clear(near_x, near_y)) {
-            site = {near_x, near_y};
+        const world::Tile nearer{drawn_in(picked->x, middle.x), drawn_in(picked->y, middle.y)};
+        if (world::in_radius(*hub, nearer) && clear(nearer)) {
+            site = nearer;
         } else {
-            if (!fallback && clear(x, y)) fallback = {x, y};
+            if (!fallback && clear(*picked)) fallback = *picked;
             tiles.erase(picked);
         }
     }
     if (!site) site = fallback;
     if (!site) return;
 
-    world::PlacedBuilding house =
-        world::make_placed(id, type->second, site->first, site->second);
+    world::PlacedBuilding house = world::make_placed(id, type->second, site->x, site->y);
     house.rotation = static_cast<int>(tick.random() % 4);
     const Member member = new_member(house);
     const Key key{market.region, house.x, house.y, house.id};
@@ -654,15 +620,9 @@ void Economy::remove_house(Tick& tick) {
     if (market.dwellings <= 0) return;
     int skip = static_cast<int>(tick.random() % static_cast<unsigned>(market.dwellings));
     for (auto it = market.members.begin(); it != market.members.end(); ++it) {
-        if (tag_of(it->id) != "dwel" || skip-- > 0) continue;
+        if (data::building_tag(it->id) != "dwel" || skip-- > 0) continue;
         const Key key{market.region, it->x, it->y, it->id};
-        const auto& standing = tick.region.buildings();
-        for (std::size_t i = 0; i < standing.size(); ++i) {
-            if (standing[i].x == it->x && standing[i].y == it->y && standing[i].id == it->id) {
-                tick.region.remove_building(i);
-                break;
-            }
-        }
+        tick.region.remove_building(it->x, it->y);
         joined_.erase(key);
         seen_.erase(key);
         market.members.erase(it);
@@ -685,7 +645,7 @@ void Economy::update_lines(Tick& tick, Member& member) {
 }
 
 void Economy::add_lines(Member& member, const std::set<std::string>& technologies) const {
-    const std::string tag = tag_of(member.id);
+    const std::string tag = data::building_tag(member.id);
     for (const auto& [id, entry] : episode_->commodities) {
         if (entry.produced_by_building != tag || !available(id, technologies) ||
             registry_->commodity(id).base_price <= 0)
@@ -819,7 +779,7 @@ void Economy::order_inputs(Tick& tick, Member& member) {
 }
 
 void Economy::add_demand(Tick& tick, Member& member) {
-    const auto wanted = episode_->demand.find(tag_of(member.id));
+    const auto wanted = episode_->demand.find(data::building_tag(member.id));
     if (wanted == episode_->demand.end()) return;
     const int units = registry_->building(member.id).demand_units;
     for (const auto& [id, demand] : wanted->second) {

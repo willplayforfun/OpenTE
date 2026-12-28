@@ -5,6 +5,7 @@
 #include <memory>
 #include <utility>
 
+#include "data/building_id.h"
 #include "render/iso.h"
 #include "sim/construction.h"
 #include "sim/game_session.h"
@@ -21,16 +22,6 @@ ui::SkinSprite skin_sprite(render::SpriteCache& sprites, const std::string& id) 
     if (!texture) return {};
     const data::SpriteEntry& entry = *sprites.entry(id);
     return {texture->handle(), entry.width, entry.height, entry.anchor_x, entry.anchor_y};
-}
-
-/// Lights up the footprint of `b`.
-render::OverlayTileSet footprint_overlay(const world::PlacedBuilding& b) {
-    render::OverlayTileSet overlay;
-    overlay.anchor_tx = b.x;
-    overlay.anchor_ty = b.y;
-    overlay.footprint_w = b.width;
-    overlay.footprint_h = b.height;
-    return overlay;
 }
 
 /// A single tile, red if not `valid`.
@@ -152,7 +143,7 @@ ui::BuildMenuData ConstructionController::build_menu_data() const {
         if (building.culture_set != culture) continue;
         // Dwellings appear as a market grows; no family can build one.
         if (building.category == "dwel") continue;
-        if (!buildings.contains(id.substr(id.rfind('.') + 1))) continue;
+        if (!buildings.contains(data::building_tag(id))) continue;
         int tab = -1;
         if (building.type == "mark") tab = 1;
         else if (building.type == "bdep" || building.type == "ware") tab = 2;
@@ -247,7 +238,7 @@ void ConstructionController::on_item_selected(const std::string& id) {
         const auto type = registry_->buildings().find(id);
         const char* tip = nullptr;
         if (type != registry_->buildings().end() && type->second.type == "mark") tip = "bmar";
-        if (id.ends_with(".dock")) tip = "rivp";
+        if (data::building_tag(id) == "dock") tip = "rivp";
         if (tip && shown_tips_.insert(tip).second) messages_->show(tip, "tips");
     }
     sync_build_menu();
@@ -391,7 +382,7 @@ void ConstructionController::render(const render::Camera& camera,
             overlays = path_overlays(camera, window_size);
             break;
     }
-    if (!overlays.empty()) overlay_renderer_.render(renderer_, camera, terrain, overlays);
+    render::render_area_overlays(renderer_, camera, terrain, overlays);
 
     if (!path || !path_marker_.texture.valid()) return;
     for (const TrailMarker& m : mode_.trail_markers())
@@ -401,14 +392,10 @@ void ConstructionController::render(const render::Camera& camera,
 
 std::vector<render::OverlayTileSet> ConstructionController::market_radius_overlays() const {
     std::vector<render::OverlayTileSet> overlays;
-    for (const world::PlacedBuilding& market : region().buildings()) {
-        if (market.radius == 0) continue;
-        render::OverlayTileSet circle = footprint_overlay(market);
-        circle.exclusion_shape_id = market.radius;
-        circle.show_footprint = false;
-        circle.radius_color = render::kOverlayMarketRadius;
-        overlays.push_back(circle);
-    }
+    for (const world::PlacedBuilding& market : region().buildings())
+        if (market.radius != 0)
+            overlays.push_back(
+                render::radius_overlay(market, market.radius, render::kOverlayMarketRadius));
     return overlays;
 }
 
@@ -423,7 +410,7 @@ std::vector<render::OverlayTileSet> ConstructionController::building_overlays() 
     // Other buildings need a market.
     std::vector<render::OverlayTileSet> overlays = market_radius_overlays();
 
-    render::OverlayTileSet own = footprint_overlay(placed);
+    render::OverlayTileSet own = render::footprint_overlay(placed);
     own.exclusion_shape_id = placed.radius;
     const char* refusal =
         spawning_ ? world::check_spawn(region(), registry_->buildings(), type->second, placed.x,
@@ -438,7 +425,7 @@ std::vector<render::OverlayTileSet> ConstructionController::building_overlays() 
     if (placed.radius != 0) {
         for (const world::PlacedBuilding& other : region().buildings()) {
             if (!world::in_market(placed, other)) continue;
-            render::OverlayTileSet lit = footprint_overlay(other);
+            render::OverlayTileSet lit = render::footprint_overlay(other);
             lit.color_override = render::kOverlayInRadius;
             overlays.push_back(lit);
         }

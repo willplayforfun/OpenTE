@@ -59,13 +59,12 @@ std::string signpost_category(const TravelMap& map, const world::SpecialPoint& s
 std::optional<Stay> place_at(const TravelMap& map, int region, world::Tile tile,
                              world::Network network) {
     const world::Region& r = map.world.region(region);
-    for (const world::SpecialPoint& sign : r.special_points())
-        if (world::tile_of(sign.x, sign.y) == tile &&
-            world::accepts(signpost_category(map, sign), network))
-            return Stay{tile.x, tile.y, 1, 1, sign.id};
+    const world::SpecialPoint* sign = r.signpost_at(tile.x, tile.y);
+    if (sign && world::accepts(signpost_category(map, *sign), network))
+        return Stay{tile.x, tile.y, 1, 1, sign->id};
+    // Not `building_at`: the buildings a map starts with can overlap.
     for (const world::PlacedBuilding& b : r.buildings()) {
-        if (tile.x < b.x || tile.x >= b.x + b.width || tile.y < b.y || tile.y >= b.y + b.height)
-            continue;
+        if (!b.covers(tile.x, tile.y)) continue;
         const auto type = map.registry.buildings().find(b.id);
         if (type == map.registry.buildings().end()) continue;
         const data::Building& building = type->second;

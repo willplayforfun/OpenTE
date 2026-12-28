@@ -3,6 +3,8 @@
 #include <SDL.h>
 
 #include <filesystem>
+#include <string>
+#include <unordered_map>
 
 #include "data/registry.h"
 #include "render/camera.h"
@@ -21,6 +23,20 @@ struct AnchoredSprite {
 AnchoredSprite load_anchored_sprite(SDL_Renderer* renderer,
                                     const std::filesystem::path& game_data_dir,
                                     const data::SpriteEntry& entry);
+
+/// Lazily loaded sprites of what stands on the map, by id.
+class AnchoredSpriteCache {
+public:
+    AnchoredSpriteCache(SDL_Renderer* renderer, const data::DataRegistry& registry);
+    /// Null if the manifest has no such sprite or it failed to load.
+    const AnchoredSprite* get(const std::string& id);
+
+private:
+    SDL_Renderer* renderer_;
+    const data::DataRegistry* registry_;
+    std::unordered_map<std::string, const data::SpriteEntry*> entries_;
+    std::unordered_map<std::string, AnchoredSprite> sprites_;  // invalid if there is none
+};
 
 /// Draws `sprite` on tile (tx, ty), raised by `altitude` (as from
 /// `TerrainRenderer::sample_height`). `offset` is in map pixels.

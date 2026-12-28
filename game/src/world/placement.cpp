@@ -8,31 +8,16 @@ namespace opente::world {
 
 namespace {
 
-int page_at(const Region& r, int x, int y) {
-    return r.contains(x, y) ? r.terrain_page(x, y) : 0;
-}
-
-bool sea_beside(const Region& r, int x, int y) {
-    return page_at(r, x, y - 1) == kOpenSeaPage || page_at(r, x + 1, y) == kOpenSeaPage ||
-           page_at(r, x, y + 1) == kOpenSeaPage || page_at(r, x - 1, y) == kOpenSeaPage;
-}
-
 /// The depot kind that decides what a building may stand on; empty otherwise.
 std::string depot_kind(const data::Building& b) {
     return b.type == "bdep" && b.category != "none" ? b.category : std::string();
-}
-
-bool signpost_on(const Region& r, int x, int y) {
-    for (const SpecialPoint& sign : r.special_points())
-        if (static_cast<int>(sign.x) == x && static_cast<int>(sign.y) == y) return true;
-    return false;
 }
 
 /// Whether a signpost is on the footprint or touches it, corners included.
 bool signpost_beside(const Region& r, const PlacedBuilding& b) {
     for (int y = b.y - 1; y <= b.y + b.height; ++y)
         for (int x = b.x - 1; x <= b.x + b.width; ++x)
-            if (signpost_on(r, x, y)) return true;
+            if (r.signpost_at(x, y)) return true;
     return false;
 }
 
@@ -40,13 +25,11 @@ bool signpost_beside(const Region& r, const PlacedBuilding& b) {
 const char* check_tile(const Region& r, const data::Building& b, int x, int y) {
     if (!r.contains(x, y)) return "ille";
 
-    const int ground = page_at(r, x, y);
-    const bool allowed = ground == 4 || ground == 5 || ground == 6 || ground == 9 ||
-                         ground == 10 || (b.aqua && ground == kOpenSeaPage);
+    const bool allowed = is_level_page(r.terrain_page(x, y)) || (b.aqua && r.is_open_sea(x, y));
     if (!allowed) return b.aqua ? "shal" : "flat";
 
     const std::string kind = depot_kind(b);
-    const bool coast = r.is_water(x, y) && (!kind.empty() || sea_beside(r, x, y));
+    const bool coast = r.is_water(x, y) && (!kind.empty() || r.sea_beside(x, y));
     const TileConnectivity& c = r.connectivity_at(x, y);
 
     if (kind.empty()) {
@@ -86,26 +69,13 @@ CanalSides canal_sides(const Region& r, int x, int y) {
             straight(x, y + 2, kEW) && straight(x + 1, y + 2, kEW)};
 }
 
-bool covers(const PlacedBuilding& b, int x, int y) {
-    return x >= b.x && y >= b.y && x < b.x + b.width && y < b.y + b.height;
-}
-
-/// Whether tile `(tx, ty)` lies in the market-radius shape (4/6/8/10) centred
-/// on `(cx, cy)`.
-bool in_radius(int shape, int cx, int cy, int tx, int ty) {
-    const RowExtent* rows = radius_rows(shape);
-    const int row = ty - cy + shape;
-    if (!rows || row < 0 || row >= 2 * shape) return false;
-    return tx >= cx + rows[row].min_dx && tx <= cx + rows[row].max_dx;
-}
-
 /// Whether two market radii share a tile.
 bool radii_overlap(const PlacedBuilding& a, const PlacedBuilding& b) {
     const RowExtent* rows_a = radius_rows(a.radius);
     const RowExtent* rows_b = radius_rows(b.radius);
     if (!rows_a || !rows_b) return false;
-    const int ax = a.x + a.width / 2, ay = a.y + a.height / 2;
-    const int bx = b.x + b.width / 2, by = b.y + b.height / 2;
+    const auto [ax, ay] = a.centre();
+    const auto [bx, by] = b.centre();
     const int top_a = ay - a.radius, top_b = by - b.radius;
     const int last = std::min(ay + a.radius, by + b.radius) - 1;
     for (int y = std::max(top_a, top_b); y <= last; ++y) {
@@ -124,9 +94,9 @@ const char* check_footprint(const Region& region, const BuildingTable& table,
     for (int x = placed.x; x < placed.x + placed.width; ++x) {
         for (int y = placed.y; y < placed.y + placed.height; ++y) {
             if (const char* why = check_tile(region, type, x, y)) return why;
-            if (signpost_on(region, x, y)) return "over";
-            for (const PlacedBuilding& other : region.buildings())
-                if (covers(other, x, y) && !is_dwelling(table, other)) return "over";
+            if (region.signpost_at(x, y)) return "over";
+            const PlacedBuilding* other = region.building_at(x, y);
+            if (other && !is_dwelling(table, *other)) return "over";
         }
     }
     return nullptr;
@@ -145,9 +115,9 @@ const char* check_shore(const Region& region, const data::Building& type,
     for (int dx = 0; dx < placed.width; ++dx) {
         for (int dy = 0; dy < placed.height; ++dy) {
             const int x = placed.x + dx, y = placed.y + dy;
-            if (region.is_water(x, y) && sea_beside(region, x, y)) {
+            if (region.is_water(x, y) && region.sea_beside(x, y)) {
                 ++sea_edge;
-            } else if (region.terrain_page(x, y) == kOpenSeaPage) {
+            } else if (region.is_open_sea(x, y)) {
                 ++open_sea;
             } else if (canal_port && dx < 2 && dy < 2) {
                 land_x[dx] = true;
@@ -208,18 +178,35 @@ bool rail_under(const Region& region, const PlacedBuilding& b) {
 }  // namespace
 
 bool markets_within_reach(const PlacedBuilding& a, const PlacedBuilding& b) {
-    const int dx = std::abs((a.x + a.width / 2) - (b.x + b.width / 2));
-    const int dy = std::abs((a.y + a.height / 2) - (b.y + b.height / 2));
+    const int dx = std::abs(a.centre().x - b.centre().x);
+    const int dy = std::abs(a.centre().y - b.centre().y);
     const int reach = a.radius + b.radius;
     return dx < reach && dy < reach && dx * dx + dy * dy <= reach * reach;
 }
 
+bool in_radius(const PlacedBuilding& market, Tile tile) {
+    const RowExtent* rows = radius_rows(market.radius);
+    const Tile centre = market.centre();
+    const int row = tile.y - centre.y + market.radius;
+    if (!rows || row < 0 || row >= 2 * market.radius) return false;
+    return tile.x >= centre.x + rows[row].min_dx && tile.x <= centre.x + rows[row].max_dx;
+}
+
+std::vector<Tile> radius_tiles(const PlacedBuilding& market) {
+    std::vector<Tile> tiles;
+    const RowExtent* rows = radius_rows(market.radius);
+    if (!rows) return tiles;
+    const Tile centre = market.centre();
+    for (int row = 0; row < 2 * market.radius; ++row)
+        for (int dx = rows[row].min_dx; dx <= rows[row].max_dx; ++dx)
+            tiles.push_back({centre.x + dx, centre.y + row - market.radius});
+    return tiles;
+}
+
 bool in_market(const PlacedBuilding& market, const PlacedBuilding& b) {
-    const int cx = market.x + market.width / 2;
-    const int cy = market.y + market.height / 2;
     for (int y = b.y; y < b.y + b.height; ++y)
         for (int x = b.x; x < b.x + b.width; ++x)
-            if (in_radius(market.radius, cx, cy, x, y)) return true;
+            if (in_radius(market, {x, y})) return true;
     return false;
 }
 
@@ -257,13 +244,11 @@ const char* check_spawn(const Region& region, const BuildingTable& table,
 
 bool site_clear(const Region& region, const data::Building& type, int x, int y) {
     const PlacedBuilding placed = make_placed("", type, x, y);
-    for (int tx = placed.x; tx < placed.x + placed.width; ++tx) {
-        for (int ty = placed.y; ty < placed.y + placed.height; ++ty) {
-            if (check_tile(region, type, tx, ty) || signpost_on(region, tx, ty)) return false;
-            for (const PlacedBuilding& other : region.buildings())
-                if (covers(other, tx, ty)) return false;
-        }
-    }
+    for (int tx = placed.x; tx < placed.x + placed.width; ++tx)
+        for (int ty = placed.y; ty < placed.y + placed.height; ++ty)
+            if (check_tile(region, type, tx, ty) || region.signpost_at(tx, ty) ||
+                region.building_at(tx, ty))
+                return false;
     return true;
 }
 

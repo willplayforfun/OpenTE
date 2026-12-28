@@ -415,7 +415,7 @@ bool RegionMapView::on_key(const world::Region& region, const ui::Rect& area,
     return false;
 }
 
-std::optional<RegionMapView::Tile> RegionMapView::tile_at(
+std::optional<world::Tile> RegionMapView::tile_at(
         const world::Region& region, const render::TerrainRenderer& terrain,
         const ui::Rect& area, int x, int y) const {
     if (!area.contains(x, y)) return std::nullopt;
@@ -428,7 +428,8 @@ std::optional<RegionMapView::Tile> RegionMapView::tile_at(
             for (int c = 0; c < 4; ++c)
                 corner[c] = project(p, region, terrain, tx + kCorner[c][0], ty + kCorner[c][1]);
             for (const auto& t : kTriangles)
-                if (in_triangle(at, corner[t[0]], corner[t[1]], corner[t[2]])) return Tile{tx, ty};
+                if (in_triangle(at, corner[t[0]], corner[t[1]], corner[t[2]]))
+                    return world::Tile{tx, ty};
         }
     }
     return std::nullopt;

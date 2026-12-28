@@ -8,34 +8,16 @@ namespace opente::world {
 
 namespace {
 
-// Directions 0..7 = NW, N, NE, E, SE, S, SW, W; connectivity bit = 1 << dir.
-constexpr int kDx[8] = {-1, 0, 1, 1, 1, 0, -1, -1};
-constexpr int kDy[8] = {-1, -1, -1, 0, 1, 1, 1, 0};
-
 // A step counts as straight if one axis is this many times the other.
 constexpr double kStraightRatio = 2.414;
 
-bool cardinal(int dir) { return dir % 2 == 1; }
-int opposite(int dir) { return (dir + 4) & 7; }
+/// Whether a connectivity byte has the bit of a direction.
 bool links(std::uint8_t mask, int dir) { return (mask & (1u << dir)) != 0; }
 
 /// The direction from one tile to another next to it.
 int direction_between(Tile from, Tile to) { return map_direction(to.x - from.x, to.y - from.y); }
 
-bool sea(const Region& r, Tile t) { return r.terrain_page(t.x, t.y) == kOpenSeaPage; }
-
-/// Whether a traveller off any path may walk onto this tile from anywhere.
-bool open_ground(const Region& r, Tile t) {
-    const int page = r.terrain_page(t.x, t.y);
-    if (!((page >= 4 && page <= 6) || page == 9 || page == 10)) return false;
-    if (!r.is_water(t.x, t.y)) return true;
-    // A river cannot be waded where it meets the sea.
-    for (int dir = 1; dir < 8; dir += 2) {
-        const Tile side{t.x + kDx[dir], t.y + kDy[dir]};
-        if (r.contains(side.x, side.y) && sea(r, side)) return false;
-    }
-    return true;
-}
+bool sea(const Region& r, Tile t) { return r.is_open_sea(t.x, t.y); }
 
 /// Whether a traveller may step from `from` to the tile `to` beside it.
 bool can_step(const Region& r, Network network, Tile from, Tile to, int dir, bool from_start,
@@ -46,23 +28,21 @@ bool can_step(const Region& r, Network network, Tile from, Tile to, int dir, boo
         case Network::Ground:
             return open_ground(r, to) || links(here.trail, dir) || links(here.road, dir);
         case Network::Trail:
-            return cardinal(dir) && (links(here.trail, dir) || links(here.road, dir));
+            return is_cardinal(dir) && (links(here.trail, dir) || links(here.road, dir));
         case Network::Road:
-            return cardinal(dir) && links(here.road, dir);
+            return is_cardinal(dir) && links(here.road, dir);
         case Network::Rail:
-            return cardinal(dir) && links(here.rail, dir);
+            return is_cardinal(dir) && links(here.rail, dir);
         case Network::Canal: {
-            const bool into_goal = to_goal && cardinal(dir);
+            const bool into_goal = to_goal && is_cardinal(dir);
             if (sea(r, from))
                 return sea(r, to) || (r.is_water(to.x, to.y) && there.canal) || into_goal;
             return (r.is_water(from.x, from.y) && sea(r, to)) ||
                    links(there.canal, opposite(dir)) ||
-                   (from_start && cardinal(dir) && there.canal) || into_goal;
+                   (from_start && is_cardinal(dir) && there.canal) || into_goal;
         }
-        case Network::Deep: {
-            const int page = r.terrain_page(to.x, to.y);
-            return page == 1 || page == kOpenSeaPage || to_goal;
-        }
+        case Network::Deep:
+            return is_sea_page(r.terrain_page(to.x, to.y)) || to_goal;
     }
     return false;
 }
@@ -83,14 +63,10 @@ int step_cost(const Region& r, Network network, Tile from, int arrived, int dir)
         case Network::Ground: {
             if (arrived < 0) return 0;
             const TileConnectivity& c = r.connectivity_at(from.x, from.y);
-            int cost = cardinal(dir) ? 3000 : 4500;
-            if (cardinal(dir) && (c.road || c.trail) && (turn == 2 || turn == 4 || turn == 6))
+            int cost = is_cardinal(dir) ? 3000 : 4500;
+            if (is_cardinal(dir) && (c.road || c.trail) && (turn == 2 || turn == 4 || turn == 6))
                 cost = c.road ? 707 : 1414;
-            for (const PlacedBuilding& b : r.buildings())
-                if (from.x >= b.x && from.x < b.x + b.width && from.y >= b.y &&
-                    from.y < b.y + b.height)
-                    return cost * 3;
-            return cost;
+            return r.building_at(from.x, from.y) ? cost * 3 : cost;
         }
         case Network::Trail:
         case Network::Road:
@@ -100,7 +76,7 @@ int step_cost(const Region& r, Network network, Tile from, int arrived, int dir)
             return turn == 4 ? 1000 : (turn == 2 || turn == 6) ? 707 : 0;
         case Network::Canal:
         case Network::Deep:
-            return cardinal(dir) ? 1000 : 1414;
+            return is_cardinal(dir) ? 1000 : 1414;
     }
     return 0;
 }
@@ -124,6 +100,12 @@ bool accepts(const std::string& category, Network network) {
     if (category == "trai") return network == Network::Trail;
     if (category == "road") return network == Network::Trail || network == Network::Road;
     return false;
+}
+
+bool open_ground(const Region& region, Tile tile) {
+    if (!is_level_page(region.terrain_page(tile.x, tile.y))) return false;
+    // A river cannot be waded where it meets the sea.
+    return !region.is_water(tile.x, tile.y) || !region.sea_beside(tile.x, tile.y);
 }
 
 int map_direction(double dx, double dy) {
@@ -255,7 +237,7 @@ std::vector<Point> waypoints(const Region& region, Network network, Tile start,
             : network == Network::Canal || network == Network::Deep
                 ? false
                 : links(c.road, dir) || links(c.trail, dir);
-        if (cardinal(dir) && on_path) {
+        if (is_cardinal(dir) && on_path) {
             point.x += kDx[dir] * 0.5;
             point.y += kDy[dir] * 0.5;
         }
@@ -281,14 +263,13 @@ int tile_speed(const Region& region, const data::TransporterSpeed& speed, Networ
         else
             result = with(speed.deep, bonuses.deep);
     } else {
-        const int page = region.terrain_page(tile.x, tile.y);
         if (linked(c.rail) && speed.rail > 0)
             result = speed.rail;
         else if (linked(c.road) && speed.road > 0)
             result = speed.road;
         else if (linked(c.trail) && speed.trai > 0)
             result = with(speed.trai, bonuses.trail);
-        else if (page == 12 || page == 13)
+        else if (is_desert_page(region.terrain_page(tile.x, tile.y)))
             result = speed.dese;
         else
             result = with(speed.none, bonuses.ground);

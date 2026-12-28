@@ -40,6 +40,8 @@ add_executable(opente
     src/gameplay/dev_tools.cpp
     src/gameplay/episode_map_view.cpp
     src/gameplay/gameplay_scene.cpp
+    src/gameplay/map_labels.cpp
+    src/gameplay/map_renderer.cpp
     src/gameplay/map_window.cpp
     src/gameplay/map_windows.cpp
     src/gameplay/market_window.cpp
@@ -51,6 +53,7 @@ add_executable(opente
     src/gameplay/resource_window.cpp
     src/gameplay/routes_controller.cpp
     src/gameplay/signpost_window.cpp
+    src/gameplay/terrain_view.cpp
     src/input/key_bindings.cpp
     src/render/anchored_sprite.cpp
     src/render/area_overlay.cpp
@@ -65,6 +68,7 @@ add_executable(opente
     src/sim/economy.cpp
     src/sim/game_session.cpp
     src/sim/market.cpp
+    src/sim/market_names.cpp
     src/sim/merchant.cpp
     src/sim/population.cpp
     src/sim/trading.cpp

@@ -21,11 +21,6 @@ namespace opente::gameplay {
 
 class RegionMapView {
 public:
-    struct Tile {
-        int x = 0;
-        int y = 0;
-    };
-
     RegionMapView(const data::DataRegistry& registry, render::SpriteCache& sprites)
         : registry_(&registry), sprites_(&sprites) {}
 
@@ -47,9 +42,9 @@ public:
     /// Whether a map key is over (x, y).
     bool on_key(const world::Region& region, const ui::Rect& area, int x, int y) const;
     /// The tile drawn at (x, y), if any.
-    std::optional<Tile> tile_at(const world::Region& region,
-                                const render::TerrainRenderer& terrain,
-                                const ui::Rect& area, int x, int y) const;
+    std::optional<world::Tile> tile_at(const world::Region& region,
+                                       const render::TerrainRenderer& terrain,
+                                       const ui::Rect& area, int x, int y) const;
 
     /// Where a tile's top corner is drawn, on the UI canvas.
     SDL_Point position_of(const world::Region& region, const render::TerrainRenderer& terrain,

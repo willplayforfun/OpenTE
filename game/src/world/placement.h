@@ -39,6 +39,12 @@ bool is_dwelling(const BuildingTable& table, const PlacedBuilding& b);
 /// the sum of their radii.
 bool markets_within_reach(const PlacedBuilding& a, const PlacedBuilding& b);
 
+/// Whether a tile lies in `market`'s radius.
+bool in_radius(const PlacedBuilding& market, Tile tile);
+
+/// Every tile of `market`'s radius, row by row, those off the map included.
+std::vector<Tile> radius_tiles(const PlacedBuilding& market);
+
 /// Whether any tile of `b` lies in `market`'s radius.
 bool in_market(const PlacedBuilding& market, const PlacedBuilding& b);
 

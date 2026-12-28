@@ -65,7 +65,7 @@ at half the script's rate (owner's choice; the original is slower than the
 script suggests).
 
 A workshop's flag waves while it is producing and hangs otherwise
-(`GameplayScene::render_flags`).
+(`MapRenderer::render_flags`).
 
 ## Left out of steps 1-4
 

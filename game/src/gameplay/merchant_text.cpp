@@ -6,12 +6,6 @@ namespace opente::gameplay {
 
 namespace {
 
-const world::PlacedBuilding* building_covering(const world::Region& region, int x, int y) {
-    for (const world::PlacedBuilding& b : region.buildings())
-        if (x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height) return &b;
-    return nullptr;
-}
-
 /// The name of the place the merchant is inside.
 std::string place_name(const data::DataRegistry& registry, const sim::GameSession& session,
                        const sim::Merchant& merchant) {
@@ -22,7 +16,7 @@ std::string place_name(const data::DataRegistry& registry, const sim::GameSessio
         return sign != signs.end() ? sign->second.name : std::string();
     }
     const world::PlacedBuilding* b =
-        building_covering(session.world().region(merchant.region), stay.x, stay.y);
+        session.world().region(merchant.region).building_with_corner(stay.x, stay.y);
     if (!b) return "";
     return b->name.empty() ? registry.building(b->id).name : b->name;
 }
@@ -48,7 +42,7 @@ std::string merchant_action(const data::DataRegistry& registry, const sim::GameS
         if (ordered) return about("uist.hint.enro", "En route to [1 market name]");
         const sim::Destination& to = *merchant.destination;
         const world::PlacedBuilding* market =
-            building_covering(session.world().region(to.region), to.tile.x, to.tile.y);
+            session.world().region(to.region).building_at(to.tile.x, to.tile.y);
         if (market && market->radius != 0) {
             std::string text = registry.text("uist.hint.enro", "En route to [1 market name]");
             ui::replace_token(text, "[1 market name]", market->name);

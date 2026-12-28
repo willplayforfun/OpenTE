@@ -120,7 +120,11 @@ Notes:
   maps without this field default to `1` everywhere). Texture-page `<= 2` is
   "water-class" (`seas`/`deep`), `> 2` is "land-class" — used by the
   edge-blend and shore-overlay passes to decide whether two adjacent tiles
-  should blend directly or via a shore overlay.
+  should blend directly or via a shore overlay. The rules for building and
+  travelling go by the page too: 1 is deep sea, 2 open sea, 3 and 8 mountains,
+  4-6 level ground, 7 hills, 9 the ground under buildings, 10 the ground of some
+  farms and mines, 12 and 13 desert. `world/terrain.h` names the ones the code
+  asks for.
 - **`decorations`** are static, non-interactive scatter objects (trees,
   rocks). They have no gameplay effect and are rendered behind/below
   entities. `culture`/`decoration_id` select which sprite from the
@@ -271,7 +275,7 @@ records, in this order:
 
 A bridge tile (`bridge != 0xff`) suppresses the tile's network decal — the
 bridge visual is a separate sprite pass, implemented in
-`GameplayScene::render_bridges()` (deck variant = the suppression value;
+`MapRenderer::render_bridges()` (deck variant = the suppression value;
 deck elevation = byte 4's depth, so a span stays level). See
 [rendering.md](rendering.md) "Bridge decks" and
 `OpenTE/implementation/bridge-plan.md`.

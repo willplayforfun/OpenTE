@@ -17,7 +17,7 @@ Water crossings in Trade Empires are two different mechanisms:
    `terr_rbrd_*` for rail bridges), not tile decals. A bridge tile
    (`TileConnectivity::bridge != 0xff`) *suppresses* the network decal
    (implemented), and a separate billboard pass draws the deck sprite
-   (**implemented** — `GameplayScene::render_bridges()`, WP5). Roads
+   (**implemented** — `MapRenderer::render_bridges()`, WP5). Roads
    dragged across water auto-create these bridges in the original
    (construction logic — **NOT implemented**; note that pathway *commit* in
    general is still preview-only in OpenTE).

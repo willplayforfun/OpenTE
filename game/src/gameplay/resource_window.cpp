@@ -1,5 +1,6 @@
 #include "gameplay/resource_window.h"
 
+#include "data/building_id.h"
 #include "gameplay/commodity_hint.h"
 #include "ui/palette.h"
 #include "ui/sprite_draw.h"
@@ -25,7 +26,7 @@ SDL_Point ResourceWindow::size() const { return kSize; }
 std::string ResourceWindow::commodity() const {
     const world::PlacedBuilding* shown = building();
     if (!shown) return "";
-    const std::string tag = shown->id.substr(shown->id.find('.') + 1);
+    const std::string tag = data::building_tag(shown->id);
     for (const auto& [id, entry] : registry_->episode(session_->episode_id()).commodities)
         if (entry.produced_by_building == tag) return id;
     return "";

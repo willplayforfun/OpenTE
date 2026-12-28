@@ -14,6 +14,7 @@
 #include "data/registry.h"
 #include "sim/advances.h"
 #include "sim/economy.h"
+#include "sim/market_names.h"
 #include "sim/merchant.h"
 #include "sim/route.h"
 #include "sim/trading.h"
@@ -66,6 +67,10 @@ public:
     const std::string& episode_id() const { return episode_id_; }
     world::World& world() { return world_; }
     const world::World& world() const { return world_; }
+    /// What names the markets built in a region.
+    MarketNames& market_names(int region) {
+        return market_names_[static_cast<std::size_t>(region)];
+    }
 
     const std::vector<Player>& players() const { return players_; }
     const Player& human() const { return players_[human_]; }
@@ -211,6 +216,7 @@ private:
     bool held_ = false;
     std::mt19937 random_;
     world::World world_;
+    std::vector<MarketNames> market_names_;  // one per region
     std::vector<Player> players_;
     std::vector<Merchant> merchants_;
     std::vector<Route> routes_;

@@ -5,6 +5,7 @@
 
 #include "render/camera.h"
 #include "render/terrain_renderer.h"
+#include "world/region.h"
 
 namespace opente::render {
 
@@ -40,23 +41,17 @@ struct OverlayTileSet {
     SDL_Color color_override = {0, 0, 0, 0};
 };
 
-/// Draws semi-transparent tile-footprint and exclusion-diamond overlays on the
-/// terrain surface. Call render() once per frame after terrain but before
-/// buildings/UI. Height-displacement matches terrain_renderer's own mesh.
-class AreaOverlayRenderer {
-public:
-    void render(SDL_Renderer* renderer,
-                const Camera& camera,
-                const TerrainRenderer& terrain,
-                const std::vector<OverlayTileSet>& overlays);
+/// Lights up the footprint of a building.
+OverlayTileSet footprint_overlay(const world::PlacedBuilding& building);
 
-private:
-    // Draws one isometric tile quad with height displacement, no texture.
-    void render_tile_quad(SDL_Renderer* renderer,
-                          const Camera& camera,
+/// Shows a market radius of shape `radius` round a building.
+OverlayTileSet radius_overlay(const world::PlacedBuilding& building, int radius, SDL_Color color);
+
+/// Draws semi-transparent tile-footprint and exclusion-diamond overlays on the
+/// terrain surface. Call once per frame after terrain but before buildings/UI.
+/// Height-displacement matches terrain_renderer's own mesh.
+void render_area_overlays(SDL_Renderer* renderer, const Camera& camera,
                           const TerrainRenderer& terrain,
-                          int tx, int ty,
-                          SDL_Color color);
-};
+                          const std::vector<OverlayTileSet>& overlays);
 
 }  // namespace opente::render
