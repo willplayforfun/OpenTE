@@ -15,6 +15,8 @@
 #include "sim/advances.h"
 #include "sim/economy.h"
 #include "sim/merchant.h"
+#include "sim/route.h"
+#include "sim/trading.h"
 #include "world/world.h"
 
 namespace opente::sim {
@@ -126,6 +128,46 @@ public:
     /// headquarters. Returns nullptr, or why not: "wast" or "monh" (both
     /// `uist.mess` codes), or "spot" if there is nowhere to stand.
     const char* hire_merchant(int candidate);
+    /// The human family's routes, oldest first.
+    const std::vector<Route>& routes() const { return routes_; }
+    /// Why a route cannot be saved in place of the one now called `replacing`
+    /// (empty for a new one): a `rout.labl` code, or nullptr if it can.
+    const char* check_route(const Route& route, const std::string& replacing) const;
+    /// Saves a route. Returns nullptr, or why not.
+    const char* save_route(Route route, const std::string& replacing);
+    /// Merchants on the route finish their lap and then stop.
+    void delete_route(const std::string& name);
+    /// Sends a merchant round a route, dropping what it was doing. False if the
+    /// route carries a good that no longer exists.
+    bool embark(int merchant, const std::string& route);
+    /// Stops a merchant and drops its orders and route.
+    void clear_orders(int merchant);
+    void reset_earnings(int merchant);
+    /// Throws away one unit a merchant carries, or `on_offer`, one it has up
+    /// for sale.
+    void drop_cargo(int merchant, const std::string& good, bool on_offer);
+    std::vector<TradeEvent> take_trade_events();
+
+    // What the route editor offers. A route's stops are given with their
+    // markets; `stop` is a place in them.
+
+    std::string market_name(const MarketRef& market) const;
+    /// The markets a stop can name: those that can be reached from the stop
+    /// before and lead on to the one after.
+    std::vector<MarketRef> stop_markets(const Route& route, std::size_t stop) const;
+    /// The transporters a stop can depart on, cheapest first.
+    std::vector<std::string> stop_transporters(const Route& route, std::size_t stop) const;
+    /// The transporters the family knows that a stop cannot depart on because
+    /// its market lacks their depot; boats only where it has water in reach.
+    std::vector<std::string> depotless_transporters(const Route& route,
+                                                    std::size_t stop) const;
+    /// Whether a stop can stand as it is: a market, a transporter it can depart
+    /// on and no more cargo than that carries.
+    bool stop_valid(const Route& route, std::size_t stop) const;
+    /// How much a transporter carries; 0 if it is not of this episode.
+    int capacity_of(const std::string& transporter) const;
+    const std::set<std::string>& technologies() const { return technologies_; }
+
     const Advances& advances() const { return advances_; }
     /// Buys or licenses an advance for the human family. False if it is not on
     /// sale to them or they cannot pay.
@@ -144,6 +186,12 @@ public:
 private:
     GameSession() = default;
     void step();
+    TravelMap travel_map() const { return {world_, *registry_, episode_id_}; }
+    /// Whether the human family may use a transporter in this episode.
+    bool knows_transporter(const data::Transporter& type) const;
+    /// Whether water, or a canal if `canals`, lies in a market's radius.
+    bool water_in_radius(const MarketRef& market, bool canals) const;
+    MerchantTrade trade();
     /// The building quotas of a region, by site group.
     std::vector<int> quotas(int region_index) const;
     /// Puts up what the advances that have just come into use allow.
@@ -165,6 +213,8 @@ private:
     world::World world_;
     std::vector<Player> players_;
     std::vector<Merchant> merchants_;
+    std::vector<Route> routes_;
+    std::vector<TradeEvent> trade_events_;
     std::size_t human_ = 0;
     Home home_;
 

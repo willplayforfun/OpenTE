@@ -19,6 +19,29 @@ void draw_line(SDL_Renderer* renderer, render::BitmapFont* font,
                                   {0, 0, 0, 255}, shadow, shadow);
 }
 
+void draw_clipped_line(SDL_Renderer* renderer, render::BitmapFont* font,
+                       const std::string& text, const Rect& box, SDL_Color color,
+                       bool center, int shadow) {
+    const bool clipped = SDL_RenderIsClipEnabled(renderer);
+    SDL_Rect outer{};
+    SDL_RenderGetClipRect(renderer, &outer);
+    SDL_Rect clip = box.to_sdl();
+    if (clipped && !SDL_IntersectRect(&outer, &clip, &clip)) return;
+    SDL_RenderSetClipRect(renderer, &clip);
+    draw_line(renderer, font, text, box, color, center, shadow);
+    SDL_RenderSetClipRect(renderer, clipped ? &outer : nullptr);
+}
+
+render::BitmapFont* fit_width(render::FontCache& fonts, const char* face, int size,
+                              const std::string& text, int width) {
+    render::BitmapFont* font = nullptr;
+    for (; size >= 8; --size) {
+        font = fonts.get(face, size);
+        if (font && font->measure_rich_text(text.c_str()) <= width) break;
+    }
+    return font;
+}
+
 std::vector<std::string> wrap_text(const render::BitmapFont& font,
                                    const std::string& text, int width) {
     std::vector<std::string> lines;

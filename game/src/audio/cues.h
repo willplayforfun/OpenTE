@@ -26,6 +26,12 @@ enum class Cue {
     Spend,
     Error,
     Message,
+    // Merchants and routes.
+    CargoAdded,
+    CargoRemoved,
+    RouteSaved,
+    RouteEmbarked,
+    OrdersCleared,
     // Advances.
     AdvanceOffered,  // the pop-up opening
     LicenceOffered,  // the License button

@@ -60,6 +60,9 @@ add_executable(opente
     src/sim/market.cpp
     src/sim/merchant.cpp
     src/sim/travel.cpp
+    src/sim/trading.cpp
+    src/ui/route_panel.cpp
+    src/gameplay/routes_controller.cpp
     src/world/travel.cpp
     src/gameplay/merchants_controller.cpp
     src/ui/merchant_panel.cpp

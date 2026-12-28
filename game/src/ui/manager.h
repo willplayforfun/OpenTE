@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <SDL.h>
@@ -42,7 +43,8 @@ public:
     /// Pushes a modal dialog. All events are consumed until close() is called.
     void open_modal(std::unique_ptr<Widget> dialog, int window_w, int window_h);
 
-    /// Removes `dialog` from the stack (no-op if not found).
+    /// Removes `dialog` from the stack (no-op if not found). It is destroyed at
+    /// the next render(), so a dialog may close itself while handling an event.
     void close(Widget* dialog);
 
     /// Returns true if any widget consumed the event.
@@ -65,6 +67,9 @@ private:
         bool modal = false;
     };
 
+    bool is_open(const Widget* dialog) const;
+
+    std::vector<std::unique_ptr<Widget>> closed_;  // awaiting destruction
     SDL_Renderer* renderer_ = nullptr;
     render::FontCache fonts_;
     std::unique_ptr<Widget> hud_;

@@ -134,6 +134,7 @@ struct TransporterEpisodeStats {
     int cost = 0;
     std::string path_type;
     std::string tech;
+    std::string site;  // the kind of depot a market needs for it, or "none"
     TransporterSpeed speed;
 };
 
@@ -142,6 +143,7 @@ inline void from_json(const nlohmann::json& j, TransporterEpisodeStats& s) {
     s.cost = j.value("cost", 0);
     s.path_type = j.value("path_type", "");
     s.tech = j.value("tech", "");
+    s.site = j.value("site", "none");
     j.at("speed").get_to(s.speed);
 }
 
@@ -512,6 +514,8 @@ struct EconomyConfig {
     int merchant_impatience_ticks = 0;
     // The share of a transporter's cost lost when it is traded in.
     float transporter_depreciation = 0;
+    // Ticks without new demand after which a good's running total is dropped.
+    int demand_reset_ticks = 0;
 };
 
 inline void from_json(const nlohmann::json& j, EconomyConfig& c) {
@@ -528,6 +532,7 @@ inline void from_json(const nlohmann::json& j, EconomyConfig& c) {
     j.at("surplus_weight_max").get_to(c.surplus_weight_max);
     j.at("house_centre_pull").get_to(c.house_centre_pull);
     j.at("demand_levels").get_to(c.demand_levels);
+    j.at("demand_reset_ticks").get_to(c.demand_reset_ticks);
 }
 
 }  // namespace opente::data

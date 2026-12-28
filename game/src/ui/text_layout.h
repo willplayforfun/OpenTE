@@ -22,6 +22,16 @@ void draw_line(SDL_Renderer* renderer, render::BitmapFont* font,
                const std::string& text, const Rect& box, SDL_Color color,
                bool center, int shadow);
 
+/// As draw_line, cut off at the edges of `box`, within any clipping in force.
+void draw_clipped_line(SDL_Renderer* renderer, render::BitmapFont* font,
+                       const std::string& text, const Rect& box, SDL_Color color,
+                       bool center, int shadow);
+
+/// The face at the largest size from `size` down to 8 in which `text` is no
+/// wider than `width`; 8 if none is.
+render::BitmapFont* fit_width(render::FontCache& fonts, const char* face, int size,
+                              const std::string& text, int width);
+
 /// Word-wraps `text` (which may contain '\n') to `width` pixels.
 std::vector<std::string> wrap_text(const render::BitmapFont& font,
                                    const std::string& text, int width);

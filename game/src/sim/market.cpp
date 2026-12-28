@@ -16,6 +16,22 @@ void join_buyers(MarketGood& good, int buyer) {
         good.buyers.push_back(buyer);
 }
 
+void join_buyers_ahead(MarketGood& good, int buyer, const std::function<bool(int)>& ahead) {
+    if (std::find(good.buyers.begin(), good.buyers.end(), buyer) != good.buyers.end()) return;
+    good.buyers.insert(std::find_if_not(good.buyers.begin(), good.buyers.end(), ahead), buyer);
+}
+
+void gather_demand(MarketGood& good, int reset_after) {
+    const int added = good.pool - good.pool_before + good.workshop_want;
+    good.demand = std::max(0LL, good.demand + added);
+    if (added != 0) {
+        good.quiet_ticks = 0;
+    } else if (++good.quiet_ticks >= reset_after) {
+        good.demand = 0;
+        good.quiet_ticks = 0;
+    }
+}
+
 void match(MarketGood& good, const Buyers& buyers,
            const std::function<void(int, const Offer&, int)>& sale) {
     const int price = static_cast<int>(good.price);

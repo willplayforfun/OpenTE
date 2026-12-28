@@ -34,11 +34,16 @@ public:
 
     /// Scrolls the map to a tile of a region.
     std::function<void(int region, int tx, int ty)> on_center;
+    /// Opens the route editor, on a route if one is named.
+    std::function<void(const std::string& route)> on_edit_route;
 
 private:
     void refresh();
     void hire(int candidate);
     void center(int merchant);
+    void center_destination(int merchant);
+    void embark(int merchant, const std::string& route);
+    ui::RosterRow roster_row(int index) const;
 
     const data::DataRegistry* registry_;
     sim::GameSession* session_;
@@ -47,6 +52,7 @@ private:
     MessageStack* messages_;
     audio::AudioSystem* audio_;
     ui::MerchantPanel* panel_ = nullptr;  // owned by ui_manager_
+    int last_selected_ = -1;              // the roster line picked when last closed
 };
 
 }  // namespace opente::gameplay

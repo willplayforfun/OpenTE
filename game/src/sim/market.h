@@ -30,6 +30,10 @@ struct MarketGood {
     std::deque<Offer> sellers;  // oldest first
     std::deque<int> buyers;     // next first; each at most once
     std::deque<float> history;  // recent prices, oldest first
+    long long since = 0;    // the tick the good came to this market
+    long long demand = 0;   // coins of demand it has gathered
+    int quiet_ticks = 0;    // ticks in a row that added nothing to `demand`
+    int pool_before = 0;    // the pool as the tick began
 };
 
 /// A good new to a market.
@@ -37,6 +41,14 @@ MarketGood new_good(int base);
 
 /// Puts `buyer` at the back of the queue, unless it is already in it.
 void join_buyers(MarketGood& good, int buyer);
+
+/// Puts `buyer` behind the buyers at the head of the queue that `ahead` holds
+/// for, and before all the others, unless it is already in the queue.
+void join_buyers_ahead(MarketGood& good, int buyer, const std::function<bool(int)>& ahead);
+
+/// Adds what this tick brought to the good's gathered demand. `reset_after` is
+/// how many ticks of nothing empty it.
+void gather_demand(MarketGood& good, int reset_after);
 
 /// What matching needs to know of the buyers other than the local consumer.
 struct Buyers {

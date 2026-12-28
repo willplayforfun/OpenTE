@@ -22,6 +22,14 @@ struct TravelMap {
 /// sets off on the next tick.
 void send_to(Merchant& merchant, int region, world::Tile tile);
 
+/// Stops a merchant where it is and forgets where it was going.
+void halt(Merchant& merchant);
+
+/// Whether a traveller on `network` can get from one tile to another, by
+/// signpost if they are in different regions.
+bool can_travel(const TravelMap& map, world::Network network, int from_region,
+                world::Tile from, int to_region, world::Tile to);
+
 /// Once a tick, for a merchant that is not walking: plans the next leg, or
 /// waits out a crossing between regions.
 void travel_tick(const TravelMap& map, Merchant& merchant);

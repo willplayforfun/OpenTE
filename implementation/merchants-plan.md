@@ -50,9 +50,6 @@ Done when the extractor writes them and the game loads them.
 
 Done when a hired merchant stands by the headquarters and the money is right.
 
-The roster view and its status bar hints were built early (see stage 5). Stage 4
-is next.
-
 ## Stage 3: travel (built)
 
 - Path search per type: off-road, trail, road, rail, canal, deep water, each
@@ -70,7 +67,7 @@ is next.
 Done when a merchant sent from a developer command crosses the map by each kind
 of network at the right speed. This command is a test aid only.
 
-## Stage 4: trading
+## Stage 4: trading (built)
 
 - A route is a named list of stops (market, transporter, target cargo, guards).
   Following it queues one trade order per stop and then itself again, so edits
@@ -81,14 +78,14 @@ of network at the right speed. This command is a test aid only.
 - Complete when nothing is waiting to sell and every target is met within
   capacity; the impatience message after 2000 ticks.
 - Trading abilities (kickbacks, relief, gouging, marketeering, reputation).
-- Leaving takes unsold units back; over capacity, the cheapest goods go first
-  (**open:** whether they are really lost).
+- Leaving takes unsold units back; over capacity, the cheapest goods are lost
+  first.
 - Unreachable next market: orders are cleared with the abandoning message.
 
 Done when a merchant on a two-stop route moves goods and both markets' prices
 react.
 
-## Stage 5: route editor and merchant views
+## Stage 5: route editor and merchant views (built, layouts not yet checked)
 
 This makes the feature playable.
 
@@ -101,9 +98,8 @@ This makes the feature playable.
   all but the first; if no market is valid the add fails with a message.
 - Save checks in the order the notes give.
 - Single-merchant view, Embark, Clear Orders, Orders.
-- The roster view is built, with Center, folding and the empty cargo squares and
-  guard slots. Still to fill: goods, guards, earnings and reset, the route and
-  action boxes' clicks, and the action text of a moving merchant.
+- The roster view, with goods, guards, earnings and reset, and the route and
+  action boxes' clicks.
 - **Open:** what clicking a merchant on the map does; screenshots to check the
   layouts.
 

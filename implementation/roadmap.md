@@ -9,8 +9,9 @@ to the RE-side roadmap for context).
 
 ## Handoff (2026-12-28)
 
-**Next:** merchants, stage 4 ([merchants-plan.md](merchants-plan.md)). Travel
-(stage 3) is built; the developer window "Send a merchant" exercises it.
+**Next:** merchants, stage 6 ([merchants-plan.md](merchants-plan.md)): depot
+search, so a route can cross water. Trading and the route editor (stages 4 and
+5) are built; the owner has not yet checked them in the game.
 
 **Game data:** when the game reports a `format_version` mismatch, run the
 extractor again.
@@ -95,8 +96,9 @@ Not done: difficulty choice (medium is used),
 11 buildings without a sprite (`mon1`/`mon2` markets and caravansary,
 `eur3`/`eur4` school).
 
-Build and run: VS Code tasks in `.vscode/tasks.json` (git-ignored). On Windows
-`VCPKG_ROOT` is `C:/vcpkg`; on Linux use the `linux-ninja` preset
+Build and run: VS Code tasks in `.vscode/tasks.json` (Windows, Linux).
+They need the `VCPKG_ROOT` environment variable to point at vcpkg. From a
+terminal on Linux, use the `linux-ninja` preset
 (`cmake --build game/build/linux-ninja`).
 
 ## Status

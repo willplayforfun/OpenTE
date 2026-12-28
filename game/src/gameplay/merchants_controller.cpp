@@ -10,6 +10,7 @@
 #include "gameplay/merchant_text.h"
 #include "sim/game_session.h"
 #include "ui/number_format.h"
+#include "ui/text_layout.h"
 
 namespace opente::gameplay {
 
@@ -43,8 +44,31 @@ MerchantsController::MerchantsController(const data::DataRegistry& registry,
 void MerchantsController::open_panel(int canvas_w, int canvas_h) {
     if (panel_) return;
     auto panel = std::make_unique<ui::MerchantPanel>(*registry_, *sprites_, *audio_);
+    panel->select(last_selected_);
     panel->on_hire = [this](int candidate) { hire(candidate); };
     panel->on_center = [this](int merchant) { center(merchant); };
+    panel->on_destination = [this](int merchant) { center_destination(merchant); };
+    panel->on_route = [this](int merchant) {
+        if (on_edit_route)
+            on_edit_route(session_->merchants()[static_cast<std::size_t>(merchant)].route);
+    };
+    panel->on_embark = [this](int merchant, const std::string& route) {
+        embark(merchant, route);
+    };
+    panel->on_clear = [this](int merchant) {
+        session_->clear_orders(merchant);
+        audio_->play(audio::Cue::OrdersCleared);
+        refresh();
+    };
+    panel->on_reset = [this](int merchant) {
+        session_->reset_earnings(merchant);
+        refresh();
+    };
+    panel->on_drop = [this](int merchant, const std::string& good, bool on_offer) {
+        session_->drop_cargo(merchant, good, on_offer);
+        audio_->play(audio::Cue::CargoRemoved);
+        refresh();
+    };
     panel_ = panel.get();
     ui_manager_->open(std::move(panel), canvas_w, canvas_h);
     refresh();
@@ -54,6 +78,7 @@ void MerchantsController::open_panel(int canvas_w, int canvas_h) {
 
 void MerchantsController::close_panel() {
     if (!panel_) return;
+    last_selected_ = panel_->selected();
     ui_manager_->close(panel_);
     panel_ = nullptr;
 }
@@ -84,27 +109,80 @@ void MerchantsController::refresh() {
 
     std::vector<ui::RosterRow> roster;
     const std::vector<sim::Merchant>& merchants = session_->merchants();
-    for (std::size_t i = 0; i < merchants.size(); ++i) {
-        const sim::Merchant& merchant = merchants[i];
-        if (merchant.owner != session_->human().number) continue;
-        ui::RosterRow row;
-        row.merchant = static_cast<int>(i);
-        row.name = merchant.name;
-        row.picture = "ui.d_ui.unit." + merchant.transporter + ".pla" +
-                      std::to_string(session_->colour_of(merchant.owner));
-        row.route = merchant_route(*registry_, merchant);
-        row.action = merchant_action(*registry_, *session_, merchant);
-        // Merchants do not trade yet, so none is earning.
-        row.earnings = ui::format_number(0);
-        for (int a = 0; a < static_cast<int>(kAbilityIcons.size()); ++a)
-            if (merchant.abilities & (1u << a))
-                row.abilities.push_back(ability_entry(*registry_, a));
-        const auto& by_episode = registry_->transporter(merchant.transporter).by_episode;
-        const auto stats = by_episode.find(session_->episode_id());
-        if (stats != by_episode.end()) row.capacity = stats->second.capacity;
-        roster.push_back(std::move(row));
-    }
+    for (std::size_t i = 0; i < merchants.size(); ++i)
+        if (merchants[i].owner == session_->human().number)
+            roster.push_back(roster_row(static_cast<int>(i)));
+    std::vector<std::string> routes;
+    for (const sim::Route& route : session_->routes()) routes.push_back(route.name);
+    panel_->set_routes(std::move(routes));
     panel_->set_roster(std::move(roster));
+}
+
+ui::RosterRow MerchantsController::roster_row(int index) const {
+    const sim::Merchant& merchant = session_->merchants()[static_cast<std::size_t>(index)];
+    ui::RosterRow row;
+    row.merchant = index;
+    row.name = merchant.name;
+    row.picture = "ui.d_ui.unit." + merchant.transporter + ".pla" +
+                  std::to_string(session_->colour_of(merchant.owner));
+    row.route = merchant_route(*registry_, merchant);
+    row.route_name = merchant.route;
+    row.action = merchant_action(*registry_, *session_, merchant);
+    row.earnings = ui::format_number(merchant.earnings);
+    for (int a = 0; a < static_cast<int>(kAbilityIcons.size()); ++a)
+        if (merchant.abilities & (1u << a))
+            row.abilities.push_back(ability_entry(*registry_, a));
+    row.capacity = session_->capacity_of(merchant.transporter);
+
+    const auto goods = [&](const std::map<std::string, int>& cargo) {
+        std::vector<ui::RouteIcon> out;
+        for (const auto& [id, count] : cargo) {
+            const std::string icon = "ui.d_ui.comm." + id;
+            out.insert(out.end(), static_cast<std::size_t>(count),
+                       {id, sprites_->entry(icon) ? icon : "ui.d_ui.comm._unk",
+                        registry_->commodity(id).name});
+        }
+        return out;
+    };
+    // What is on offer first, then what is held.
+    row.cargo = goods(sim::goods_on_offer(session_->economy(), index));
+    for (ui::RouteIcon& unit : row.cargo) unit.mark = ui::GoodMark::Selling;
+    const std::vector<ui::RouteIcon> held = goods(merchant.cargo);
+    row.cargo.insert(row.cargo.end(), held.begin(), held.end());
+    for (const auto& [id, count] : merchant.guards)
+        row.guards.insert(row.guards.end(), static_cast<std::size_t>(count),
+                          {id, "ui.d_ui.guar." + id, registry_->guard(id).combat.name});
+
+    row.carried_heading = registry_->text("merc.labl.onbo", "On the [1]:");
+    ui::replace_token(row.carried_heading, "[1]",
+                      registry_->transporter(merchant.transporter).name);
+    if (!merchant.orders.empty() && merchant.orders.front().stop.market) {
+        const sim::Stop& stop = merchant.orders.front().stop;
+        row.order_heading = registry_->text("merc.labl.leav", "Leave [1] with:");
+        ui::replace_token(row.order_heading, "[1]", session_->market_name(*stop.market));
+        row.order_cargo = goods(stop.cargo);
+        for (ui::RouteIcon& unit : row.order_cargo) unit.mark = ui::GoodMark::Buying;
+    }
+    return row;
+}
+
+void MerchantsController::center_destination(int merchant) {
+    const std::vector<sim::Merchant>& merchants = session_->merchants();
+    if (!on_center || merchant < 0 || merchant >= static_cast<int>(merchants.size())) return;
+    const sim::Merchant& found = merchants[static_cast<std::size_t>(merchant)];
+    if (const auto& to = found.destination)
+        on_center(to->region, to->tile.x, to->tile.y);
+    else
+        center(merchant);
+}
+
+void MerchantsController::embark(int merchant, const std::string& route) {
+    if (!session_->embark(merchant, route)) {
+        messages_->show("illr", "uerr");
+        return;
+    }
+    audio_->play(audio::Cue::RouteEmbarked);
+    refresh();
 }
 
 void MerchantsController::hire(int candidate) {

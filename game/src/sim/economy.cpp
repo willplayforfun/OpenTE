@@ -212,7 +212,7 @@ void Economy::sync(const world::World& world, const std::set<std::string>& techn
             market.check_in = registry_->economy().population_interval;
             market.founder = b.owner;
             market.founded = now;
-            update_goods(market, technologies);
+            update_goods(market, technologies, now);
             for (const world::PlacedBuilding& other : region.buildings()) {
                 const Key at{i, other.x, other.y, other.id};
                 if (other.radius != 0 || joined_.count(at) || !world::in_market(b, other))
@@ -322,16 +322,60 @@ std::vector<std::string> Economy::allowed_guards(
     return allowed;
 }
 
-void Economy::update_goods(Market& market, const std::set<std::string>& technologies) const {
+void Economy::update_goods(Market& market, const std::set<std::string>& technologies,
+                           long long now) const {
     for (const auto& [id, entry] : episode_->commodities) {
         const int base = registry_->commodity(id).base_price;
         if (base <= 0) continue;
         if (!available(id, technologies)) {
             market.goods.erase(id);
         } else if (!market.goods.count(id)) {
-            market.goods.emplace(id, new_good(base));
+            MarketGood good = new_good(base);
+            good.since = now;
+            market.goods.emplace(id, std::move(good));
+            // The good it improves on starts gathering demand afresh.
+            const auto older = market.goods.find(entry.replaces);
+            if (older != market.goods.end()) older->second.demand = 0;
         }
     }
+}
+
+const Market* Economy::market_hub(int region, int x, int y) const {
+    for (const Market& market : markets_)
+        if (market.region == region && market.x == x && market.y == y) return &market;
+    return nullptr;
+}
+
+const Market* Economy::market_at(int region, int x, int y) const {
+    if (const Market* hub = market_hub(region, x, y)) return hub;
+    for (const Market& market : markets_) {
+        if (market.region != region) continue;
+        for (const Member& member : market.members)
+            if (member.x == x && member.y == y) return &market;
+    }
+    return nullptr;
+}
+
+std::optional<int> Economy::guard_price(const Market& market, const std::string& guard,
+                                        const std::set<std::string>& technologies) const {
+    const data::Guard& type = registry_->guard(guard);
+    if (!type.produced_by_building.empty() &&
+        std::none_of(market.members.begin(), market.members.end(), [&](const Member& m) {
+            return tag_of(m.id) == type.produced_by_building;
+        }))
+        return std::nullopt;
+    // The dearer its cheapest weapon, the dearer the guard.
+    double ratio = 0.0;
+    bool armed = type.required_weapon.empty();
+    for (const std::string& weapon : type.required_weapon) {
+        const auto found = market.goods.find(weapon);
+        if (!available(weapon, technologies) || found == market.goods.end()) continue;
+        const double here = static_cast<double>(found->second.price) / found->second.base;
+        if (ratio == 0.0 || here < ratio) ratio = here;
+        armed = true;
+    }
+    if (!armed) return std::nullopt;
+    return std::max(1, static_cast<int>(type.cost * (ratio + 1.0)));
 }
 
 void Economy::retier(const world::World& world, int region, int x, int y,
@@ -385,12 +429,13 @@ bool Economy::produced(const Market& market, const std::string& commodity) const
 }
 
 void Economy::tick(world::World& world, const std::set<std::string>& technologies,
-                   std::mt19937& random, long long now) {
+                   std::mt19937& random, long long now, Traders* traders) {
     sync(world, technologies, now);
     int largest = 0;
     for (const Market& market : markets_) largest = std::max(largest, market.dwellings);
     for (Market& market : markets_) {
-        Tick tick{market, world.region(market.region), technologies, largest, random};
+        Tick tick{market, world.region(market.region), technologies, largest, random, now,
+                  traders};
         run(tick);
     }
 }
@@ -404,12 +449,14 @@ std::vector<HouseEvent> Economy::take_house_events() {
 void Economy::run(Tick& tick) {
     Market& market = tick.market;
 
-    update_goods(market, tick.technologies);  // they follow the advances
+    update_goods(market, tick.technologies, tick.now);  // they follow the advances
     for (auto& [id, good] : market.goods) {
         good.workshop_want = 0;
         good.merchant_want = 0;
         good.demand_cap_units = 0;
+        good.pool_before = good.pool;
     }
+    if (tick.traders) tick.traders->sell(market);
 
     const auto is = [&](const Member& member, const char* type) {
         return registry_->building(member.id).type == type;
@@ -424,6 +471,7 @@ void Economy::run(Tick& tick) {
         update_lines(tick, member);
         run_workshop(tick, member);
     }
+    if (tick.traders) tick.traders->buy(market);
     for (Member& member : market.members)
         if (is(member, "bpro")) order_inputs(tick, member);
     for (Member& member : market.members) add_demand(tick, member);
@@ -443,7 +491,10 @@ void Economy::run(Tick& tick) {
     for (auto& [id, good] : market.goods)
         update_price(good, config, market.dwellings, tick.largest,
                      static_cast<int>(tick.random() % 701));
-    for (auto& [id, good] : market.goods) close_tick(good, config);
+    for (auto& [id, good] : market.goods) {
+        gather_demand(good, config.demand_reset_ticks);
+        close_tick(good, config);
+    }
 
     if (market.check_in > 0) {
         --market.check_in;
@@ -802,16 +853,21 @@ void Economy::trade(Tick& tick) {
         const std::string& commodity = id;
         Buyers buyers;
         buyers.wants = [&](int number) {
+            if (number < 0)
+                return tick.traders && tick.traders->wants(tick.market, number, commodity);
             const Member* member = member_of(number);
             if (!member) return false;
             const auto queue = member->waiting.find(commodity);
             return queue != member->waiting.end() && !queue->second.empty();
         };
         buyers.owner_of = [&](int number) {
+            if (number < 0) return tick.traders ? tick.traders->family_of(number) : 0;
             const Member* member = member_of(number);
             return member ? member->owner : 0;
         };
         match(good, buyers, [&](int buyer, const Offer& offer, int price) {
+            if (tick.traders && (buyer < 0 || offer.seller < 0))
+                tick.traders->traded(commodity, buyer, offer, price);
             if (Member* seller = member_of(offer.seller)) pay(*seller, price);
             Member* member = buyer == kLocalConsumer ? nullptr : member_of(buyer);
             if (!member) return;

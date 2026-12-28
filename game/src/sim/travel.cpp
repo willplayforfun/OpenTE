@@ -188,10 +188,10 @@ std::optional<Crossing> pick_crossing(const TravelMap& map, const Merchant& m) {
 
 // --- Walking -----------------------------------------------------------------
 
-bool walking(const Merchant& m) { return m.next_point < m.route.size(); }
+bool walking(const Merchant& m) { return m.next_point < m.path.size(); }
 
 void stop(Merchant& m) {
-    m.route.clear();
+    m.path.clear();
     m.next_point = 0;
     m.steps_left = 0;
 }
@@ -202,7 +202,7 @@ bool walk_to(const TravelMap& map, Merchant& m, world::Tile goal) {
     const world::Network network = network_of(map, m);
     const auto path = world::find_path(region, network, m.tile, goal);
     if (!path) return false;
-    m.route = world::waypoints(region, network, m.tile, *path);
+    m.path = world::waypoints(region, network, m.tile, *path);
     m.next_point = 0;
     m.steps_left = 0;
     if (m.speed == 0) m.speed = speed_on(map, m, m.tile, m.tile);
@@ -236,6 +236,35 @@ void enter_tile(const TravelMap& map, Merchant& m, world::Tile tile) {
 }
 
 }  // namespace
+
+void halt(Merchant& merchant) {
+    stop(merchant);
+    merchant.crossing.clear();
+    merchant.destination.reset();
+}
+
+bool can_travel(const TravelMap& map, world::Network network, int from_region,
+                world::Tile from, int to_region, world::Tile to) {
+    const auto reaches = [&](int region, world::Tile start) {
+        return region == to_region &&
+               (start == to || world::reaches_any(map.world.region(region), network, start, {to}));
+    };
+    if (reaches(from_region, from)) return true;
+    std::set<std::string> seen;
+    std::deque<Crossing> frontier;
+    for (const Crossing& c : crossings_from(map, from_region, from, network))
+        if (seen.insert(c.id).second) frontier.push_back(c);
+    while (!frontier.empty()) {
+        const Crossing at = frontier.front();
+        frontier.pop_front();
+        if (reaches(at.mate_region, at.mate_tile)) return true;
+        for (const Crossing& next :
+             crossings_from(map, at.mate_region, at.mate_tile, network))
+            if (next.tile != at.mate_tile && seen.insert(next.id).second)
+                frontier.push_back(next);
+    }
+    return false;
+}
 
 void send_to(Merchant& merchant, int region, world::Tile tile) {
     stop(merchant);
@@ -279,7 +308,7 @@ void travel_tick(const TravelMap& map, Merchant& m) {
 
 void travel_step(const TravelMap& map, Merchant& m) {
     if (!walking(m)) return;
-    const world::Point goal = m.route[m.next_point];
+    const world::Point goal = m.path[m.next_point];
     if (m.steps_left == 0) {
         const double length = m.speed / 100.0 * kTilesPerStep;
         if (length <= 0) return;

@@ -12,6 +12,7 @@
 #include "gameplay/merchant_text.h"
 #include "render/iso.h"
 #include "sim/game_session.h"
+#include "sim/trading.h"
 #include "ui/hud.h"
 #include "ui/number_format.h"
 #include "ui/scaling.h"
@@ -53,6 +54,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
                     audio),
       advances_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       merchants_(registry, session, view_sprites_, ui_manager_, messages_, audio),
+      routes_(renderer, registry, session, view_sprites_, ui_manager_, messages_, audio, keys),
       signpost_windows_(registry, session.world(), view_sprites_, ui_manager_, audio),
       market_windows_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       resource_windows_(registry, session, view_sprites_, ui_manager_, audio),
@@ -86,6 +88,14 @@ GameplayScene::GameplayScene(SDL_Window* window,
         activate_region(region);
         center_on(tx, ty);
     };
+    routes_.on_center = merchants_.on_center;
+    routes_.on_saved = [this] { close_routes(); };
+    merchants_.on_edit_route = [this](const std::string& route) {
+        close_merchants();
+        hud_ptr_->set_active_mode("rout");
+        routes_.open_panel(ui_w_, ui_h_);
+        if (!route.empty()) routes_.edit(route);
+    };
 
     if (!ui_manager_.init(renderer_, registry.game_data_dir())) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
@@ -103,10 +113,12 @@ GameplayScene::GameplayScene(SDL_Window* window,
         if (tag == "terr") { set_view(View::Terrain); return; }
         if (tag == "regi") { set_view(View::Region); return; }
         if (tag == "worl") { set_view(View::Episode); return; }
-        // The rest toggle the side panels; the route panel does not exist yet.
-        // The HUD has already updated its active mode.
+        // The rest toggle the side panels. The HUD has already updated its
+        // active mode.
         const std::string& active = hud_ptr_->active_mode();
         if (active != "play") merchants_.close_panel();
+        if (active != "rout") routes_.close_panel();
+        if (active == "rout") routes_.open_panel(ui_w_, ui_h_);
         if (active != "cons") construction_.close_build_menu();
         if (active != "tech") advances_.close_panel();
         if (active == "play") merchants_.open_panel(ui_w_, ui_h_);
@@ -168,9 +180,42 @@ void GameplayScene::close_merchants() {
     if (hud_ptr_->active_mode() == "play") hud_ptr_->set_active_mode("");
 }
 
+void GameplayScene::close_routes() {
+    routes_.close_panel();
+    if (hud_ptr_->active_mode() == "rout") hud_ptr_->set_active_mode("");
+}
+
+void GameplayScene::announce_trade_events() {
+    for (const sim::TradeEvent& event : session_->take_trade_events()) {
+        const sim::Merchant& merchant =
+            session_->merchants()[static_cast<std::size_t>(event.merchant)];
+        if (merchant.owner != session_->human().number) continue;
+        if (event.kind == sim::TradeEvent::Kind::Spent) {
+            audio_->map_event(audio::Cue::CharacterPaid, merchant.region,
+                              static_cast<float>(merchant.x), static_cast<float>(merchant.y),
+                              true);
+            continue;
+        }
+        std::string text;
+        if (event.kind == sim::TradeEvent::Kind::Impatient) {
+            text = registry_->text("uist.mess.mimp", "[1 character] is waiting at [2 market].");
+            ui::replace_token(text, "[1 character]", merchant.name);
+            ui::replace_token(text, "[2 market]", event.market);
+        } else {
+            text = registry_->text("uist.mess.aban",
+                                   "[1 character name] has abandoned [2 route name]: "
+                                   "[3 market name] cannot be reached.");
+            ui::replace_token(text, "[1 character name]", merchant.name);
+            ui::replace_token(text, "[2 route name]", event.route);
+            ui::replace_token(text, "[3 market name]", event.market);
+        }
+        messages_.show_text(text, "tips");
+    }
+}
+
 int GameplayScene::panel_right() const {
     return std::max({construction_.build_menu_right(), advances_.panel_right(),
-                     merchants_.panel_right()});
+                     merchants_.panel_right(), routes_.panel_right()});
 }
 
 void GameplayScene::set_view(View view) {
@@ -185,6 +230,7 @@ void GameplayScene::set_view(View view) {
         close_build_menu();
         close_advances();
         close_merchants();
+        close_routes();
         pan_left_ =pan_right_ = pan_up_ = pan_down_ = false;
     }
     if (view == View::Region && view_ != View::Region) region_view_.reset();
@@ -446,6 +492,21 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
         advances_.handle_dialog_event(ui_event);
         return true;
     }
+    if (routes_.dialog_open()) {
+        const bool input = event.type == SDL_KEYDOWN || event.type == SDL_KEYUP ||
+                           event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEWHEEL ||
+                           event.type == SDL_MOUSEBUTTONDOWN ||
+                           event.type == SDL_MOUSEBUTTONUP;
+        if (!input) return false;
+        routes_.handle_dialog_event(ui_event);
+        return true;
+    }
+    // While a route's name is typed, the keys are its letters and not shortcuts.
+    if (routes_.typing() && (event.type == SDL_TEXTINPUT || event.type == SDL_KEYDOWN ||
+                             event.type == SDL_KEYUP)) {
+        ui_manager_.handle_event(ui_event);
+        return true;
+    }
 
     std::optional<input::Action> action;
     if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) action = keys_->action(event.key);
@@ -496,6 +557,8 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                             close_advances();
                         } else if (merchants_.panel_open()) {
                             close_merchants();
+                        } else if (routes_.panel_open()) {
+                            close_routes();
                         } else if (!market_windows_.close_top() &&
                                    !resource_windows_.close_top() &&
                                    !production_windows_.close_top() &&
@@ -512,6 +575,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                         } else {
                             close_advances();
                             close_merchants();
+                            close_routes();
                             hud_ptr_->set_active_mode("cons");
                             construction_.open_build_menu(ui_w_, ui_h_);
                         }
@@ -593,10 +657,12 @@ void GameplayScene::update(float dt) {
     messages_.update(dt);
     advances_.update(dt);
     merchants_.update(dt);
+    routes_.update(dt);
+    announce_trade_events();
     update_hud_state();
     update_hint();
     // Keys let go while the question is up are never seen.
-    if (advances_.dialog_open()) pan_left_ = pan_right_ = pan_up_ = pan_down_ = false;
+    if (question_open()) pan_left_ = pan_right_ = pan_up_ = pan_down_ = false;
     const float distance = kPanSpeed * dt / camera_.zoom;
     if (pan_left_)  camera_.world_pixel_offset.x -= distance;
     if (pan_right_) camera_.world_pixel_offset.x += distance;
@@ -694,6 +760,7 @@ void GameplayScene::render() {
     }
     update_dialog_canvas();  // the window may have changed size
     advances_.render_dialog(renderer_, ui_manager_.fonts());
+    routes_.render_dialog(renderer_, ui_manager_.fonts());
     SDL_RenderSetScale(renderer_, 1.0f, 1.0f);
 
     dev_tools_.render(renderer_, ui_manager_.fonts(),
@@ -903,25 +970,30 @@ void GameplayScene::render_merchant(const sim::Merchant& merchant) {
 // The names of markets and, on signposts, of the regions they lead to. They do
 // not zoom with the map; each keeps the distance to the top of its sprite that
 // it has at 1:1.
-void GameplayScene::render_name_labels() {
+SDL_Point GameplayScene::name_label_origin(const render::BitmapFont& font, int tx, int ty,
+                                           const std::string& name,
+                                           const std::string& sprite_id) {
     constexpr int kBoxH = 25;  // the text is centred in a box this tall
     constexpr int kRise = 20;  // whose top is this far above the tile
     constexpr int kLineH = 31;  // ascender 22 + descender 8 + 1
+    const float scale = view_scale();
+    const render::Vec2 p = camera_.tile_to_screen(
+        static_cast<float>(tx), static_cast<float>(ty),
+        active_terrain_renderer().sample_height(tx, ty));
+    float rise = kRise;
+    if (const render::AnchoredSprite* sprite = building_sprite(sprite_id))
+        rise -= sprite->anchor_y * (camera_.zoom / scale - 1.0f);
+    return {static_cast<int>(p.x / scale) - font.measure_text(name.c_str()) / 2,
+            static_cast<int>(p.y / scale - rise) + (kBoxH - kLineH) / 2 + font.ascender()};
+}
+
+void GameplayScene::render_name_labels() {
     render::BitmapFont* font = ui_manager_.fonts().get("clea", 14);
     const auto episode = registry_->episodes().find(session_->episode_id());
     if (!name_labels_ || !font) return;
 
-    const float scale = view_scale();
     const auto label = [&](int tx, int ty, const std::string& name, const std::string& sprite_id) {
-        const render::Vec2 p = camera_.tile_to_screen(
-            static_cast<float>(tx), static_cast<float>(ty),
-            active_terrain_renderer().sample_height(tx, ty));
-        float rise = kRise;
-        if (const render::AnchoredSprite* sprite = building_sprite(sprite_id))
-            rise -= sprite->anchor_y * (camera_.zoom / scale - 1.0f);
-        const int x = static_cast<int>(p.x / scale) - font->measure_text(name.c_str()) / 2;
-        const int baseline = static_cast<int>(p.y / scale - rise) +
-                             (kBoxH - kLineH) / 2 + font->ascender();
+        const auto [x, baseline] = name_label_origin(*font, tx, ty, name, sprite_id);
         for (int dx : {-1, 1})
             font->draw_text(renderer_, name.c_str(), x + dx, baseline, {0, 0, 0, 255});
         font->draw_text(renderer_, name.c_str(), x, baseline, {255, 255, 255, 255});
@@ -944,9 +1016,10 @@ void GameplayScene::render_name_labels() {
 }
 
 // Each merchant's name in their family's colour, kept at its size like the
-// other map names.
+// other map names. Those inside a market are listed beside its name.
 void GameplayScene::render_merchant_names() {
     constexpr int kBoxH = 25;
+    constexpr int kColumnGap = 5;  // between a market's name and its column
     constexpr int kRise = 60;  // the box's top is this far above the merchant
     // By family colour, 0 being none.
     constexpr SDL_Color kColours[] = {{192, 192, 192, 255}, {240, 208, 0, 255},
@@ -958,18 +1031,37 @@ void GameplayScene::render_merchant_names() {
 
     const float scale = view_scale();
     const int line_h = font->ascender() + font->descender() + 1;
+    render::BitmapFont* title = ui_manager_.fonts().get("clea", 14);
+    const world::Region& region = world_->region(active_region_index_);
+    std::map<const sim::Market*, int> listed;  // names already in each market's column
     for (const sim::Merchant& m : session_->merchants()) {
-        if (m.region != active_region_index_ || m.inside) continue;
+        if (m.region != active_region_index_) continue;
         const int colour = session_->colour_of(m.owner);
         if (colour < 0 || colour >= static_cast<int>(std::size(kColours))) continue;
-        const render::Vec2 p = camera_.tile_to_screen(
-            static_cast<float>(m.x), static_cast<float>(m.y),
-            active_terrain_renderer().sample_height(m.x, m.y));
-        const int x = static_cast<int>(p.x / scale) - font->measure_text(m.name.c_str()) / 2;
-        // Keeps its distance from the merchant's head, about 30 above the ground.
-        const float rise = kRise + 30 * (camera_.zoom / scale - 1.0f);
-        const int baseline = static_cast<int>(p.y / scale - rise) + (kBoxH - line_h) / 2 +
-                             font->ascender();
+        int x = 0, baseline = 0;
+        const sim::Market* market = sim::market_of(session_->economy(), m);
+        if (market && title) {
+            std::string name, sprite;
+            for (const world::PlacedBuilding& b : region.buildings()) {
+                if (b.x != market->x || b.y != market->y) continue;
+                name = b.name;
+                sprite = "bldg." + b.id;
+            }
+            const SDL_Point at =
+                name_label_origin(*title, market->x, market->y, name, sprite);
+            x = at.x + title->measure_text(name.c_str()) + kColumnGap;
+            baseline = at.y - title->ascender() + listed[market]++ * ui::cell_height(*font) +
+                       font->ascender();
+        } else {
+            const render::Vec2 p = camera_.tile_to_screen(
+                static_cast<float>(m.x), static_cast<float>(m.y),
+                active_terrain_renderer().sample_height(m.x, m.y));
+            x = static_cast<int>(p.x / scale) - font->measure_text(m.name.c_str()) / 2;
+            // Keeps its distance from the merchant's head, about 30 above the ground.
+            const float rise = kRise + 30 * (camera_.zoom / scale - 1.0f);
+            baseline = static_cast<int>(p.y / scale - rise) + (kBoxH - line_h) / 2 +
+                       font->ascender();
+        }
         const SDL_Color edge = colour == kDarkColour ? SDL_Color{64, 64, 64, 255}
                                                      : SDL_Color{0, 0, 0, 255};
         for (int dx : {-1, 1})
@@ -1064,7 +1156,7 @@ bool GameplayScene::open_building_window_at(int screen_x, int screen_y) {
 }
 
 std::optional<SDL_Point> GameplayScene::pointer_on_map() const {
-    if (view_ == View::Episode || construction_.is_active() || advances_.dialog_open() ||
+    if (view_ == View::Episode || construction_.is_active() || question_open() ||
         ImGui::GetIO().WantCaptureMouse || SDL_GetMouseFocus() != window_)
         return std::nullopt;
     int x = 0, y = 0;
@@ -1143,6 +1235,7 @@ void GameplayScene::update_hint() {
         if (hint.empty()) hint = production_windows_.hint(ux, uy);
         if (hint.empty()) hint = demand_windows_.hint(ux, uy);
         if (hint.empty()) hint = merchants_.hint(ux, uy);
+        if (hint.empty()) hint = routes_.hint(ux, uy);
     }
     if (hint.empty()) {
         if (const sim::Merchant* m = hovered_merchant())

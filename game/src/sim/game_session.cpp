@@ -7,6 +7,7 @@
 #include "sim/population.h"
 #include "sim/travel.h"
 #include "world/placement.h"
+#include "world/radius_shapes.h"
 
 namespace opente::sim {
 
@@ -145,7 +146,7 @@ void GameSession::equip_merchant(int merchant, const std::string& transporter) {
     Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
     m.transporter = transporter;
     // It stops where it is, to plan again for what it now travels on.
-    m.route.clear();
+    m.path.clear();
     m.next_point = 0;
     m.steps_left = 0;
     m.speed = 0;
@@ -255,12 +256,240 @@ void GameSession::step() {
     if (tick_ % ticks_per_year_ == 0) ++year_;
     advances_.tick(tick_);
     welcome_advances();
-    economy_.tick(world_, technologies_, random_, tick_);
+    MerchantTrade merchants = trade();
+    economy_.tick(world_, technologies_, random_, tick_, &merchants);
     for (const auto& [family, coins] : economy_.take_payments())
         if (Player* player = find_player(family)) player->money += coins;
-    const TravelMap map{world_, *registry_, episode_id_};
-    for (Merchant& merchant : merchants_) travel_tick(map, merchant);
+    const TravelMap map = travel_map();
+    for (Merchant& merchant : merchants_) {
+        merchants.follow_orders(merchant);
+        travel_tick(map, merchant);
+    }
     // Not yet here: game over after `endy` and the episode's yearly events.
+}
+
+MerchantTrade GameSession::trade() {
+    TradeContext context{travel_map(), economy_, technologies_, merchants_, routes_,
+                         [this](int family, int coins) {
+                             if (Player* player = find_player(family)) player->money += coins;
+                         },
+                         trade_events_, tick_};
+    return MerchantTrade(std::move(context));
+}
+
+const char* GameSession::check_route(const Route& route, const std::string& replacing) const {
+    if (route.name != replacing &&
+        std::any_of(routes_.begin(), routes_.end(),
+                    [&](const Route& r) { return r.name == route.name; }))
+        return "nexi";
+    if (route.name.empty()) return "nona";
+    if (route.stops.size() < 2) return "rone";
+    const Stop& first = route.stops.front();
+    const Stop& last = route.stops.back();
+    if (first.market && last.market && *first.market == *last.market) return "oide";
+    for (std::size_t i = 0; i < route.stops.size(); ++i)
+        if (!stop_valid(route, i)) return "invo";
+    if (!markets_linked(travel_map(), economy_, *last.market, *first.market, last.transporter))
+        return "noac";
+    return nullptr;
+}
+
+const char* GameSession::save_route(Route route, const std::string& replacing) {
+    refresh_markets();
+    if (const char* refusal = check_route(route, replacing)) return refusal;
+    for (Route& saved : routes_) {
+        if (replacing.empty() || saved.name != replacing) continue;
+        saved = std::move(route);
+        return nullptr;
+    }
+    routes_.push_back(std::move(route));
+    return nullptr;
+}
+
+void GameSession::delete_route(const std::string& name) {
+    routes_.erase(std::remove_if(routes_.begin(), routes_.end(),
+                                 [&](const Route& r) { return r.name == name; }),
+                  routes_.end());
+}
+
+bool GameSession::embark(int merchant, const std::string& name) {
+    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return false;
+    const auto route = std::find_if(routes_.begin(), routes_.end(),
+                                    [&](const Route& r) { return r.name == name; });
+    if (route == routes_.end()) return false;
+    const auto& goods = registry_->episode(episode_id_).commodities;
+    for (const Stop& stop : route->stops) {
+        const Market* market =
+            economy_.market_hub(stop.market->region, stop.market->x, stop.market->y);
+        for (const auto& [id, count] : stop.cargo)
+            if (!goods.count(id) || (market && !market->goods.count(id))) return false;
+    }
+    Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
+    MerchantTrade orders = trade();
+    const Market* here = market_of(economy_, m);
+    const bool staying =
+        here && !route->stops.empty() && here->region == route->stops.front().market->region &&
+        here->x == route->stops.front().market->x && here->y == route->stops.front().market->y;
+    orders.clear_orders(m, staying);
+    m.route = name;
+    orders.follow_orders(m);
+    return true;
+}
+
+void GameSession::clear_orders(int merchant) {
+    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
+    trade().clear_orders(merchants_[static_cast<std::size_t>(merchant)]);
+}
+
+void GameSession::reset_earnings(int merchant) {
+    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
+    merchants_[static_cast<std::size_t>(merchant)].earnings = 0;
+}
+
+void GameSession::drop_cargo(int merchant, const std::string& good, bool on_offer) {
+    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
+    if (on_offer) {
+        // The unit that would have sold last comes off the market's sale queue.
+        const int number = -merchant - 1;
+        for (Market& market : economy_.trading_markets()) {
+            const auto found = market.goods.find(good);
+            if (found == market.goods.end()) continue;
+            auto& sellers = found->second.sellers;
+            const auto mine = std::find_if(sellers.rbegin(), sellers.rend(),
+                                           [&](const Offer& o) { return o.seller == number; });
+            if (mine != sellers.rend()) {
+                sellers.erase(std::next(mine).base());
+                return;
+            }
+        }
+        return;
+    }
+    auto& cargo = merchants_[static_cast<std::size_t>(merchant)].cargo;
+    const auto found = cargo.find(good);
+    if (found != cargo.end() && --found->second <= 0) cargo.erase(found);
+}
+
+std::vector<TradeEvent> GameSession::take_trade_events() {
+    std::vector<TradeEvent> taken;
+    taken.swap(trade_events_);
+    return taken;
+}
+
+std::string GameSession::market_name(const MarketRef& market) const {
+    return sim::market_name(world_, *registry_, economy_, market);
+}
+
+int GameSession::capacity_of(const std::string& transporter) const {
+    const auto type = registry_->transporters().find(transporter);
+    if (type == registry_->transporters().end()) return 0;
+    const auto stats = type->second.by_episode.find(episode_id_);
+    return stats == type->second.by_episode.end() ? 0 : stats->second.capacity;
+}
+
+std::vector<MarketRef> GameSession::stop_markets(const Route& route, std::size_t stop) const {
+    const Stop* before = stop > 0 ? &route.stops[stop - 1] : nullptr;
+    const Stop* after = stop + 1 < route.stops.size() ? &route.stops[stop + 1] : nullptr;
+    const std::string own = stop < route.stops.size() ? route.stops[stop].transporter : "";
+    const TravelMap map = travel_map();
+    std::vector<MarketRef> found;
+    for (const Market& market : economy_.markets()) {
+        const MarketRef here{market.region, market.x, market.y};
+        if (before && before->market &&
+            (*before->market == here ||
+             !markets_linked(map, economy_, *before->market, here, before->transporter)))
+            continue;
+        if (after && after->market &&
+            (*after->market == here ||
+             (!own.empty() &&
+              !markets_linked(map, economy_, here, *after->market, own))))
+            continue;
+        found.push_back(here);
+    }
+    return found;
+}
+
+bool GameSession::knows_transporter(const data::Transporter& type) const {
+    const auto stats = type.by_episode.find(episode_id_);
+    if (stats == type.by_episode.end()) return false;
+    if (stats->second.tech.empty()) return true;
+    const std::string tech = episode_id_ + "." + stats->second.tech;
+    return technologies_.count(tech) && usable(advances_.standing(tech, human().number));
+}
+
+bool GameSession::water_in_radius(const MarketRef& market, bool canals) const {
+    const world::Region& region = world_.region(market.region);
+    for (const world::PlacedBuilding& b : region.buildings()) {
+        if (b.x != market.x || b.y != market.y || b.radius == 0) continue;
+        const world::RowExtent* rows = world::radius_rows(b.radius);
+        if (!rows) return false;
+        const int cx = b.x + b.width / 2;
+        const int cy = b.y + b.height / 2;
+        for (int row = 0; row < 2 * b.radius; ++row) {
+            const int y = cy + row - b.radius;
+            for (int x = cx + rows[row].min_dx; x <= cx + rows[row].max_dx; ++x) {
+                if (!region.contains(x, y)) continue;
+                if (region.is_water(x, y) || (canals && region.connectivity_at(x, y).canal))
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
+std::vector<std::string> GameSession::depotless_transporters(const Route& route,
+                                                             std::size_t stop) const {
+    std::vector<std::string> found;
+    if (stop >= route.stops.size() || !route.stops[stop].market) return found;
+    const MarketRef& here = *route.stops[stop].market;
+    const Market* market = economy_.market_hub(here.region, here.x, here.y);
+    if (!market) return found;
+    for (const auto& [id, type] : registry_->transporters()) {
+        if (!knows_transporter(type) || has_depot(*registry_, episode_id_, *market, id))
+            continue;
+        // A boat is only worth listing where there is water to put it on.
+        const std::string& path = type.by_episode.at(episode_id_).path_type;
+        if ((path == "cana" || path == "deep") && !water_in_radius(here, path == "cana"))
+            continue;
+        found.push_back(id);
+    }
+    return found;
+}
+
+std::vector<std::string> GameSession::stop_transporters(const Route& route,
+                                                        std::size_t stop) const {
+    std::vector<std::string> found;
+    if (stop >= route.stops.size() || !route.stops[stop].market) return found;
+    const MarketRef& here = *route.stops[stop].market;
+    const Market* market = economy_.market_hub(here.region, here.x, here.y);
+    if (!market) return found;
+    const Stop* after = stop + 1 < route.stops.size() ? &route.stops[stop + 1] : nullptr;
+    const TravelMap map = travel_map();
+    for (const auto& [id, type] : registry_->transporters()) {
+        if (!knows_transporter(type)) continue;
+        if (has_depot(*registry_, episode_id_, *market, id) &&
+            (!after || !after->market ||
+             markets_linked(map, economy_, here, *after->market, id)))
+            found.push_back(id);
+    }
+    const auto cheaper = [&](const std::string& a, const std::string& b) {
+        const auto cost = [&](const std::string& id) {
+            return registry_->transporter(id).by_episode.at(episode_id_).cost;
+        };
+        return cost(a) < cost(b);
+    };
+    std::stable_sort(found.begin(), found.end(), cheaper);
+    return found;
+}
+
+bool GameSession::stop_valid(const Route& route, std::size_t stop) const {
+    const Stop& s = route.stops[stop];
+    if (!s.market) return false;
+    const std::vector<std::string> usable = stop_transporters(route, stop);
+    if (std::find(usable.begin(), usable.end(), s.transporter) == usable.end())
+        return false;
+    int carried = 0;
+    for (const auto& [id, count] : s.cargo) carried += count;
+    return carried <= capacity_of(s.transporter);
 }
 
 void GameSession::refresh_markets() { economy_.sync(world_, technologies_, tick_); }

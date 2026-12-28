@@ -3,11 +3,14 @@
 // A family's merchants. No SDL; see gameplay/ for how they are shown.
 
 #include <cstdint>
+#include <deque>
+#include <map>
 #include <optional>
 #include <random>
 #include <string>
 #include <vector>
 
+#include "sim/route.h"
 #include "world/region.h"
 #include "world/travel.h"
 
@@ -35,6 +38,11 @@ struct Merchant {
     int roster_index = 0;       // place in the episode's list of merchants
     std::string transporter;    // key into the transporters table
     std::uint32_t abilities = 0;  // one bit per ability index
+    std::string route;            // the route it follows; empty for none
+    std::deque<Order> orders;     // what is left of this lap, next first
+    std::map<std::string, int> cargo;   // goods carried, not counting those on offer
+    std::map<std::string, int> guards;  // guards with it, by kind
+    int earnings = 0;             // gained less spent since last reset
     int region = 0;             // index in the world
     double x = 0;               // map position in tiles
     double y = 0;
@@ -47,7 +55,7 @@ struct Merchant {
     std::string crossing;        // the signpost it is leaving the region by
     int crossing_ticks = -1;     // left on the way; -1 before it sets out
 
-    std::vector<world::Point> route;  // the points still to head for
+    std::vector<world::Point> path;  // the points still to head for
     std::size_t next_point = 0;
     int speed = 0;          // 0..100, on the tile it last entered
     double step_x = 0;      // each movement step towards the next point

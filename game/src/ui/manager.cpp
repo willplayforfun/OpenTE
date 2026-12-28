@@ -13,6 +13,7 @@ bool UIManager::init(SDL_Renderer* renderer, const std::filesystem::path& game_d
 
 void UIManager::shutdown() {
     stack_.clear();
+    closed_.clear();
     hud_.reset();
     fonts_.clear();
 }
@@ -46,7 +47,14 @@ void UIManager::open_modal(std::unique_ptr<Widget> dialog, int window_w, int win
 void UIManager::close(Widget* dialog) {
     auto it = std::find_if(stack_.begin(), stack_.end(),
                            [dialog](const Entry& e) { return e.widget.get() == dialog; });
-    if (it != stack_.end()) stack_.erase(it);
+    if (it == stack_.end()) return;
+    closed_.push_back(std::move(it->widget));
+    stack_.erase(it);
+}
+
+bool UIManager::is_open(const Widget* dialog) const {
+    return std::any_of(stack_.begin(), stack_.end(),
+                       [dialog](const Entry& e) { return e.widget.get() == dialog; });
 }
 
 bool UIManager::handle_event(const SDL_Event& e) {
@@ -55,17 +63,23 @@ bool UIManager::handle_event(const SDL_Event& e) {
     const bool hud_priority = hud_ && hud_->wants_event_priority();
     if (hud_priority && hud_->handle_event(e)) return true;
 
+    // Handling an event may open or close dialogs, so go through the ones that
+    // were there when it arrived.
+    std::vector<std::pair<Widget*, bool>> dialogs;  // and whether each is modal
+    for (const Entry& entry : stack_) dialogs.emplace_back(entry.widget.get(), entry.modal);
+
     // A dialog in the middle of something (a drag) comes before the others.
-    for (const Entry& entry : stack_)
-        if (entry.widget->wants_event_priority() && entry.widget->handle_event(e))
+    for (const auto& [dialog, modal] : dialogs)
+        if (is_open(dialog) && dialog->wants_event_priority() && dialog->handle_event(e))
             return true;
 
     // Dialogs are above the HUD in z-order, so they get next crack at events,
     // topmost first.
-    for (auto it = stack_.rbegin(); it != stack_.rend(); ++it) {
-        const bool consumed = it->widget->handle_event(e);
-        if (it->modal) return true;
-        if (consumed)  return true;
+    for (auto it = dialogs.rbegin(); it != dialogs.rend(); ++it) {
+        const auto [dialog, modal] = *it;
+        if (!is_open(dialog)) continue;
+        const bool consumed = dialog->handle_event(e);
+        if (modal || consumed) return true;
     }
     // HUD buttons receive events only when no dialog consumed them (and only if
     // the HUD didn't already get a priority pass above).
@@ -74,6 +88,7 @@ bool UIManager::handle_event(const SDL_Event& e) {
 }
 
 void UIManager::render() {
+    closed_.clear();  // nothing of theirs is running now
     // HUD bars are below the dialog stack...
     if (hud_) hud_->render(renderer_, fonts_);
     for (const auto& entry : stack_) {

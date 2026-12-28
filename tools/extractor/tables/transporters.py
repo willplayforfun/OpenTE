@@ -41,6 +41,8 @@ def extract_transporters(data: bytes, root: DirNode) -> dict[str, dict[str, Any]
                 "cost": fv(fields, "cost", 0),
                 "path_type": fv(fields, "path", "none"),
                 "tech": fv(fields, "tech"),
+                # The kind of depot a market needs for it; "none" needs none.
+                "site": fv(fields, "site", "none"),
                 "speed": {net: fv(fields, net, 0) for net in _SPEED_NETWORKS},
             }
 

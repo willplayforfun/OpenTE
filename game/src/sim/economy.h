@@ -6,6 +6,7 @@
 
 #include <deque>
 #include <map>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -79,6 +80,24 @@ struct HouseEvent {
     int owner = 0;   // the market's family, 0 if none
 };
 
+/// The buyers and sellers in a market that are not buildings. Their numbers are
+/// below zero.
+class Traders {
+public:
+    virtual ~Traders() = default;
+    /// Before the market's buildings work: puts goods on offer.
+    virtual void sell(Market& market) = 0;
+    /// After the workshops have worked: joins the queues for what is wanted.
+    virtual void buy(Market& market) = 0;
+    /// Whether `trader` still wants a unit of the good in this market.
+    virtual bool wants(const Market& market, int trader, const std::string& commodity) = 0;
+    virtual int family_of(int trader) const = 0;
+    /// A unit changed hands, `buyer` and `seller` being buildings or traders.
+    /// Only the traders' side of it is theirs to settle.
+    virtual void traded(const std::string& commodity, int buyer, const Offer& offer,
+                        int price) = 0;
+};
+
 class Economy {
 public:
     Economy() = default;
@@ -89,7 +108,18 @@ public:
     /// tick. Houses come and go in `world`. `technologies` are the advances in
     /// use and `now` is the game's tick.
     void tick(world::World& world, const std::set<std::string>& technologies,
-              std::mt19937& random, long long now);
+              std::mt19937& random, long long now, Traders* traders = nullptr);
+    /// The market a building at a tile belongs to, the market itself included;
+    /// null if none.
+    const Market* market_at(int region, int x, int y) const;
+    /// The market whose own building is at a tile; null if there is none.
+    const Market* market_hub(int region, int x, int y) const;
+    /// Every market, for traders taking their goods back.
+    std::vector<Market>& trading_markets() { return markets_; }
+    /// What a market shows as the price of a guard; nothing if it has none to
+    /// offer, for want of the guard's building or weapon.
+    std::optional<int> guard_price(const Market& market, const std::string& guard,
+                                   const std::set<std::string>& technologies) const;
     /// Brings the markets and their members up to date with `world`.
     void sync(const world::World& world, const std::set<std::string>& technologies,
               long long now);
@@ -149,6 +179,8 @@ private:
         const std::set<std::string>& technologies;
         int largest = 0;  // the most dwellings any market has
         std::mt19937& random;
+        long long now = 0;
+        Traders* traders = nullptr;
     };
 
     Member new_member(const world::PlacedBuilding& building);
@@ -157,7 +189,8 @@ private:
     /// Gives a building a line for each good it can now make.
     void add_lines(Member& member, const std::set<std::string>& technologies) const;
     /// Gives the market the goods the advances allow.
-    void update_goods(Market& market, const std::set<std::string>& technologies) const;
+    void update_goods(Market& market, const std::set<std::string>& technologies,
+                      long long now) const;
     bool available(const std::string& commodity,
                    const std::set<std::string>& technologies) const;
     void run(Tick& tick);

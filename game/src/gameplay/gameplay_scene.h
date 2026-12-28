@@ -25,6 +25,7 @@
 #include "gameplay/region_map_view.h"
 #include "gameplay/production_windows.h"
 #include "gameplay/resource_windows.h"
+#include "gameplay/routes_controller.h"
 #include "gameplay/signpost_windows.h"
 #include "input/key_bindings.h"
 #include "render/anchored_sprite.h"
@@ -76,6 +77,11 @@ private:
     void close_build_menu();
     void close_advances();
     void close_merchants();
+    void close_routes();
+    /// Whether a question is up, which holds everything else.
+    bool question_open() const { return advances_.dialog_open() || routes_.dialog_open(); }
+    /// Tells the player what has happened to their merchants on the way.
+    void announce_trade_events();
     /// The right edge of whichever side panel is open, 0 if none.
     int panel_right() const;
     /// Shows the session's date, speed and treasury on the HUD.
@@ -105,6 +111,10 @@ private:
     /// Loaded transporter sprites, by sprite id.
     std::map<std::string, render::AnchoredSprite> unit_sprites_;
     /// The destination region's name over each signpost.
+    /// Where the name of the building at a tile is written: the text's left
+    /// edge and baseline.
+    SDL_Point name_label_origin(const render::BitmapFont& font, int tx, int ty,
+                                const std::string& name, const std::string& sprite_id);
     void render_name_labels();
     bool name_labels_ = true;
     void render_merchant_names();
@@ -197,6 +207,7 @@ private:
     ConstructionController construction_;
     AdvancesController     advances_;
     MerchantsController    merchants_;
+    RoutesController       routes_;
     SignpostWindows      signpost_windows_;
     MarketWindows         market_windows_;
     ResourceWindows       resource_windows_;

@@ -15,7 +15,7 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-FORMAT_VERSION = 12
+FORMAT_VERSION = 13
 
 
 @dataclass

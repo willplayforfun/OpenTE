@@ -187,9 +187,21 @@ std::vector<MarketWindow::Icon> MarketWindow::queue_icons(const sim::Market& mar
     const auto found = market.goods.find(selected_);
     if (found == market.goods.end()) return icons;
 
-    // A building's icon and second hint line, by its number in the economy.
-    const auto building = [&](int number, const std::string& queue) {
+    // The icon and second hint line of a building or merchant, by its number in
+    // the economy; merchants' numbers are below zero.
+    const auto trader = [&](int number, const std::string& queue) {
         Icon icon;
+        if (number < 0) {
+            const auto index = static_cast<std::size_t>(-number - 1);
+            if (index >= session_->merchants().size()) return icon;
+            const sim::Merchant& merchant = session_->merchants()[index];
+            icon.sprite = "ui.a_ui.mark.qmer.pla" +
+                          std::to_string(session_->colour_of(merchant.owner));
+            const sim::Player* owner = session_->find_player(merchant.owner);
+            icon.hint = registry_->text(queue) + "\n" + merchant.name +
+                        (owner ? " (" + owner->family + ")" : "");
+            return icon;
+        }
         for (const sim::Member& member : market.members) {
             if (member.number != number) continue;
             icon.sprite = "ui.a_ui.mark.qbui.pla" +
@@ -226,14 +238,14 @@ std::vector<MarketWindow::Icon> MarketWindow::queue_icons(const sim::Market& mar
                        registry_->text("mark.hint.buyq") + "\n" + town},
                       x, true);
         } else {
-            x = place(building(buyer, "mark.hint.buyq"), x, true);
+            x = place(trader(buyer, "mark.hint.buyq"), x, true);
         }
     }
     // Units on offer stand on the left, the next to be sold innermost.
     x = kStripX;
     const auto& sellers = found->second.sellers;
     for (auto offer = sellers.rbegin(); offer != sellers.rend(); ++offer)
-        x = place(building(offer->seller, "mark.hint.selq"), x, false);
+        x = place(trader(offer->seller, "mark.hint.selq"), x, false);
     return icons;
 }
 
@@ -333,9 +345,9 @@ void MarketWindow::draw_row(SDL_Renderer* renderer, ui::FontCache& fonts,
               Across::Right);
     art("ui.a_ui.stdc.coin", 294, 2);
     const int price = static_cast<int>(state.price);
-    const SDL_Color ink = price > state.base ? kGold
-                          : price < state.base ? kBlue
-                                               : kParchment;
+    const SDL_Color ink = price > state.base ? kBlue
+                          : price < state.base ? kGold
+                                               : kWhite;
     draw_text(renderer, small, std::to_string(price), cell(310, 2, 36, 13), ink);
 
     // All the money wanting the good, counted in units at the current price.

@@ -22,6 +22,11 @@ const char* cue_clip(Cue cue) {
     case Cue::Spend:            return "soun.inte.spnd";
     case Cue::Error:            return "soun.inte.nowy";
     case Cue::Message:          return "soun.inte.bety";
+    case Cue::CargoAdded:       return "soun.inte.addi";
+    case Cue::CargoRemoved:     return "soun.inte.remi";
+    case Cue::RouteSaved:       return "soun.inte.savr";
+    case Cue::RouteEmbarked:    return "soun.inte.embk";
+    case Cue::OrdersCleared:    return "soun.inte.dele";
     case Cue::AdvanceOffered:   return "soun.inte.abil";
     case Cue::LicenceOffered:   return "soun.inte.lice";
     case Cue::CharacterPaid:  return "soun.evnt.spnd";
