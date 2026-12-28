@@ -8,8 +8,10 @@
 #include <vector>
 
 #include "audio/audio_system.h"
+#include "render/sprite_cache.h"
 #include "ui/panel.h"
 #include "ui/scaling.h"
+#include "ui/scroll_area.h"
 #include "ui/skin.h"
 #include "ui/widget.h"
 
@@ -61,7 +63,7 @@ struct BuildMenuStrings {
 
 class BuildMenu : public Widget {
 public:
-    explicit BuildMenu(audio::AudioSystem& audio, ConsSkin skin = {});
+    BuildMenu(render::SpriteCache& sprites, audio::AudioSystem& audio, ConsSkin skin = {});
 
     void layout(Rect window_bounds) override;
     void render(SDL_Renderer* renderer, FontCache& fonts) const override;
@@ -92,8 +94,8 @@ public:
 
     // Deselect the currently highlighted building row.
     void clear_selection();
-    /// Keeps scrolling while an arrow or the track is held down.
-    void update(float dt);
+    /// Repeats a held scroll arrow. Call once a frame.
+    void update(float dt) { list_.update(dt, *audio_); }
 
     // Callbacks — all optional; set by caller after constructing.
     std::function<void(const std::string& id)> on_item_selected;  // list row clicked
@@ -153,28 +155,15 @@ private:
     // with the list's left edge.
     static constexpr int kRowWidth   = 194;
     static constexpr int kRowHeight  = 17;
-    static constexpr int kScrollStep = kRowHeight * 2;
 
-    // The scrollbar sprite sheet. Its arrows are A = (sprite_h - 16) / 4 tall:
-    // 26 for the 16x120 sheet. The bar column width
-    // is W = sprite_w = 16. Every region below is W wide, srcX = 0, and the
-    // eight regions partition the 120px sheet exactly (26+26+4+4+4+4+26+26):
-    //     up arrow     srcY 0        h A   (pressed: srcY A)
-    //     thumb top    srcY 2A       h 4
-    //     thumb middle srcY 2A+4     h 4   (tiled)
-    //     thumb bottom srcY 2A+8     h 4
-    //     track groove srcY 2A+12    h 4   (tiled; page-up + page-down regions)
-    //     down arrow   srcY 2A+16    h A   (pressed: srcY 3A+16)
-    // arrow_extent() recomputes A from the loaded sprite so the rects stay
-    // correct even if the sheet is ever a different height.
-    static constexpr int kScrollW        = 16;   // W (vscr column width)
-    static constexpr int kThumbMinH      = 8;
-    static constexpr int kSliceH         = 4;
-    static constexpr int kArrowFallbackH = 16;   // no-skin fallback only
+    /// The buttons under the description.
+    enum class Button { None, Confirm, Exit };
 
     // ---------------------------------------------------------------------------
     // State
     // ---------------------------------------------------------------------------
+    render::SpriteCache* sprites_;
+    audio::AudioSystem* audio_;
     ConsSkin skin_;
     BuildMenuStrings text_;
     std::map<std::string, SkinSprite> path_sprites_;  // keyed by "trai"/"road"/"rail"/"cana"
@@ -189,24 +178,16 @@ private:
     std::string selected_id_;
     int         selected_row_  = -1;
     int         hover_row_     = -1;
-    int         scroll_offset_ = 0;
-    int         pressed_btn_   = 0;  // 0=none, 1=confirm, 2=cancel (held down)
+    Button      pressed_btn_   = Button::None;
     int         pressed_tab_   = -1; // tab or row held down, for its release sound
     int         pressed_row_   = -1;
-    audio::AudioSystem* audio_;
-    int         pressed_arrow_ = 0;  // 0=none, 1=up, 2=down (scrollbar arrow held)
-    bool        dragging_thumb_ = false;
-    int         held_page_     = 0;  // -1/+1 while the track is held above/below the thumb
-    float       repeat_wait_   = 0;  // seconds to the next step of a held scroll
-    int         mouse_x_ = 0, mouse_y_ = 0;
-    int         drag_dy_       = 0;
 
     // ---------------------------------------------------------------------------
     // Laid-out geometry (set by layout())
     // ---------------------------------------------------------------------------
     Rect menu_rect_;
     Rect tab_rects_[kNumTabs] = {};
-    Rect list_rect_;
+    ScrollArea list_;
     Rect preview_rect_;
     Rect info_rect_;
     Rect conf_rect_;
@@ -223,18 +204,12 @@ private:
         return tab_entries_[active_tab_];
     }
     const BuildMenuEntry* selected_entry() const noexcept;
-    int  max_scroll() const noexcept;
-    void clamp_scroll();
-    int  row_screen_y(int i) const noexcept;
+    /// Fits the list to the canvas and the active tab's entries.
+    void place_list();
+    /// The row at a point of the list, which may be past the last entry.
+    int  row_at(int y) const noexcept;
     void switch_tab(int tab);
 
-    // Arrow button height, (sheet height - 16) / 4.
-    // 26 for the stock 120px sheet; kArrowFallbackH when no skin is loaded.
-    int  arrow_extent() const noexcept;
-
-    bool scrollbar_geom(Rect& up, Rect& down, Rect& track, Rect& thumb) const;
-
-    void render_scrollbar(SDL_Renderer* r) const;
     void render_list(SDL_Renderer* r, Font* font) const;
     void render_preview(SDL_Renderer* r) const;
     void render_info(SDL_Renderer* r, Font* name_font, Font* body_font) const;

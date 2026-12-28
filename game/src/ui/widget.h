@@ -19,6 +19,11 @@ struct Rect {
     SDL_Rect to_sdl() const noexcept { return {x, y, w, h}; }
 };
 
+/// `r` moved by `dx`, `dy`: a rect given relative to a corner, put in its place.
+constexpr Rect shifted(const Rect& r, int dx, int dy) {
+    return {r.x + dx, r.y + dy, r.w, r.h};
+}
+
 /// Base class for all UI widgets. The lifecycle is:
 ///   1. layout(bounds) — called once (or on window resize) to assign bounds.
 ///   2. render()/handle_event() — called each frame/event thereafter.

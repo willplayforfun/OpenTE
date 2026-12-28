@@ -10,6 +10,7 @@
 #include "gameplay/merchant_text.h"
 #include "sim/game_session.h"
 #include "ui/number_format.h"
+#include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
 
 namespace opente::gameplay {
@@ -136,12 +137,9 @@ ui::RosterRow MerchantsController::roster_row(int index) const {
 
     const auto goods = [&](const std::map<std::string, int>& cargo) {
         std::vector<ui::RouteIcon> out;
-        for (const auto& [id, count] : cargo) {
-            const std::string icon = "ui.d_ui.comm." + id;
+        for (const auto& [id, count] : cargo)
             out.insert(out.end(), static_cast<std::size_t>(count),
-                       {id, sprites_->entry(icon) ? icon : "ui.d_ui.comm._unk",
-                        registry_->commodity(id).name});
-        }
+                       {id, ui::commodity_icon(*sprites_, id), registry_->commodity(id).name});
         return out;
     };
     // What is on offer first, then what is held.

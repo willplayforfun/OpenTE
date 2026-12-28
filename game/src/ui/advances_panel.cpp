@@ -5,7 +5,9 @@
 
 #include "render/font.h"
 #include "render/font_cache.h"
+#include "ui/palette.h"
 #include "ui/scaling.h"
+#include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
 
 namespace opente::ui {
@@ -20,10 +22,6 @@ constexpr int kRowW = 194;
 
 // Rows of the background, inside the owned list, that repeat on a taller canvas.
 constexpr Band kStretch = {266, 356};
-
-constexpr SDL_Color kWhite = {255, 255, 255, 255};
-constexpr SDL_Color kGold = {222, 191, 117, 255};
-constexpr SDL_Color kTitleColour = {252, 193, 66, 255};
 
 // In panel coordinates. What is below the owned list moves down with it.
 constexpr Rect kTitle = {16, 15, 241, 25};
@@ -43,8 +41,6 @@ constexpr int kTextWidth = 232;
 // The owned list's height when there is no License button under it: down to the
 // bottom of its recess.
 constexpr int kOwnedFullH = 145;
-
-Rect shifted(const Rect& r, int dx, int dy) { return {r.x + dx, r.y + dy, r.w, r.h}; }
 
 }  // namespace
 
@@ -107,9 +103,9 @@ bool AdvancesPanel::handle_event(const SDL_Event& e) {
         const int x = e.button.x, y = e.button.y;
         if (!bounds_.contains(x, y)) return false;
         const AdvanceRow* row = selected();
-        if (row && row->can_buy && buy_rect_.contains(x, y)) pressed_ = 1;
-        if (row && row->can_license && license_rect_.contains(x, y)) pressed_ = 2;
-        if (pressed_) {
+        if (row && row->can_buy && buy_rect_.contains(x, y)) pressed_ = Button::Purchase;
+        if (row && row->can_license && license_rect_.contains(x, y)) pressed_ = Button::License;
+        if (pressed_ != Button::None) {
             audio_->button_down();
             return true;
         }
@@ -125,14 +121,14 @@ bool AdvancesPanel::handle_event(const SDL_Event& e) {
     }
 
     if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) {
-        const int was = std::exchange(pressed_, 0);
-        if (!was) return false;
-        const Rect& box = was == 1 ? buy_rect_ : license_rect_;
+        const Button was = std::exchange(pressed_, Button::None);
+        if (was == Button::None) return false;
+        const Rect& box = was == Button::Purchase ? buy_rect_ : license_rect_;
         if (!box.contains(e.button.x, e.button.y)) return true;
         audio_->button_up();
         // The callback changes the lists, so the id is copied first.
         const std::string id = selected_id_;
-        const auto& callback = was == 1 ? on_purchase : on_license;
+        const auto& callback = was == Button::Purchase ? on_purchase : on_license;
         if (callback) callback(id);
         return true;
     }
@@ -140,9 +136,9 @@ bool AdvancesPanel::handle_event(const SDL_Event& e) {
 }
 
 void AdvancesPanel::update(float dt) {
-    sale_area_.update(dt);
-    owned_area_.update(dt);
-    text_area_.update(dt);
+    sale_area_.update(dt, *audio_);
+    owned_area_.update(dt, *audio_);
+    text_area_.update(dt, *audio_);
 }
 
 void AdvancesPanel::render_list(SDL_Renderer* renderer, FontCache& fonts,
@@ -151,37 +147,19 @@ void AdvancesPanel::render_list(SDL_Renderer* renderer, FontCache& fonts,
     render::BitmapFont* font = fonts.get("sans", 9);
     const SDL_Rect clip = area.box().to_sdl();
     SDL_RenderSetClipRect(renderer, &clip);
-    const render::Texture* highlight = sprites_->get("ui.a_ui.stdc.sele");
     for (std::size_t i = 0; i < rows.size(); ++i) {
         const int y = area.box().y + static_cast<int>(i) * kRowH - area.offset();
         if (y + kRowH <= area.box().y || y >= area.box().y + area.box().h) continue;
-        if (rows[i].id == selected_id_ && highlight) {
-            const SDL_Rect dst{area.box().x, y, kRowW, kRowH};
-            SDL_RenderCopy(renderer, highlight->handle(), nullptr, &dst);
-        }
-        if (!rows[i].icon.empty()) {
-            if (const render::Texture* icon = sprites_->get(rows[i].icon)) {
-                const data::SpriteEntry& entry = *sprites_->entry(rows[i].icon);
-                const SDL_Rect dst{area.box().x, y + (kRowH - entry.height) / 2,
-                                   entry.width, entry.height};
-                SDL_RenderCopy(renderer, icon->handle(), nullptr, &dst);
-            }
-        }
+        if (rows[i].id == selected_id_)
+            blit_frame(renderer, *sprites_, "ui.a_ui.stdc.sele", 0,
+                       {area.box().x, y, kRowW, kRowH});
+        if (const data::SpriteEntry* icon = sprites_->entry(rows[i].icon))
+            blit(renderer, *sprites_, icon->id, area.box().x, y + (kRowH - icon->height) / 2);
         draw_line(renderer, font, rows[i].text, {area.box().x + 16, y, 178, kRowH}, kWhite,
                   false, 1);
     }
     SDL_RenderSetClipRect(renderer, nullptr);
-    const render::Texture* bar = sprites_->get("ui.a_ui.stdc.vscr");
-    area.render_bar(renderer, bar ? bar->handle() : nullptr);
-}
-
-void AdvancesPanel::render_button(SDL_Renderer* renderer, const Rect& box, bool down) const {
-    const render::Texture* button = sprites_->get("ui.a_ui.stdc.mbut");
-    if (!button) return;
-    // The art holds the normal and pressed frames side by side.
-    const SDL_Rect src{down ? box.w : 0, 0, box.w, box.h};
-    const SDL_Rect dst = box.to_sdl();
-    SDL_RenderCopy(renderer, button->handle(), &src, &dst);
+    area.render_bar(renderer, *sprites_);
 }
 
 void AdvancesPanel::render(SDL_Renderer* renderer, FontCache& fonts) const {
@@ -195,9 +173,9 @@ void AdvancesPanel::render(SDL_Renderer* renderer, FontCache& fonts) const {
         draw_line(renderer, fonts.get(face, size), registry_->text(key, key), box, colour,
                   centre, 1);
     };
-    text("prog.labl.titl", "seri", 11, shifted(kTitle, x, y), kTitleColour, true);
-    text("prog.labl.buyl", "seri", 10, shifted(kSaleHead, x, y), kGold, true);
-    text("prog.labl.ownl", "seri", 10, shifted(kOwnedHead, x, y), kGold, true);
+    text("prog.labl.titl", "seri", 11, shifted(kTitle, x, y), kGold, true);
+    text("prog.labl.buyl", "seri", 10, shifted(kSaleHead, x, y), kTan, true);
+    text("prog.labl.ownl", "seri", 10, shifted(kOwnedHead, x, y), kTan, true);
 
     render_list(renderer, fonts, sale_area_, for_sale_);
     render_list(renderer, fonts, owned_area_, owned_);
@@ -205,12 +183,14 @@ void AdvancesPanel::render(SDL_Renderer* renderer, FontCache& fonts) const {
     // A button that would do nothing is not shown.
     const AdvanceRow* row = selected();
     if (row && row->can_buy) {
-        render_button(renderer, buy_rect_, pressed_ == 1);
-        text("prog.labl.buyb", "seri", 10, shifted(kBuyLabel, x, y), kGold, false);
+        blit_frame(renderer, *sprites_, "ui.a_ui.stdc.mbut", pressed_ == Button::Purchase,
+                   buy_rect_);
+        text("prog.labl.buyb", "seri", 10, shifted(kBuyLabel, x, y), kTan, false);
     }
     if (row && row->can_license) {
-        render_button(renderer, license_rect_, pressed_ == 2);
-        text("prog.labl.licb", "seri", 10, shifted(kLicenseLabel, x, low), kGold, false);
+        blit_frame(renderer, *sprites_, "ui.a_ui.stdc.mbut", pressed_ == Button::License,
+                   license_rect_);
+        text("prog.labl.licb", "seri", 10, shifted(kLicenseLabel, x, low), kTan, false);
     }
     if (!row) return;
 
@@ -230,8 +210,7 @@ void AdvancesPanel::render(SDL_Renderer* renderer, FontCache& fonts) const {
         line_y += line_h;
     }
     SDL_RenderSetClipRect(renderer, nullptr);
-    const render::Texture* bar = sprites_->get("ui.a_ui.stdc.vscr");
-    text_area_.render_bar(renderer, bar ? bar->handle() : nullptr);
+    text_area_.render_bar(renderer, *sprites_);
 }
 
 }  // namespace opente::ui

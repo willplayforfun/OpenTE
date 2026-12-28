@@ -14,6 +14,7 @@
 #include "render/font_cache.h"
 #include "render/sprite_cache.h"
 #include "sim/game_session.h"
+#include "ui/hold_repeat.h"
 #include "ui/widget.h"
 
 namespace opente::ui {
@@ -54,7 +55,6 @@ private:
     void render_family();
     void render_info();
     void render_button(const std::string& label, const Rect& box, int align, Part part);
-    void draw_art(const std::string& id, int x, int y);
 
     SDL_Renderer* renderer_;
     const data::DataRegistry* registry_;
@@ -75,7 +75,7 @@ private:
 
     Hit hovered_;
     Hit pressed_;
-    float repeat_wait_ = 0;  // seconds to the next step of a held list arrow
+    HoldRepeat repeat_;  // of a held list arrow
     bool wants_cancel_ = false;
     std::optional<sim::NewGameSettings> chosen_;
 };

@@ -5,7 +5,9 @@
 
 #include "render/font.h"
 #include "render/font_cache.h"
+#include "ui/palette.h"
 #include "ui/scaling.h"
+#include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
 
 namespace opente::ui {
@@ -17,11 +19,7 @@ constexpr int kW = 306;
 constexpr int kH = 695;
 constexpr Band kStretch = {300, 420};
 
-constexpr SDL_Color kWhite = {255, 255, 255, 255};
-constexpr SDL_Color kGold = {252, 193, 66, 255};
 constexpr SDL_Color kRed = {255, 0, 0, 255};
-constexpr SDL_Color kBlue = {167, 218, 250, 255};
-constexpr SDL_Color kCream = {222, 191, 117, 255};
 
 // In panel coordinates. What lies below the stops moves down on a taller canvas.
 constexpr Rect kTitle = {16, 13, 241, 25};
@@ -65,8 +63,6 @@ constexpr int kMenuX = 12, kMenuW = 251, kMenuH = 105;
 constexpr int kMenuRowH = 17, kMenuPad = 5, kMenuLightW = 193;
 constexpr int kRouteRowH = 19;
 
-Rect shifted(const Rect& r, int dx, int dy) { return {r.x + dx, r.y + dy, r.w, r.h}; }
-
 Rect guard_rect(const Rect& stop, int i) {
     return {stop.x + kGuardX + kGuardSlotX[i], stop.y + kGuardY, kGuardW, kGuardH};
 }
@@ -75,27 +71,6 @@ Rect guard_rect(const Rect& stop, int i) {
 Rect slot_rect(const Rect& stop, int top, int i) {
     return {stop.x + kSlotX + i % kSlotsPerRow * kSlotStep,
             stop.y + top + i / kSlotsPerRow * kSlotStep, kSlotSize, kSlotSize};
-}
-
-/// The first `w` pixels of a picture (all of it if `w` is 0), at its own size.
-void blit(SDL_Renderer* renderer, render::SpriteCache& sprites, const std::string& id, int x,
-          int y, int w = 0) {
-    const render::Texture* texture = sprites.get(id);
-    if (!texture) return;
-    const SDL_Rect src{0, 0, w > 0 ? std::min(w, texture->width()) : texture->width(),
-                       texture->height()};
-    const SDL_Rect dst{x, y, src.w, src.h};
-    SDL_RenderCopy(renderer, texture->handle(), &src, &dst);
-}
-
-/// One frame of a sheet whose frames stand side by side, each the size of `box`.
-void blit_frame(SDL_Renderer* renderer, render::SpriteCache& sprites, const std::string& id,
-                int frame, const Rect& box) {
-    if (const render::Texture* texture = sprites.get(id)) {
-        const SDL_Rect src{frame * box.w, 0, box.w, box.h};
-        const SDL_Rect dst = box.to_sdl();
-        SDL_RenderCopy(renderer, texture->handle(), &src, &dst);
-    }
 }
 
 void clip_to(SDL_Renderer* renderer, const Rect& box) {
@@ -131,21 +106,9 @@ void RoutePanel::open_menu(std::vector<MenuItem> items, int stop, bool below_tra
 void RoutePanel::show_stop(int stop) {
     set_scrolls();
     if (stop < 0 || stop >= static_cast<int>(view_.stops.size())) return;
-    const auto at = static_cast<std::size_t>(stop);
-    const int top = stop_top(at);
-    const int past = top + stop_height(view_.stops[at]) - stops_rect().h;
-    // Move just far enough, one step of the list at a time.
-    SDL_Event wheel{};
-    wheel.type = SDL_MOUSEWHEEL;
-    wheel.wheel.mouseX = stops_rect().x + 1;
-    wheel.wheel.mouseY = stops_rect().y + 1;
-    for (int i = 0; i < 1000; ++i) {
-        const int offset = stop_scroll_.offset();
-        wheel.wheel.y = offset < past ? -1 : offset > top ? 1 : 0;
-        if (wheel.wheel.y == 0) break;
-        stop_scroll_.handle_event(wheel, *audio_);
-        if (stop_scroll_.offset() == offset) break;
-    }
+    const auto index = static_cast<std::size_t>(stop);
+    const int top = stop_top(index);
+    stop_scroll_.reveal(top, top + stop_height(view_.stops[index]));
 }
 
 void RoutePanel::layout(Rect window_bounds) {
@@ -224,12 +187,12 @@ void RoutePanel::set_scrolls() {
 
 void RoutePanel::update(float dt) {
     if (!menu_.empty()) {
-        menu_scroll_.update(dt);
+        menu_scroll_.update(dt, *audio_);
     } else if (listing_) {
-        route_scroll_.update(dt);
+        route_scroll_.update(dt, *audio_);
     } else {
-        stop_scroll_.update(dt);
-        good_scroll_.update(dt);
+        stop_scroll_.update(dt, *audio_);
+        good_scroll_.update(dt, *audio_);
     }
 }
 
@@ -477,7 +440,7 @@ void RoutePanel::render(SDL_Renderer* renderer, FontCache& fonts) const {
     const auto button = [&](Button which, const Rect& box, const Rect& label,
                             const std::string& words) {
         blit_frame(renderer, *sprites_, "ui.a_ui.play.orde", pressed_ == which, at(box));
-        draw_line(renderer, small, words, at(label), kCream, false, 1);
+        draw_line(renderer, small, words, at(label), kTan, false, 1);
     };
     button(Button::New, kNew, kNewLabel, "New");
     button(Button::Save, kSave, kSaveLabel, "SAVE");
@@ -486,29 +449,27 @@ void RoutePanel::render(SDL_Renderer* renderer, FontCache& fonts) const {
     clip_to(renderer, stops_rect());
     for (std::size_t i = 0; i < view_.stops.size(); ++i) render_stop(renderer, fonts, i);
     SDL_RenderSetClipRect(renderer, nullptr);
-    const render::Texture* bar = sprites_->get("ui.a_ui.stdc.vscr");
-    SDL_Texture* sheet = bar ? bar->handle() : nullptr;
-    stop_scroll_.render_bar(renderer, sheet);
+    stop_scroll_.render_bar(renderer, *sprites_);
 
     const Rect brick = at(kBrick);
     blit(renderer, *sprites_, "ui.a_ui.rout.brik", brick.x, brick.y);
     blit_frame(renderer, *sprites_, "ui.a_ui.stdc.mbut", pressed_ == Button::Add, at(kAdd));
     std::string add = registry_->text("rout.labl.addm", "Add Market #[1]");
     replace_token(add, "[1]", std::to_string(view_.stops.size() + 1));
-    draw_line(renderer, small, add, at(kAddLabel), kCream, false, 1);
+    draw_line(renderer, small, add, at(kAddLabel), kTan, false, 1);
     // The fold art is folded, folded and held, unfolded, unfolded and held.
     blit_frame(renderer, *sprites_, "ui.a_ui.play.fold",
                (view_.folded ? 0 : 2) + (pressed_ == Button::Fold), at(kFold));
     draw_line(renderer, small,
               view_.folded ? registry_->text("rout.labl.unfo", "Unfold")
                            : registry_->text("rout.labl.fold", "Fold"),
-              at(kFoldLabel), kCream, false, 1);
+              at(kFoldLabel), kTan, false, 1);
 
     if (!view_.market.empty()) {
         blit_frame(renderer, *sprites_, "ui.a_ui.rout.butt", 0, at(kMarket));
         const Rect name{at(kMarket).x + 4, at(kMarket).y, at(kMarket).w - 8, at(kMarket).h};
         draw_clipped_line(renderer, fit_width(fonts, "seri", 9, view_.market, name.w),
-                          view_.market, name, kCream, true, 1);
+                          view_.market, name, kTan, true, 1);
         blit_frame(renderer, *sprites_, "ui.a_ui.stdc.cent", pressed_ == Button::Center,
                    at(kCenter));
     }
@@ -524,7 +485,7 @@ void RoutePanel::render(SDL_Renderer* renderer, FontCache& fonts) const {
         render_good(renderer, fonts, view_.goods[i], row);
     }
     SDL_RenderSetClipRect(renderer, nullptr);
-    good_scroll_.render_bar(renderer, sheet);
+    good_scroll_.render_bar(renderer, *sprites_);
 
     if (listing_) {
         const Rect box = route_list_rect();
@@ -538,7 +499,7 @@ void RoutePanel::render(SDL_Renderer* renderer, FontCache& fonts) const {
                        list.w - 2, kRouteRowH},
                       kWhite, false, 1);
         SDL_RenderSetClipRect(renderer, nullptr);
-        route_scroll_.render_bar(renderer, sheet);
+        route_scroll_.render_bar(renderer, *sprites_);
     }
 
     if (!menu_.empty()) {
@@ -548,18 +509,15 @@ void RoutePanel::render(SDL_Renderer* renderer, FontCache& fonts) const {
         clip_to(renderer, list);
         for (std::size_t i = 0; i < menu_.size(); ++i) {
             const int y = list.y + static_cast<int>(i) * kMenuRowH - menu_scroll_.offset();
-            if (static_cast<int>(i) == marked_) {
-                // The light is taller than a row, so only its top is used.
-                SDL_Rect light{0, 0, kMenuLightW, kMenuRowH};
-                const SDL_Rect dst{list.x, y, kMenuLightW, kMenuRowH};
-                if (const render::Texture* sele = sprites_->get("ui.a_ui.rout.sele"))
-                    SDL_RenderCopy(renderer, sele->handle(), &light, &dst);
-            }
+            // The light is taller than a row, so only its top is used.
+            if (static_cast<int>(i) == marked_)
+                blit_frame(renderer, *sprites_, "ui.a_ui.rout.sele", 0,
+                           {list.x, y, kMenuLightW, kMenuRowH});
             draw_line(renderer, text, menu_[i].text, {list.x + 2, y, list.w - 2, kMenuRowH},
                       menu_[i].usable ? kWhite : kRed, false, 1);
         }
         SDL_RenderSetClipRect(renderer, nullptr);
-        menu_scroll_.render_bar(renderer, sheet);
+        menu_scroll_.render_bar(renderer, *sprites_);
     }
 }
 
@@ -652,7 +610,7 @@ void RoutePanel::render_good(SDL_Renderer* renderer, FontCache& fonts, const Rou
     }
 
     draw_line(renderer, small, std::to_string(good.price), {row.x + 194, row.y, 36, 16},
-              good.price > good.base   ? kBlue
+              good.price > good.base   ? kPaleBlue
               : good.price < good.base ? kGold
                                        : kWhite,
               false, 1);

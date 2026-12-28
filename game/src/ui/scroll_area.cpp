@@ -1,16 +1,24 @@
 #include "ui/scroll_area.h"
 
 #include <algorithm>
-#include <cstdlib>
+#include <utility>
 
 namespace opente::ui {
 
 namespace {
+constexpr int kThumbMinH = 8;
+
+// The scrollbar sheet, from top to bottom: the up arrow, normal then pressed;
+// the thumb's top, middle and bottom slices; a slice of the track; the down
+// arrow, normal then pressed.
+constexpr const char* kSheet = "ui.a_ui.stdc.vscr";
 constexpr int kArrowH = 26;
 constexpr int kSliceH = 4;
-constexpr int kThumbMinH = 8;
-constexpr float kFirstRepeat = 0.3f;
-constexpr float kNextRepeat = 0.06f;
+constexpr int kThumbTopY = 2 * kArrowH;
+constexpr int kThumbMiddleY = kThumbTopY + kSliceH;
+constexpr int kThumbBottomY = kThumbMiddleY + kSliceH;
+constexpr int kTrackY = kThumbBottomY + kSliceH;
+constexpr int kDownY = kTrackY + kSliceH;
 }  // namespace
 
 void ScrollArea::set(const Rect& box, int content_height, int step) {
@@ -22,6 +30,13 @@ void ScrollArea::set(const Rect& box, int content_height, int step) {
 
 void ScrollArea::scroll(int by) {
     offset_ = std::clamp(offset_ + by, 0, std::max(0, content_ - box_.h));
+}
+
+void ScrollArea::reveal(int top, int bottom) {
+    const int turn = 2 * step_;
+    const int end = std::max(0, content_ - box_.h);
+    while (offset_ < std::min(bottom - box_.h, end)) scroll(turn);
+    while (offset_ > std::max(top, 0)) scroll(-turn);
 }
 
 ScrollArea::Parts ScrollArea::parts() const {
@@ -37,6 +52,27 @@ ScrollArea::Parts ScrollArea::parts() const {
     return p;
 }
 
+ScrollArea::Part ScrollArea::part_at(int x, int y) const {
+    if (!scrollable()) return Part::None;
+    const Parts p = parts();
+    if (p.thumb.contains(x, y)) return Part::Thumb;
+    if (p.up.contains(x, y)) return Part::Up;
+    if (p.down.contains(x, y)) return Part::Down;
+    if (p.track.contains(x, y)) return y < p.thumb.y ? Part::PageUp : Part::PageDown;
+    return Part::None;
+}
+
+void ScrollArea::step(Part part) {
+    switch (part) {
+        case Part::Up: scroll(-step_); break;
+        case Part::Down: scroll(step_); break;
+        case Part::PageUp: scroll(-box_.h); break;
+        case Part::PageDown: scroll(box_.h); break;
+        case Part::Thumb:
+        case Part::None: break;
+    }
+}
+
 bool ScrollArea::handle_event(const SDL_Event& e, audio::AudioSystem& audio) {
     if (e.type == SDL_MOUSEWHEEL) {
         if (!box_.contains(e.wheel.mouseX, e.wheel.mouseY)) return false;
@@ -44,8 +80,8 @@ bool ScrollArea::handle_event(const SDL_Event& e, audio::AudioSystem& audio) {
         return true;
     }
     if (e.type == SDL_MOUSEMOTION) {
-        mouse_y_ = e.motion.y;
-        if (!dragging_) return false;
+        pointer_ = {e.motion.x, e.motion.y};
+        if (held_ != Part::Thumb) return false;
         const Parts p = parts();
         const int span = p.track.h - p.thumb.h;
         if (span > 0) {
@@ -55,67 +91,56 @@ bool ScrollArea::handle_event(const SDL_Event& e, audio::AudioSystem& audio) {
         return true;
     }
     if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
-        const int x = e.button.x, y = e.button.y;
-        mouse_y_ = y;
-        const Parts p = parts();
-        if (!scrollable() || x < p.up.x || !box_.contains(x, y)) return false;
+        pointer_ = {e.button.x, e.button.y};
+        held_ = part_at(e.button.x, e.button.y);
+        if (held_ == Part::None) return false;
         audio.button_down();
-        if (p.thumb.contains(x, y)) {
-            dragging_ = true;
-            grab_ = y - p.thumb.y;
-            return true;
-        }
-        if (p.up.contains(x, y)) held_ = -2;
-        else if (p.down.contains(x, y)) held_ = 2;
-        else held_ = y < p.thumb.y ? -1 : 1;
-        scroll(std::abs(held_) == 2 ? held_ / 2 * step_ : held_ * box_.h);
-        wait_ = kFirstRepeat;
+        grab_ = e.button.y - parts().thumb.y;
+        step(held_);
+        repeat_.start();
         return true;
     }
     if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) {
-        if (!dragging_ && held_ == 0) return false;
-        if (dragging_ || std::abs(held_) == 2) audio.button_up();
-        dragging_ = false;
-        held_ = 0;
+        const Part released = std::exchange(held_, Part::None);
+        if (released == Part::None) return false;
+        // The thumb sounds wherever it is let go, an arrow only under the
+        // pointer and the track never.
+        const bool arrow = released == Part::Up || released == Part::Down;
+        if (released == Part::Thumb || (arrow && part_at(e.button.x, e.button.y) == released))
+            audio.button_up();
         return true;
     }
     return false;
 }
 
-void ScrollArea::update(float dt) {
-    if (held_ == 0) return;
-    wait_ -= dt;
-    if (wait_ > 0.0f) return;
-    wait_ = kNextRepeat;
-    if (std::abs(held_) == 2) {
-        scroll(held_ / 2 * step_);
-        return;
-    }
-    // A held track pages until the thumb reaches the pointer.
-    const Parts p = parts();
-    if (held_ < 0 ? mouse_y_ < p.thumb.y : mouse_y_ >= p.thumb.y + p.thumb.h)
-        scroll(held_ * box_.h);
+void ScrollArea::update(float dt, audio::AudioSystem& audio) {
+    if (held_ == Part::None || held_ == Part::Thumb) return;
+    // Only while the pointer stays on it. The thumb coming under the pointer
+    // ends the paging.
+    if (part_at(pointer_.x, pointer_.y) != held_ || !repeat_.due(dt)) return;
+    step(held_);
+    audio.button_down();
 }
 
-void ScrollArea::render_bar(SDL_Renderer* renderer, SDL_Texture* sheet) const {
+void ScrollArea::render_bar(SDL_Renderer* renderer, render::SpriteCache& sprites) const {
+    const render::Texture* sheet = sprites.get(kSheet);
     if (!scrollable() || !sheet) return;
     const Parts p = parts();
-    const auto blit = [&](int src_y, int src_h, const Rect& dst) {
+    const auto slice = [&](int src_y, int src_h, const Rect& dst) {
         const SDL_Rect src{0, src_y, kBarW, src_h};
         const SDL_Rect d = dst.to_sdl();
-        SDL_RenderCopy(renderer, sheet, &src, &d);
+        SDL_RenderCopy(renderer, sheet->handle(), &src, &d);
     };
     const auto tile = [&](int src_y, int x, int top, int bottom) {
         for (int y = top; y < bottom; y += kSliceH)
-            blit(src_y, kSliceH, {x, y, kBarW, std::min(kSliceH, bottom - y)});
+            slice(src_y, kSliceH, {x, y, kBarW, std::min(kSliceH, bottom - y)});
     };
-    constexpr int kBand = 2 * kArrowH;  // where the thumb and track slices start
-    tile(kBand + 12, p.track.x, p.track.y, p.track.y + p.track.h);
-    blit(kBand, kSliceH, {p.thumb.x, p.thumb.y, kBarW, kSliceH});
-    tile(kBand + 4, p.thumb.x, p.thumb.y + kSliceH, p.thumb.y + p.thumb.h - kSliceH);
-    blit(kBand + 8, kSliceH, {p.thumb.x, p.thumb.y + p.thumb.h - kSliceH, kBarW, kSliceH});
-    blit(held_ == -2 ? kArrowH : 0, kArrowH, p.up);
-    blit(held_ == 2 ? 3 * kArrowH + 16 : kBand + 16, kArrowH, p.down);
+    tile(kTrackY, p.track.x, p.track.y, p.track.y + p.track.h);
+    slice(kThumbTopY, kSliceH, {p.thumb.x, p.thumb.y, kBarW, kSliceH});
+    tile(kThumbMiddleY, p.thumb.x, p.thumb.y + kSliceH, p.thumb.y + p.thumb.h - kSliceH);
+    slice(kThumbBottomY, kSliceH, {p.thumb.x, p.thumb.y + p.thumb.h - kSliceH, kBarW, kSliceH});
+    slice(held_ == Part::Up ? kArrowH : 0, kArrowH, p.up);
+    slice(held_ == Part::Down ? kDownY + kArrowH : kDownY, kArrowH, p.down);
 }
 
 }  // namespace opente::ui

@@ -9,6 +9,7 @@
 #include "audio/audio_system.h"
 #include "data/registry.h"
 #include "gameplay/message_stack.h"
+#include "gameplay/side_panel.h"
 #include "input/key_bindings.h"
 #include "render/sprite_cache.h"
 #include "sim/route.h"
@@ -20,22 +21,21 @@ namespace opente::sim { class GameSession; }
 
 namespace opente::gameplay {
 
-class RoutesController {
+class RoutesController : public SidePanel {
 public:
     RoutesController(SDL_Renderer* renderer, const data::DataRegistry& registry,
                      sim::GameSession& session, render::SpriteCache& sprites,
                      ui::UIManager& ui_manager, MessageStack& messages,
                      audio::AudioSystem& audio, const input::KeyBindings& keys);
 
-    void open_panel(int canvas_w, int canvas_h);
+    void open_panel(int canvas_w, int canvas_h) override;
     /// Keeps the route being written, to be taken up again.
-    void close_panel();
-    bool panel_open() const { return panel_ != nullptr; }
+    void close_panel() override;
+    bool panel_open() const override { return panel_ != nullptr; }
+    int panel_right() const override;
+    std::string hint(int x, int y) const override;
     /// Opens a saved route in the open panel.
     void edit(const std::string& route);
-    /// The right edge of the panel, 0 if it is closed.
-    int panel_right() const;
-    std::string hint(int x, int y) const;
     /// Call once a frame.
     void update(float dt);
     /// Whether the route's name is being typed.

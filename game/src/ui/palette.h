@@ -1,0 +1,14 @@
+#pragma once
+
+// The colours shared by the interface's text.
+
+#include <SDL.h>
+
+namespace opente::ui {
+
+inline constexpr SDL_Color kWhite = {255, 255, 255, 255};
+inline constexpr SDL_Color kGold = {252, 193, 66, 255};      // titles
+inline constexpr SDL_Color kTan = {222, 191, 117, 255};      // labels and buttons
+inline constexpr SDL_Color kPaleBlue = {167, 218, 250, 255};
+
+}  // namespace opente::ui

@@ -6,7 +6,9 @@
 #include "render/font.h"
 #include "render/font_cache.h"
 #include "ui/number_format.h"
+#include "ui/palette.h"
 #include "ui/scaling.h"
+#include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
 
 namespace opente::ui {
@@ -18,10 +20,6 @@ constexpr int kW = 306;
 constexpr int kH = 696;
 // Rows of the background, inside the list, that repeat on a taller canvas.
 constexpr Band kStretch = {300, 420};
-
-constexpr SDL_Color kWhite = {255, 255, 255, 255};
-constexpr SDL_Color kGold = {252, 193, 66, 255};
-constexpr SDL_Color kCream = {222, 191, 117, 255};
 
 // In panel coordinates. The footers move down on a taller canvas.
 constexpr Rect kTitle = {16, 15, 241, 25};
@@ -94,13 +92,13 @@ constexpr Rect kSingleCenterLabel = {55, 628, 100, 17};
 constexpr Rect kBack = {28, 662, 24, 23};
 constexpr Rect kBackLabel = {54, 662, 200, 17};
 
-// The strip of abilities and guards, below the cargo of an unfolded line.
+// The cargo of an unfolded line: a square for each unit the transporter can carry.
 constexpr int kCargoY = 58;
-// The cargo squares: one for each unit the transporter can carry.
 constexpr int kSlotX = 7, kSlotY = 65, kSlotStepX = 26, kSlotStepY = 29;
 constexpr int kSlotsPerRow = 10;
+// The strip of abilities and guards below it.
 constexpr int kStripGap = 4;
-constexpr int kAbilityX = 3, kAbilityStep = 28;  // 3, 31, 59, 87
+constexpr int kAbilityX[kSlots] = {3, 30, 58, 86};
 constexpr int kGuardX = 151, kGuardStep = 26;
 
 /// A square of a cargo grid: ten to a row, from the grid's corner.
@@ -110,35 +108,12 @@ Rect cargo_slot(int x, int y, int i) {
 
 int cargo_height(int capacity) { return 28 * (capacity / 5 + 1) + 3; }
 
-Rect shifted(const Rect& r, int dx, int dy) { return {r.x + dx, r.y + dy, r.w, r.h}; }
-
 Rect ability_rect(const Rect& line, int strip_y, int i) {
-    static constexpr int kX[kSlots] = {3, 30, 58, 86};
-    return {line.x + kX[i], line.y + strip_y, 25, 23};
+    return {line.x + kAbilityX[i], line.y + strip_y, 25, 23};
 }
 
 Rect guard_rect(const Rect& line, int strip_y, int i) {
     return {line.x + kGuardX + i * kGuardStep, line.y + strip_y - 3, 20, 31};
-}
-
-/// A picture at its own size.
-void blit(SDL_Renderer* renderer, render::SpriteCache& sprites, const std::string& id, int x,
-          int y) {
-    if (const render::Texture* texture = sprites.get(id)) {
-        SDL_Rect dst{x, y, 0, 0};
-        SDL_QueryTexture(texture->handle(), nullptr, nullptr, &dst.w, &dst.h);
-        SDL_RenderCopy(renderer, texture->handle(), nullptr, &dst);
-    }
-}
-
-/// One frame of a sheet whose frames stand side by side, each the size of `box`.
-void blit_frame(SDL_Renderer* renderer, render::SpriteCache& sprites, const std::string& id,
-                int frame, const Rect& box) {
-    if (const render::Texture* texture = sprites.get(id)) {
-        const SDL_Rect src{frame * box.w, 0, box.w, box.h};
-        const SDL_Rect dst = box.to_sdl();
-        SDL_RenderCopy(renderer, texture->handle(), &src, &dst);
-    }
 }
 
 }  // namespace
@@ -448,7 +423,6 @@ std::string MerchantPanel::hint(int x, int y) const {
         if (!line.contains(x, y)) continue;
         const auto on = [&](const Rect& r) { return shifted(r, line.x, line.y).contains(x, y); };
         if (on(kFrame)) return "Current Transporter";
-        if (on(kReset)) return text("rese");
         if (on(kEarnings)) return text("odom");
         if (on(kLineName)) return text("name");
         // The route and action boxes overlap by a pixel; the lower one is on top.
@@ -523,11 +497,11 @@ void MerchantPanel::render_hire(SDL_Renderer* renderer, FontCache& fonts) const 
     std::string label = registry_->text("merc.labl.hire", "Hire Merchant  ([1] coins)");
     replace_token(label, "[1]", format_number(price_));
     render::BitmapFont* small = fonts.get("seri", 9);
-    draw_line(renderer, small, label, shifted(kHireLabel, x, low), kCream, false, 1);
+    draw_line(renderer, small, label, shifted(kHireLabel, x, low), kTan, false, 1);
     blit_frame(renderer, *sprites_, "ui.a_ui.play.wast", held(Button::ShowRoster),
                shifted(kShowRosterButton, x, low));
     draw_line(renderer, small, registry_->text("merc.labl.shme", "Show Merchant Roster"),
-              shifted(kShowRosterLabel, x, low), kCream, false, 1);
+              shifted(kShowRosterLabel, x, low), kTan, false, 1);
 }
 
 void MerchantPanel::render_roster(SDL_Renderer* renderer, FontCache& fonts) const {
@@ -546,13 +520,12 @@ void MerchantPanel::render_roster(SDL_Renderer* renderer, FontCache& fonts) cons
         blit(renderer, *sprites_, "ui.a_ui.play.shad", last.x + 4, last.y + last.h);
     }
     SDL_RenderSetClipRect(renderer, nullptr);
-    const render::Texture* bar = sprites_->get("ui.a_ui.stdc.vscr");
-    scroll_.render_bar(renderer, bar ? bar->handle() : nullptr);
+    scroll_.render_bar(renderer, *sprites_);
 
     const int x = bounds_.x, low = bounds_.y + extra_h_;
     render::BitmapFont* small = fonts.get("seri", 9);
     const auto label = [&](const Rect& box, const std::string& text) {
-        draw_line(renderer, small, text, shifted(box, x, low), kCream, false, 1);
+        draw_line(renderer, small, text, shifted(box, x, low), kTan, false, 1);
     };
     // These act on merchants, so they are hidden while there are none.
     if (!roster_.empty()) {
@@ -560,8 +533,8 @@ void MerchantPanel::render_roster(SDL_Renderer* renderer, FontCache& fonts) cons
         blit_frame(renderer, *sprites_, "ui.a_ui.play.fold",
                    (unfolded_ ? 2 : 0) + held(Button::FoldAll),
                    shifted(kFoldAllButton, x, low));
-        label(kFoldAllLabel, unfolded_ ?registry_->text("merc.labl.fold", "Fold")
-                                         : registry_->text("merc.labl.unfo", "Unfold"));
+        label(kFoldAllLabel, unfolded_ ? registry_->text("merc.labl.fold", "Fold")
+                                       : registry_->text("merc.labl.unfo", "Unfold"));
         blit_frame(renderer, *sprites_, "ui.a_ui.stdc.cent", held(Button::Center),
                    shifted(kCenterButton, x, low));
         label(kCenterLabel, registry_->text("merc.labl.cent", "Center"));
@@ -663,7 +636,7 @@ void MerchantPanel::render_head(SDL_Renderer* renderer, FontCache& fonts, const 
     }
     // A long name is set smaller so that it stops short of the coin.
     draw_clipped_line(renderer, fit_width(fonts, "seri", 11, row.name, kLineName.w), row.name,
-                      shifted(kLineName, x, y), kCream, false, 1);
+                      shifted(kLineName, x, y), kTan, false, 1);
 
     render::BitmapFont* text = fonts.get("sans", 10);
     // Words sit in boxes only where they can be clicked.
@@ -682,7 +655,7 @@ void MerchantPanel::render_single(SDL_Renderer* renderer, FontCache& fonts) cons
     const int x = bounds_.x, top = bounds_.y + kListY, low = bounds_.y + extra_h_;
     render::BitmapFont* small = fonts.get("seri", 9);
     const auto label = [&](const Rect& box, int dy, const std::string& words) {
-        draw_line(renderer, small, words, shifted(box, x, dy), kCream, false, 1);
+        draw_line(renderer, small, words, shifted(box, x, dy), kTan, false, 1);
     };
 
     render_head(renderer, fonts, *row, x, top, true);
@@ -729,8 +702,7 @@ void MerchantPanel::render_single(SDL_Renderer* renderer, FontCache& fonts) cons
         draw_line(renderer, fonts.get("sans", 10), routes_[i], row_box, kWhite, false, 1);
     }
     SDL_RenderSetClipRect(renderer, nullptr);
-    const render::Texture* bar = sprites_->get("ui.a_ui.stdc.vscr");
-    route_scroll_.render_bar(renderer, bar ? bar->handle() : nullptr);
+    route_scroll_.render_bar(renderer, *sprites_);
 
     blit_frame(renderer, *sprites_, "ui.a_ui.play.wast", held(Button::Embark, selected_),
                shifted(kEmbark, x, top + extra_h_));

@@ -8,6 +8,7 @@
 #include "audio/audio_system.h"
 #include "data/registry.h"
 #include "gameplay/message_stack.h"
+#include "gameplay/side_panel.h"
 #include "render/sprite_cache.h"
 #include "ui/manager.h"
 #include "ui/merchant_panel.h"
@@ -16,19 +17,17 @@ namespace opente::sim { class GameSession; }
 
 namespace opente::gameplay {
 
-class MerchantsController {
+class MerchantsController : public SidePanel {
 public:
     MerchantsController(const data::DataRegistry& registry, sim::GameSession& session,
                         render::SpriteCache& sprites, ui::UIManager& ui_manager,
                         MessageStack& messages, audio::AudioSystem& audio);
 
-    void open_panel(int canvas_w, int canvas_h);
-    void close_panel();
-    bool panel_open() const { return panel_ != nullptr; }
-    /// The right edge of the panel, 0 if it is closed.
-    int panel_right() const;
-    /// The panel's status bar text for a screen point; empty if it has none.
-    std::string hint(int x, int y) const;
+    void open_panel(int canvas_w, int canvas_h) override;
+    void close_panel() override;
+    bool panel_open() const override { return panel_ != nullptr; }
+    int panel_right() const override;
+    std::string hint(int x, int y) const override;
     /// Call once a frame.
     void update(float dt);
 

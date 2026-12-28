@@ -228,6 +228,15 @@ implemented in `game/src/gameplay/{region,episode}_map_view.*`.
   (194×17), not the wider `cons.sele` category bar. Implemented in
   `game/src/ui/build_menu.cpp`.
 
+### Windows over the map
+
+Markets, farms and mines, workshops, demand buildings and signposts each have a
+window, described below. What they share is in `gameplay/map_window.*`: a window
+opens centred on its subject and stays on the canvas, is dragged by anything but
+its buttons and list, and closes by its button, by Escape (the newest first) or
+when its subject is gone. There is at most one for each subject.
+`gameplay/map_windows.*` holds those that are open.
+
 ### Market window
 
 Pointing at a market in the terrain view shows its radius in yellow, and a left
@@ -239,8 +248,8 @@ them. Windows over the map are drawn over the side panels.
 - **Header**: the market's name; when and by whom it was founded; the number of
   dwellings; a bar showing where the living standard lies between decline and
   growth ([simulation.md](simulation.md) "Population"); a box per family with the
-  number of its merchants there; and an upgrade button with its price when the
-  next market tier is available.
+  number of its merchants there (not counted yet: it always reads 0); and an
+  upgrade button with its price when the next market tier is available.
 - **Rows**, one per active good, scrolling: units on offer, whether it is
   demanded and produced here, icon and name, a falling or rising arrow sized by
   the price history's change, base price, price (coloured by its side of base),
@@ -302,22 +311,6 @@ come from `prod.hint.*`, and the icons describe their goods.
 Under each output is "auto" (an automatic line of an owned workshop), else "on"
 or "off". The text is light blue while the line is working and red while it is
 not.
-
-### Building info panel
-
-*This panel and the next are early sketches with no established source. The
-windows above, and [merchants-plan.md](../implementation/merchants-plan.md) for
-merchants, replace them; do not build from these.*
-
-- Name, owner, production status (active/idle + reason if idle, e.g.
-  "no <commodity> available"), treasury (for production buildings),
-  current recipe.
-- For markets: population, list of merchants currently based here.
-
-### Merchant info panel
-
-- Name, ability ([entities.md](entities.md)'s `MerchantState.ability`),
-  current order/destination, cargo manifest.
 
 ### Placement-error message
 

@@ -8,6 +8,7 @@
 
 #include "gameplay/building_hint.h"
 #include "sim/game_session.h"
+#include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
 
 namespace opente::gameplay {
@@ -15,11 +16,6 @@ namespace opente::gameplay {
 namespace {
 
 constexpr int kGuardsPerStop = 4;
-
-std::string good_icon(const render::SpriteCache& sprites, const std::string& good) {
-    const std::string icon = "ui.d_ui.comm." + good;
-    return sprites.entry(icon) ? icon : "ui.d_ui.comm._unk";
-}
 
 const sim::Market* market_of_stop(const sim::GameSession& session, const sim::Stop& stop) {
     if (!stop.market) return nullptr;
@@ -187,7 +183,7 @@ ui::RouteView RoutesController::view() const {
             row.guards.push_back(
                 {id, "ui.d_ui.guar." + id, registry_->guard(id).combat.name});
         for (const auto& [id, count] : stop.cargo) {
-            const ui::RouteIcon icon{id, good_icon(*sprites_, id),
+            const ui::RouteIcon icon{id, ui::commodity_icon(*sprites_, id),
                                      registry_->commodity(id).name};
             row.cargo.insert(row.cargo.end(), static_cast<std::size_t>(count), icon);
         }
@@ -215,7 +211,7 @@ ui::RouteView RoutesController::view() const {
         ui::RouteGoodRow row;
         row.id = id;
         row.name = name;
-        row.icon = good_icon(*sprites_, id);
+        row.icon = ui::commodity_icon(*sprites_, id);
         row.quantity = static_cast<int>(good.sellers.size());
         row.price = static_cast<int>(good.price);
         row.base = good.base;

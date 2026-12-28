@@ -1,77 +1,84 @@
 #include "gameplay/signpost_window.h"
 
-#include <algorithm>
 #include <utility>
+#include <vector>
 
-#include "render/font_cache.h"
+#include "ui/palette.h"
+#include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
 
 namespace opente::gameplay {
 
 namespace {
 
-constexpr int kWidth = 266;
-constexpr int kHeight = 188;
+using ui::kGold;
+using ui::kWhite;
 
-constexpr SDL_Color kWhite = {255, 255, 255, 255};
-constexpr SDL_Color kGold = {252, 193, 66, 255};
+constexpr SDL_Point kSize = {266, 188};
+
 constexpr SDL_Color kDarkShadow = {63, 56, 48, 255};
 constexpr SDL_Color kGreyShadow = {128, 128, 128, 255};
 
 void draw_centered(SDL_Renderer* renderer, render::BitmapFont* font,
                    const std::string& text, const ui::Rect& box, SDL_Color color,
-                   SDL_Color shadow, int dy = 0) {
+                   SDL_Color shadow) {
     if (!font || text.empty()) return;
     const int x = box.x + (box.w - font->measure_rich_text(text.c_str())) / 2;
-    const int baseline = box.y + (box.h - ui::cell_height(*font)) / 2 + font->ascender() + dy;
+    const int baseline = box.y + (box.h - ui::cell_height(*font)) / 2 + font->ascender();
     font->draw_rich_text_shadowed(renderer, text.c_str(), x, baseline, color, shadow, 1, 1);
 }
 
 }  // namespace
 
-SignpostWindow::SignpostWindow(render::SpriteCache& sprites, audio::AudioSystem& audio,
-                               Content content, SDL_Point anchor)
-    : sprites_(&sprites),
-      audio_(&audio),
-      content_(std::move(content)),
-      position_{anchor.x - kWidth / 2, anchor.y - kHeight / 2} {}
+SignpostWindow::SignpostWindow(const Context& context, const Place& place, SDL_Point anchor,
+                               Content content)
+    : MapWindow(context, place, anchor, kSize), content_(std::move(content)) {}
 
-void SignpostWindow::layout(ui::Rect canvas) {
-    canvas_ = canvas;
-    position_.x = std::clamp(position_.x, 0, std::max(0, canvas.w - kWidth));
-    position_.y = std::clamp(position_.y, 0, std::max(0, canvas.h - kHeight));
-    bounds_ = {position_.x, position_.y, kWidth, kHeight};
+std::optional<SignpostWindow::Content> SignpostWindow::describe(
+    const Context& context, int region, const world::SpecialPoint& sign) {
+    const data::DataRegistry& registry = context.registry;
+    const world::World& world = context.session.world();
+    const world::Region& here = world.region(region);
+    const auto episode = registry.episodes().find(here.episode());
+    if (episode == registry.episodes().end()) return std::nullopt;
+    const auto entry = episode->second.signs.find(sign.id);
+    if (entry == episode->second.signs.end()) return std::nullopt;
+    const auto mate = world.find_signpost(entry->second.mate);
+    if (!mate) return std::nullopt;
+    const std::string& destination = world.region(mate->region).name();
+    const auto type = registry.buildings().find(here.culture_set() + "." + sign.kind);
+
+    Content content;
+    content.title = entry->second.name;
+    content.desc = registry.text("sign.labl.desc");
+    ui::replace_token(content.desc, "[1:signpost type]",
+                      type != registry.buildings().end() ? type->second.name : "");
+    ui::replace_token(content.desc, "[2:region name]", here.name());
+    ui::replace_token(content.desc, "[3:region name]", destination);
+    content.combat = registry.text("sign.labl.disa");  // there is no combat yet
+    content.button = registry.text("sign.labl.swit");
+    ui::replace_token(content.button, "[1:region name]", destination);
+    content.mate = {mate->region, static_cast<int>(mate->point->x),
+                    static_cast<int>(mate->point->y)};
+    return content;
 }
 
-ui::Rect SignpostWindow::at(int x, int y, int w, int h) const {
-    return {bounds_.x + x, bounds_.y + y, w, h};
+SDL_Point SignpostWindow::size() const { return kSize; }
+
+MapWindow::Button SignpostWindow::button_at(int x, int y) const {
+    return switch_box().contains(x, y) ? Button{kSwitch, ""} : Button{};
 }
 
-SignpostWindow::Button SignpostWindow::button_at(int x, int y) const {
-    if (at(225, 12, 28, 27).contains(x, y)) return Button::Close;
-    if (at(15, 155, 226, 24).contains(x, y)) return Button::Switch;
-    return Button::None;
-}
-
-/// Button art holds its frames side by side, each the size of the button.
-void SignpostWindow::draw_frame(SDL_Renderer* renderer, const std::string& sprite,
-                                const ui::Rect& box, int frame) const {
-    const render::Texture* texture = sprites_->get(sprite);
-    if (!texture) return;
-    const SDL_Rect src{frame * box.w, 0, box.w, box.h};
-    const SDL_Rect dst = box.to_sdl();
-    SDL_RenderCopy(renderer, texture->handle(), &src, &dst);
+void SignpostWindow::click(const Button&) {
+    close_requested_ = true;
+    if (on_travel) on_travel(content_.mate.region, content_.mate.x, content_.mate.y);
 }
 
 void SignpostWindow::render(SDL_Renderer* renderer, ui::FontCache& fonts) const {
-    if (const render::Texture* back = sprites_->get("ui.a_ui.sign.back")) {
-        const SDL_Rect dst = bounds_.to_sdl();
-        SDL_RenderCopy(renderer, back->handle(), nullptr, &dst);
-    }
+    ui::blit_frame(renderer, *sprites_, "ui.a_ui.sign.back", 0, bounds_);
     draw_centered(renderer, fonts.get("seri", 11), content_.title, at(28, 13, 200, 20),
                   kGold, kDarkShadow);
-    draw_frame(renderer, "ui.a_ui.stdc.quit", at(225, 12, 28, 27),
-               pressed_ == Button::Close ? 1 : 0);
+    draw_close_button(renderer);
 
     if (render::BitmapFont* font = fonts.get("sans", 9)) {
         const ui::Rect box = at(7, 45, 249, 44);
@@ -86,47 +93,10 @@ void SignpostWindow::render(SDL_Renderer* renderer, ui::FontCache& fonts) const 
                       kDarkShadow);
     }
 
-    const bool down = pressed_ == Button::Switch;
-    draw_frame(renderer, "ui.a_ui.sign.butt", at(15, 155, 226, 24), down ? 1 : 0);
-    draw_centered(renderer, fonts.get("sans", 10), content_.button, at(15, 155, 226, 24),
-                  kWhite, kGreyShadow, down ? 1 : 0);
-}
-
-bool SignpostWindow::handle_event(const SDL_Event& e) {
-    switch (e.type) {
-        case SDL_MOUSEBUTTONDOWN:
-            if (!bounds_.contains(e.button.x, e.button.y)) return false;
-            if (e.button.button == SDL_BUTTON_LEFT) {
-                pressed_ = button_at(e.button.x, e.button.y);
-                if (pressed_ != Button::None) audio_->button_down();
-                // Anywhere but a button picks the window up.
-                dragging_ = pressed_ == Button::None;
-                grab_ = {e.button.x - bounds_.x, e.button.y - bounds_.y};
-            }
-            return true;
-        case SDL_MOUSEMOTION:
-            if (!dragging_) return false;
-            position_ = {e.motion.x - grab_.x, e.motion.y - grab_.y};
-            layout(canvas_);
-            return true;
-        case SDL_MOUSEBUTTONUP:
-            if (e.button.button == SDL_BUTTON_LEFT && dragging_) {
-                dragging_ = false;
-                return true;
-            }
-            if (e.button.button == SDL_BUTTON_LEFT && pressed_ != Button::None) {
-                if (button_at(e.button.x, e.button.y) == pressed_) {
-                    audio_->button_up();
-                    close_requested_ = true;
-                    switch_requested_ = pressed_ == Button::Switch;
-                }
-                pressed_ = Button::None;
-                return true;
-            }
-            return bounds_.contains(e.button.x, e.button.y);
-        default:
-            return false;
-    }
+    const bool down = held(kSwitch);
+    ui::blit_frame(renderer, *sprites_, "ui.a_ui.sign.butt", down, switch_box());
+    draw_centered(renderer, fonts.get("sans", 10), content_.button,
+                  ui::shifted(switch_box(), 0, down), kWhite, kGreyShadow);
 }
 
 }  // namespace opente::gameplay

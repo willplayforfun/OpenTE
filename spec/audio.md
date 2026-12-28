@@ -39,15 +39,25 @@ The market ambience scripts (`soun.btrk`) go to `tables/ambient_tracks.json`.
 | `soun.inte.text` | main menu buttons; New Game's Select, Begin and Cancel; choosing a region on the Episode Map |
 | `soun.inte.donk` | a building is pinned; a path point is added |
 | `soun.inte.del2` | a pinned building or a path point is taken back (right click) |
-| `soun.inte.spnd` | the player pays for a building or path |
+| `soun.inte.spnd` | the player pays for a building, path, market upgrade, workshop, advance or merchant |
 | `soun.inte.nowy` | an error message (`uerr` icon), including refused placement |
 | `soun.inte.bety` | any other message |
+| `soun.inte.addi`, `remi` | a unit of cargo is added to a route's stop; one is removed from a stop, or dropped by a merchant |
+| `soun.inte.savr`, `embk`, `dele` | a route is saved; a merchant embarks on one; a merchant's orders are cleared |
+| `soun.inte.abil`, `lice` | the pop-up for a new advance opens; its License button is clicked |
+| `axvi.kkey`, `kbac`, `kbad` | typing a route's name: a letter, a deletion, a refused key |
+| `soun.evnt.spnd` | one of the player's merchants pays for a new transporter (a map event) |
+| `soun.evnt.houn`, `houg` | a market gains or loses houses (map events) |
 
 Every button, tab, toggle and build menu row also plays `axvi.bdwn` when the
 left mouse button goes down on it and `axvi.bupp` when released inside it,
-before any cue above. In a scrollbar, the arrows and thumb do the same and a
-click on the track only plays `axvi.bdwn`. Dropdown rows, the episode list's
-rows and messages have no button sounds.
+before any cue above. Dropdown rows, the episode list's rows and messages have
+no button sounds.
+
+In a scrollbar, the arrows and the track play `axvi.bdwn` at each step, the first
+at once and the rest while they are held with the pointer on them. An arrow plays
+`axvi.bupp` if let go under the pointer and the track never does. The thumb plays
+`axvi.bdwn` when picked up and `axvi.bupp` when let go.
 
 ## Cues and hooks
 
@@ -57,7 +67,7 @@ names clips, so giving a cue a sound is one line there.
 | State | Cues |
 |---|---|
 | Raised, no clip | `ShortcutDown`/`Up` (in the game, keys bound to an action that stands in for a button; see `input::KeyBindings`), `DropdownRow`, `ListRow`, `MessageDismissed` |
-| Clip, nothing raises it yet | `CharacterPaid`, `CharacterEarned` (call `map_event`), `CombatWon`/`Bargained`/`RanAway`/`Lost`, `SliderMoved`, `KeyTyped`/`Erased`/`Refused` |
+| Clip, nothing raises it yet | `CharacterEarned` (call `map_event`), `CombatWon`/`Bargained`/`RanAway`/`Lost`, `SliderMoved` |
 | Neither | `ViewZoom` |
 
 `play_victory_music()` exists; nothing calls it and no track is assigned.
@@ -69,7 +79,7 @@ from the view centre and `d = max(|du|, |dv|)`: silent beyond 20, else volume
 
 Market ambience is implemented (`set_markets`, `update`; the region's markets
 are passed in) but switched off by `kMarketAmbience`. Each market plays one of
-five scripts by its activity; every market is at 0 until trade exists.
+five scripts by its activity, which is not worked out yet: every market is at 0.
 
 ## Not yet implemented
 

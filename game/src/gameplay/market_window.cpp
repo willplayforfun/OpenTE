@@ -5,15 +5,21 @@
 #include <utility>
 
 #include "gameplay/commodity_hint.h"
-#include "render/font_cache.h"
+#include "ui/palette.h"
+#include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
 
 namespace opente::gameplay {
 
 namespace {
 
-constexpr int kWidth = 504;
-constexpr int kHeight = 431;
+using ui::blit;
+using ui::blit_frame;
+using ui::kGold;
+using ui::kPaleBlue;
+using ui::kWhite;
+
+constexpr SDL_Point kSize = {504, 431};
 
 constexpr int kRowW = 435;
 constexpr int kRowH = 30;
@@ -29,32 +35,7 @@ constexpr int kIconGap = 2;
 constexpr int kFamilyX[] = {423, 383, 343, 303};
 constexpr int kFamilyY = 21;
 
-constexpr SDL_Color kWhite = {255, 255, 255, 255};
-constexpr SDL_Color kGold = {252, 193, 66, 255};
 constexpr SDL_Color kParchment = {216, 197, 164, 255};
-constexpr SDL_Color kBlue = {167, 218, 250, 255};
-constexpr SDL_Color kShadow = {63, 56, 48, 255};
-
-enum class Across { Left, Centre, Right };
-enum class Down { Top, Middle, Bottom };
-
-/// One line of text in `box`, over a shadow one pixel below.
-void draw_text(SDL_Renderer* renderer, const render::BitmapFont* font,
-               const std::string& text, const ui::Rect& box, SDL_Color color,
-               Across across = Across::Left, Down down = Down::Middle) {
-    if (!font || text.empty()) return;
-    const int width = font->measure_text(text.c_str());
-    const int height = ui::cell_height(*font);
-    int x = box.x;
-    if (across == Across::Centre) x += (box.w - width) / 2;
-    else if (across == Across::Right) x += box.w - width;
-    int top = box.y;
-    if (down == Down::Middle) top += (box.h - height) / 2;
-    else if (down == Down::Bottom) top += box.h - height;
-    const int baseline = top + font->ascender();
-    font->draw_text(renderer, text.c_str(), x, baseline + 1, kShadow);
-    font->draw_text(renderer, text.c_str(), x, baseline, color);
-}
 
 /// Wrapped text from the top of `box`, or centred in it.
 void draw_wrapped(SDL_Renderer* renderer, const render::BitmapFont* font,
@@ -71,17 +52,6 @@ void draw_wrapped(SDL_Renderer* renderer, const render::BitmapFont* font,
     }
 }
 
-/// The first `w` pixels of a sprite (all of it if `w` is 0), at its own size.
-void blit(SDL_Renderer* renderer, render::SpriteCache& sprites, const std::string& id, int x,
-          int y, int w = 0) {
-    const render::Texture* texture = sprites.get(id);
-    if (!texture) return;
-    const SDL_Rect src{0, 0, w > 0 ? std::min(w, texture->width()) : texture->width(),
-                       texture->height()};
-    const SDL_Rect dst{x, y, src.w, src.h};
-    SDL_RenderCopy(renderer, texture->handle(), &src, &dst);
-}
-
 /// The last `w` pixels of a sprite, where they lie when all of it is drawn at
 /// (x, y).
 void blit_right(SDL_Renderer* renderer, render::SpriteCache& sprites, const std::string& id,
@@ -92,16 +62,6 @@ void blit_right(SDL_Renderer* renderer, render::SpriteCache& sprites, const std:
     const int cut = texture->width() - shown;
     const SDL_Rect src{cut, 0, shown, texture->height()};
     const SDL_Rect dst{x + cut, y, shown, texture->height()};
-    SDL_RenderCopy(renderer, texture->handle(), &src, &dst);
-}
-
-/// One frame of a button sheet, whose frames lie side by side.
-void blit_frame(SDL_Renderer* renderer, render::SpriteCache& sprites, const std::string& id,
-                const ui::Rect& box, int frame) {
-    const render::Texture* texture = sprites.get(id);
-    if (!texture) return;
-    const SDL_Rect src{frame * box.w, 0, box.w, box.h};
-    const SDL_Rect dst = box.to_sdl();
     SDL_RenderCopy(renderer, texture->handle(), &src, &dst);
 }
 
@@ -118,28 +78,22 @@ double growth_share(const sim::GameSession& session, const data::DataRegistry& r
 
 }  // namespace
 
-MarketWindow::MarketWindow(const data::DataRegistry& registry, sim::GameSession& session,
-                           render::SpriteCache& sprites, audio::AudioSystem& audio, int region,
-                           int x, int y, SDL_Point anchor)
-    : registry_(&registry),
-      session_(&session),
-      sprites_(&sprites),
-      audio_(&audio),
-      region_(region),
-      x_(x),
-      y_(y),
-      position_{anchor.x - kWidth / 2, anchor.y - kHeight / 2} {}
+MarketWindow::MarketWindow(const Context& context, const Place& place, SDL_Point anchor)
+    : MapWindow(context, place, anchor, kSize) {}
+
+SDL_Point MarketWindow::size() const { return kSize; }
 
 const sim::Market* MarketWindow::market() const {
-    for (const sim::Market& market : session_->economy().markets())
-        if (market.region == region_ && market.x == x_ && market.y == y_) return &market;
-    return nullptr;
+    return session_->economy().market_hub(place().region, place().x, place().y);
+}
+
+std::optional<sim::Upgrade> MarketWindow::upgrade() const {
+    return session_->upgrade_for(place().region, place().x, place().y);
 }
 
 std::string MarketWindow::name(const sim::Market& market) const {
-    for (const world::PlacedBuilding& b : session_->world().region(market.region).buildings())
-        if (b.x == market.x && b.y == market.y && !b.name.empty()) return b.name;
-    return registry_->building(market.id).name;
+    const world::PlacedBuilding* hub = building();
+    return hub && !hub->name.empty() ? hub->name : registry_->building(market.id).name;
 }
 
 std::vector<std::string> MarketWindow::rows(const sim::Market& market) const {
@@ -158,32 +112,31 @@ std::vector<std::string> MarketWindow::rows(const sim::Market& market) const {
     return goods;
 }
 
-void MarketWindow::layout(ui::Rect canvas) {
-    canvas_ = canvas;
-    position_.x = std::clamp(position_.x, 0, std::max(0, canvas.w - kWidth));
-    position_.y = std::clamp(position_.y, 0, std::max(0, canvas.h - kHeight));
-    bounds_ = {position_.x, position_.y, kWidth, kHeight};
-    update(0.0f);
-}
-
-void MarketWindow::update(float dt) {
+void MarketWindow::place_list() {
     const sim::Market* shown = market();
     if (!shown) return;
     if (!shown->goods.count(selected_)) selected_.clear();
     list_.set(at(kListX, kListY, kListW, kListH),
               static_cast<int>(shown->goods.size()) * kRowH, kRowH);
-    list_.update(dt);
 }
 
-ui::Rect MarketWindow::at(int x, int y, int w, int h) const {
-    return {bounds_.x + x, bounds_.y + y, w, h};
+MapWindow::Button MarketWindow::button_at(int x, int y) const {
+    return upgrade_box().contains(x, y) && upgrade() ? Button{kUpgrade, ""} : Button{};
 }
 
-MarketWindow::Button MarketWindow::button_at(int x, int y) const {
-    if (at(469, 24, 28, 27).contains(x, y)) return Button::Close;
-    if (at(344, 62, 14, 14).contains(x, y) && session_->upgrade_for(region_, x_, y_))
-        return Button::Upgrade;
-    return Button::None;
+void MarketWindow::click(const Button&) {
+    if (const char* refusal =
+            session_->upgrade_market(place().region, place().x, place().y))
+        messages_->show(refusal);
+    else
+        audio_->play(audio::Cue::Spend);
+}
+
+void MarketWindow::click_list(int x, int y) {
+    const std::string good = row_at(x, y);
+    if (good.empty()) return;
+    selected_ = good == selected_ ? "" : good;
+    audio_->play(audio::Cue::ListRow);
 }
 
 std::string MarketWindow::row_at(int x, int y) const {
@@ -290,7 +243,7 @@ void MarketWindow::draw_header(SDL_Renderer* renderer, ui::FontCache& fonts,
     draw_text(renderer, fonts.get("clea", 12), std::to_string(market.dwellings),
               at(198, 63, 33, 15), kWhite);
 
-    // There are no merchants yet, so every family has none here.
+    // How many merchants each family has here is not counted yet.
     for (const sim::Player& player : session_->players()) {
         if (player.number < 1 || player.number > 4) continue;
         const int x = kFamilyX[player.number - 1];
@@ -300,13 +253,11 @@ void MarketWindow::draw_header(SDL_Renderer* renderer, ui::FontCache& fonts,
                   Across::Centre);
     }
 
-    blit_frame(renderer, *sprites_, "ui.a_ui.stdc.quit", at(469, 24, 28, 27),
-               pressed_ == Button::Close ? 1 : 0);
-    if (const auto upgrade = session_->upgrade_for(region_, x_, y_)) {
-        blit_frame(renderer, *sprites_, "ui.a_ui.stdc.tbut", at(344, 62, 14, 14),
-                   pressed_ == Button::Upgrade ? 1 : 0);
-        std::string text = registry_->text("mark.labl." + upgrade->tier);
-        ui::replace_token(text, "[1 coins]", std::to_string(upgrade->price));
+    draw_close_button(renderer);
+    if (const auto next = upgrade()) {
+        blit_frame(renderer, *sprites_, "ui.a_ui.stdc.tbut", held(kUpgrade), upgrade_box());
+        std::string text = registry_->text("mark.labl." + next->tier);
+        ui::replace_token(text, "[1 coins]", std::to_string(next->price));
         draw_wrapped(renderer, small, text, at(360, 54, 139, 24), kWhite, false);
     }
 
@@ -339,8 +290,7 @@ void MarketWindow::draw_row(SDL_Renderer* renderer, ui::FontCache& fonts,
               Across::Centre);
     if (economy.demanded(market, good)) art(items + "darr", 7, 18);
     if (economy.produced(market, good)) art(items + "parr", 19, 18);
-    const std::string icon = "ui.d_ui.comm." + good;
-    art(sprites_->entry(icon) ? icon : "ui.d_ui.comm._unk", 36, 3);
+    art(ui::commodity_icon(*sprites_, good), 36, 3);
     draw_text(renderer, fonts.get("sans", 10), registry_->commodity(good).name,
               cell(64, 3, 135, 24), kWhite);
 
@@ -359,7 +309,7 @@ void MarketWindow::draw_row(SDL_Renderer* renderer, ui::FontCache& fonts,
               Across::Right);
     art("ui.a_ui.stdc.coin", 294, 2);
     const int price = static_cast<int>(state.price);
-    const SDL_Color ink = price > state.base ? kBlue
+    const SDL_Color ink = price > state.base ? kPaleBlue
                           : price < state.base ? kGold
                                                : kWhite;
     draw_text(renderer, small, std::to_string(price), cell(310, 2, 36, 13), ink);
@@ -418,20 +368,15 @@ void MarketWindow::render(SDL_Renderer* renderer, ui::FontCache& fonts) const {
         y += kRowH;
     }
     SDL_RenderSetClipRect(renderer, nullptr);
-    if (const render::Texture* bar = sprites_->get("ui.a_ui.stdc.vscr"))
-        list_.render_bar(renderer, bar->handle());
+    list_.render_bar(renderer, *sprites_);
 
     draw_footer(renderer, fonts, *shown);
 }
 
-const char* MarketWindow::take_refusal() {
-    return std::exchange(refusal_, nullptr);
-}
-
 int MarketWindow::previewed_radius() const {
-    if (button_at(pointer_.x, pointer_.y) != Button::Upgrade) return 0;
-    const auto upgrade = session_->upgrade_for(region_, x_, y_);
-    return upgrade ? registry_->building(upgrade->building).exclusion_shape_id : 0;
+    if (!upgrade_box().contains(pointer_.x, pointer_.y)) return 0;
+    const auto next = upgrade();
+    return next ? registry_->building(next->building).exclusion_shape_id : 0;
 }
 
 std::string MarketWindow::hint(int x, int y) const {
@@ -457,79 +402,11 @@ std::string MarketWindow::hint(int x, int y) const {
     if (cx < 200)
         return commodity_hint(
             *registry_, registry_->episode(session_->episode_id()),
-            session_->world().region(region_).culture_set(), good);
+            session_->world().region(place().region).culture_set(), good);
     if (cx >= 257 && cx < 293) return text("mark.hint.bass");
     if (cx >= 310 && cx < 346) return text("mark.hint.prii");
     if (cx >= 398) return text("mark.hint.cntt");
     return "";
-}
-
-bool MarketWindow::handle_event(const SDL_Event& e) {
-    switch (e.type) {
-        case SDL_MOUSEWHEEL:
-            if (!bounds_.contains(e.wheel.mouseX, e.wheel.mouseY)) return false;
-            list_.handle_event(e, *audio_);
-            return true;
-        case SDL_MOUSEBUTTONDOWN: {
-            const int x = e.button.x, y = e.button.y;
-            if (!bounds_.contains(x, y)) return false;
-            if (e.button.button != SDL_BUTTON_LEFT) return true;
-            if (list_.handle_event(e, *audio_)) {
-                held_ = true;
-                return true;
-            }
-            pressed_ = button_at(x, y);
-            if (pressed_ != Button::None) {
-                audio_->button_down();
-            } else if (const std::string good = row_at(x, y); !good.empty()) {
-                selected_ = good == selected_ ? "" : good;
-                audio_->play(audio::Cue::ListRow);
-            } else if (!list_.box().contains(x, y)) {
-                // Anywhere else picks the window up.
-                dragging_ = true;
-                grab_ = {x - bounds_.x, y - bounds_.y};
-            }
-            return true;
-        }
-        case SDL_MOUSEMOTION:
-            pointer_ = {e.motion.x, e.motion.y};
-            if (held_) return list_.handle_event(e, *audio_);
-            if (!dragging_) {
-                list_.handle_event(e, *audio_);  // it keeps track of the pointer
-                return false;
-            }
-            position_ = {e.motion.x - grab_.x, e.motion.y - grab_.y};
-            layout(canvas_);
-            return true;
-        case SDL_MOUSEBUTTONUP:
-            if (e.button.button != SDL_BUTTON_LEFT)
-                return bounds_.contains(e.button.x, e.button.y);
-            if (held_) {
-                held_ = false;
-                list_.handle_event(e, *audio_);
-                return true;
-            }
-            if (dragging_) {
-                dragging_ = false;
-                return true;
-            }
-            if (pressed_ != Button::None) {
-                if (button_at(e.button.x, e.button.y) == pressed_) {
-                    audio_->button_up();
-                    if (pressed_ == Button::Close) {
-                        close_requested_ = true;
-                    } else {
-                        refusal_ = session_->upgrade_market(region_, x_, y_);
-                        if (!refusal_) audio_->play(audio::Cue::Spend);
-                    }
-                }
-                pressed_ = Button::None;
-                return true;
-            }
-            return bounds_.contains(e.button.x, e.button.y);
-        default:
-            return false;
-    }
 }
 
 }  // namespace opente::gameplay

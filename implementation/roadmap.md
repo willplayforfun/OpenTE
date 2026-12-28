@@ -250,9 +250,8 @@ react.
 - Save format ([world-and-maps.md](../spec/world-and-maps.md)).
 - Audio extraction + playback ([audio.md](../spec/audio.md)). **Done** for
   menu and region music, interface cues and buttons. Still silent
-  ([audio.md](../spec/audio.md) "Cues and hooks"): map events and combat, which
-  wait for the simulation that raises them (Stages 4-7); slider and text-entry
-  sounds, which wait for those widgets; market ambience, implemented but
+  ([audio.md](../spec/audio.md) "Cues and hooks"): merchants' earnings and
+  combat; sliders, which wait for that widget; market ambience, implemented but
   switched off; volume preferences.
 - Key rebinding screen and saved bindings ([input.md](../spec/input.md)
   "Keyboard").

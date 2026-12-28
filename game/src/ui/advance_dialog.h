@@ -31,7 +31,7 @@ public:
     void set_canvas(int width, int height) { canvas_ = {width, height}; }
     /// Returns the button clicked, closing the dialog; None otherwise.
     Choice handle_event(const SDL_Event& event);
-    void update(float dt) { body_area_.update(dt); }
+    void update(float dt) { body_area_.update(dt, *audio_); }
     void render(SDL_Renderer* renderer, render::FontCache& fonts) const;
 
 private:

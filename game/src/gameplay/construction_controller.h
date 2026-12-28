@@ -12,6 +12,7 @@
 #include "data/registry.h"
 #include "gameplay/construction_mode.h"
 #include "gameplay/message_stack.h"
+#include "gameplay/side_panel.h"
 #include "render/anchored_sprite.h"
 #include "render/area_overlay.h"
 #include "render/camera.h"
@@ -30,7 +31,7 @@ namespace opente::gameplay {
 /// being placed and its preview on the map. sim/construction.h carries it out.
 /// The scene passes on input as tiles; everything passed to the constructor must
 /// outlive this.
-class ConstructionController {
+class ConstructionController : public SidePanel {
 public:
     ConstructionController(SDL_Renderer* renderer, const data::DataRegistry& registry,
                            sim::GameSession& session, render::SpriteCache& sprites,
@@ -47,13 +48,12 @@ public:
     /// Whether something is being placed. Time stands still while it is.
     bool is_active() const { return mode_.is_active(); }
 
-    /// Opens the build menu on a UI canvas of this size, if it is not open yet.
-    void open_build_menu(int canvas_w, int canvas_h);
-    /// Closes the build menu and abandons any construction.
-    void close_build_menu();
-    bool build_menu_open() const { return build_menu_ != nullptr; }
-    /// The menu's right edge on the UI canvas, 0 while it is closed.
-    int build_menu_right() const;
+    // The panel is the build menu.
+    void open_panel(int canvas_w, int canvas_h) override;
+    /// Also abandons any construction.
+    void close_panel() override;
+    bool panel_open() const override { return build_menu_ != nullptr; }
+    int panel_right() const override;
 
     /// Developer tool: each left click puts down this resource building, unowned
     /// and free, until cancelled.
@@ -85,7 +85,7 @@ public:
 private:
     const world::Region& region() const;
 
-    void load_build_menu_skin(render::SpriteCache& sprites);
+    void load_build_menu_skin();
     ui::BuildMenuData build_menu_data() const;
     void refresh_build_menu();
     ui::BuildMenuStrings build_menu_strings() const;
@@ -110,6 +110,7 @@ private:
     SDL_Renderer* renderer_;
     const data::DataRegistry* registry_;
     sim::GameSession* session_;
+    render::SpriteCache* sprites_;
     ui::UIManager* ui_manager_;
     MessageStack* messages_;
     audio::AudioSystem* audio_;

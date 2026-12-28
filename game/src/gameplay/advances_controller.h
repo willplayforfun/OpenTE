@@ -12,6 +12,7 @@
 #include "audio/audio_system.h"
 #include "data/registry.h"
 #include "gameplay/message_stack.h"
+#include "gameplay/side_panel.h"
 #include "render/sprite_cache.h"
 #include "ui/advance_dialog.h"
 #include "ui/advances_panel.h"
@@ -21,7 +22,7 @@ namespace opente::sim { class GameSession; }
 
 namespace opente::gameplay {
 
-class AdvancesController {
+class AdvancesController : public SidePanel {
 public:
     AdvancesController(const data::DataRegistry& registry, sim::GameSession& session,
                        render::SpriteCache& sprites, ui::UIManager& ui_manager,
@@ -31,11 +32,10 @@ public:
     AdvancesController(const AdvancesController&) = delete;
     AdvancesController& operator=(const AdvancesController&) = delete;
 
-    void open_panel(int canvas_w, int canvas_h);
-    void close_panel();
-    bool panel_open() const { return panel_ != nullptr; }
-    /// The panel's right edge on the UI canvas, 0 while it is closed.
-    int panel_right() const;
+    void open_panel(int canvas_w, int canvas_h) override;
+    void close_panel() override;
+    bool panel_open() const override { return panel_ != nullptr; }
+    int panel_right() const override;
 
     /// The region whose culture names the buildings in descriptions.
     void set_region(int region_index);

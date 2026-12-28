@@ -2,6 +2,7 @@
 
 #include <SDL.h>
 
+#include <array>
 #include <map>
 #include <memory>
 #include <random>
@@ -17,16 +18,13 @@
 #include "gameplay/anim_script.h"
 #include "gameplay/construction_controller.h"
 #include "gameplay/dev_tools.h"
-#include "gameplay/demand_windows.h"
 #include "gameplay/episode_map_view.h"
-#include "gameplay/market_windows.h"
+#include "gameplay/map_windows.h"
 #include "gameplay/merchants_controller.h"
 #include "gameplay/message_stack.h"
 #include "gameplay/region_map_view.h"
-#include "gameplay/production_windows.h"
-#include "gameplay/resource_windows.h"
 #include "gameplay/routes_controller.h"
-#include "gameplay/signpost_windows.h"
+#include "gameplay/side_panel.h"
 #include "input/key_bindings.h"
 #include "render/anchored_sprite.h"
 #include "render/area_overlay.h"
@@ -74,10 +72,10 @@ private:
     enum class View { Terrain, Region, Episode };
 
     void build_world_views();
-    void close_build_menu();
-    void close_advances();
-    void close_merchants();
-    void close_routes();
+    /// Opens the side panel of a HUD mode in place of any other; "" closes
+    /// whichever is open. The HUD's button follows.
+    void show_side_panel(std::string mode);
+    void stop_panning();
     /// Whether a question is up, which holds everything else.
     bool question_open() const { return advances_.dialog_open() || routes_.dialog_open(); }
     /// Tells the player what has happened to their merchants on the way.
@@ -110,11 +108,11 @@ private:
     void render_merchant(const sim::Merchant& merchant);
     /// Loaded transporter sprites, by sprite id.
     std::map<std::string, render::AnchoredSprite> unit_sprites_;
-    /// The destination region's name over each signpost.
     /// Where the name of the building at a tile is written: the text's left
     /// edge and baseline.
     SDL_Point name_label_origin(const render::BitmapFont& font, int tx, int ty,
                                 const std::string& name, const std::string& sprite_id);
+    /// The names of markets, and over signposts of the regions they lead to.
     void render_name_labels();
     bool name_labels_ = true;
     void render_merchant_names();
@@ -132,14 +130,15 @@ private:
     int animation_frame(const world::PlacedBuilding& building, const std::string& sprite);
     std::map<std::tuple<int, int, int>, AnimScript> animations_;  // region, x, y
     std::mt19937 animation_random_;
+    /// Where a tile is drawn on the UI canvas, in the terrain view.
+    SDL_Point canvas_position(int tx, int ty) const;
     /// Opens the window of the signpost drawn at a screen position, if any.
     bool open_signpost_window_at(int screen_x, int screen_y);
     /// The signpost on the tile at a screen position, if any.
     const world::SpecialPoint* signpost_at(int screen_x, int screen_y) const;
     /// The building on the tile at a screen position, if any.
     const world::PlacedBuilding* building_at(int screen_x, int screen_y) const;
-    /// Opens the window of the market, farm, mine or workshop at a screen
-    /// position.
+    /// Opens the window of the building drawn at a screen position, if any.
     bool open_building_window_at(int screen_x, int screen_y);
     /// The pointer on the UI canvas, if it is over the Terrain or Region Map with
     /// nothing on top of it and nothing being placed.
@@ -200,7 +199,7 @@ private:
 
     View view_ = View::Terrain;
     // The members below hold references to the ones above and to each other.
-    render::SpriteCache            view_sprites_;
+    render::SpriteCache    view_sprites_;
     RegionMapView          region_view_;
     EpisodeMapView         episode_view_;
     MessageStack           messages_;
@@ -208,12 +207,18 @@ private:
     AdvancesController     advances_;
     MerchantsController    merchants_;
     RoutesController       routes_;
-    SignpostWindows      signpost_windows_;
-    MarketWindows         market_windows_;
-    ResourceWindows       resource_windows_;
-    ProductionWindows     production_windows_;
-    DemandWindows         demand_windows_;
+    MapWindows             windows_;
     DevTools               dev_tools_;
+
+    /// The side panels by the HUD mode that opens each.
+    struct ModePanel {
+        const char* mode;
+        SidePanel* panel;
+    };
+    const std::array<ModePanel, 4> side_panels_{{{"play", &merchants_},
+                                                 {"rout", &routes_},
+                                                 {"cons", &construction_},
+                                                 {"tech", &advances_}}};
 
     bool pan_left_  = false;
     bool pan_right_ = false;

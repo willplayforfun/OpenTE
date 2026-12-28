@@ -5,13 +5,13 @@
 #include <vector>
 
 #include "render/font.h"
+#include "ui/palette.h"
+#include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
 
 namespace opente::ui {
 
 namespace {
-constexpr SDL_Color kWhite = {255, 255, 255, 255};
-constexpr SDL_Color kGold = {222, 191, 117, 255};
 constexpr int kWidth = 374;
 constexpr int kHeight = 433;
 
@@ -78,18 +78,14 @@ void AdvanceDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) con
 
     render::BitmapFont* head = fonts.get("seri", 11);
     draw_line(renderer, head, registry_->text("adva.labl.titl", "A New Advance"), at(kTitle),
-              kGold, true, 1);
-    draw_line(renderer, head, heading_, at(kHeading), kGold, true, 1);
+              kTan, true, 1);
+    draw_line(renderer, head, heading_, at(kHeading), kTan, true, 1);
 
-    const render::Texture* button = sprites_->get("ui.a_ui.adva.butt");
     const auto draw_button = [&](Choice choice, const Rect& box, const char* key) {
         const bool down = pressed_ == choice;
-        // The art holds the normal and pressed frames side by side.
-        const SDL_Rect src{down ? box.w : 0, 0, box.w, box.h};
-        const SDL_Rect dst = box.to_sdl();
-        if (button) SDL_RenderCopy(renderer, button->handle(), &src, &dst);
-        const Rect label = {box.x, box.y + (down ? 1 : 0), box.w, box.h};
-        draw_line(renderer, head, registry_->text(key, key), label, kGold, true, 1);
+        blit_frame(renderer, *sprites_, "ui.a_ui.adva.butt", down, box);
+        draw_line(renderer, head, registry_->text(key, key), shifted(box, 0, down), kTan, true,
+                  1);
     };
     draw_button(Choice::Reject, at(kReject), "adva.labl.reje");
     draw_button(Choice::Purchase, at(kPurchase), "adva.labl.purc");
@@ -114,8 +110,7 @@ void AdvanceDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) con
     const std::vector<std::string> lines = wrap_text(*font, body_, kBodyTextW);
     body_area_.set(at(kBody), static_cast<int>(lines.size()) * line_h, line_h);
     paragraph(lines, at(kBody), body_area_.offset());
-    const render::Texture* bar = sprites_->get("ui.a_ui.stdc.vscr");
-    body_area_.render_bar(renderer, bar ? bar->handle() : nullptr);
+    body_area_.render_bar(renderer, *sprites_);
 }
 
 }  // namespace opente::ui

@@ -44,14 +44,6 @@ struct ConsSkin {
     SkinSprite row_selection;  // ui.a_ui.stdc.sele  — list-row highlight (194×17)
     SkinSprite confirm_btn;    // ui.a_ui.cons.conf
     SkinSprite cancel_btn;     // ui.a_ui.cons.canc
-    // ui.a_ui.stdc.vscr — vertical scrollbar sheet, 16x120. With
-    // arrows A = (height-16)/4 = 26 tall (BuildMenu::arrow_extent) it holds:
-    //   y0..26   up arrow (normal), y26..52 up arrow (pressed),
-    //   y52..56  thumb top cap, y56..60 thumb middle (tiled), y60..64 bottom cap,
-    //   y64..68  track groove (4px, tiled),
-    //   y68..94  down arrow (normal), y94..120 down arrow (pressed).
-    // The thumb is composited from the y52..64 band, not a standalone frame.
-    SkinSprite scrollbar;
 
     bool valid() const { return background.valid(); }
 };

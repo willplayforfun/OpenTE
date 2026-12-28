@@ -80,7 +80,7 @@ public:
     std::string hint(int x, int y) const;
     /// Repeats a held scroll arrow. Call once a frame.
     void update(float dt) {
-        (view_ == View::Single ? route_scroll_ : scroll_).update(dt);
+        (view_ == View::Single ? route_scroll_ : scroll_).update(dt, *audio_);
     }
 
     void layout(Rect window_bounds) override;

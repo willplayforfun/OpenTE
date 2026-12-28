@@ -29,67 +29,65 @@ add_executable(opente
     src/core/app.cpp
     src/core/paths.cpp
     src/core/scene_manager.cpp
-    src/input/key_bindings.cpp
-    src/gameplay/gameplay_scene.cpp
+    src/data/registry.cpp
+    src/gameplay/advances_controller.cpp
     src/gameplay/anim_script.cpp
     src/gameplay/building_hint.cpp
-    src/gameplay/merchant_text.cpp
     src/gameplay/commodity_hint.cpp
-    src/gameplay/resource_window.cpp
-    src/gameplay/resource_windows.cpp
-    src/gameplay/production_window.cpp
-    src/gameplay/production_windows.cpp
-    src/gameplay/demand_window.cpp
-    src/gameplay/demand_windows.cpp
-    src/gameplay/construction_mode.cpp
     src/gameplay/construction_controller.cpp
+    src/gameplay/construction_mode.cpp
+    src/gameplay/demand_window.cpp
     src/gameplay/dev_tools.cpp
-    src/gameplay/advances_controller.cpp
-    src/gameplay/message_stack.cpp
-    src/gameplay/market_window.cpp
-    src/gameplay/market_windows.cpp
-    src/gameplay/signpost_window.cpp
-    src/gameplay/signpost_windows.cpp
     src/gameplay/episode_map_view.cpp
-    src/gameplay/region_map_view.cpp
-    src/data/registry.cpp
-    src/sim/construction.cpp
-    src/sim/game_session.cpp
-    src/sim/advances.cpp
-    src/sim/economy.cpp
-    src/sim/market.cpp
-    src/sim/merchant.cpp
-    src/sim/travel.cpp
-    src/sim/trading.cpp
-    src/ui/route_panel.cpp
-    src/gameplay/routes_controller.cpp
-    src/world/travel.cpp
+    src/gameplay/gameplay_scene.cpp
+    src/gameplay/map_window.cpp
+    src/gameplay/map_windows.cpp
+    src/gameplay/market_window.cpp
+    src/gameplay/merchant_text.cpp
     src/gameplay/merchants_controller.cpp
-    src/ui/merchant_panel.cpp
-    src/sim/population.cpp
-    src/render/font.cpp
-    src/render/font_cache.cpp
+    src/gameplay/message_stack.cpp
+    src/gameplay/production_window.cpp
+    src/gameplay/region_map_view.cpp
+    src/gameplay/resource_window.cpp
+    src/gameplay/routes_controller.cpp
+    src/gameplay/signpost_window.cpp
+    src/input/key_bindings.cpp
     src/render/anchored_sprite.cpp
     src/render/area_overlay.cpp
+    src/render/font.cpp
+    src/render/font_cache.cpp
     src/render/sprite_cache.cpp
     src/render/terrain_renderer.cpp
     src/render/terrain_tileset.cpp
     src/render/texture.cpp
-    src/world/region.cpp
-    src/world/pathway.cpp
-    src/world/placement.cpp
-    src/world/world.cpp
-    src/ui/panel.cpp
-    src/ui/manager.cpp
-    src/ui/hud.cpp
+    src/sim/advances.cpp
+    src/sim/construction.cpp
+    src/sim/economy.cpp
+    src/sim/game_session.cpp
+    src/sim/market.cpp
+    src/sim/merchant.cpp
+    src/sim/population.cpp
+    src/sim/trading.cpp
+    src/sim/travel.cpp
     src/ui/advance_dialog.cpp
     src/ui/advances_panel.cpp
-    src/ui/scroll_area.cpp
     src/ui/build_menu.cpp
-    src/ui/main_menu_scene.cpp
     src/ui/confirm_dialog.cpp
+    src/ui/hud.cpp
+    src/ui/main_menu_scene.cpp
+    src/ui/manager.cpp
+    src/ui/merchant_panel.cpp
     src/ui/new_game_scene.cpp
+    src/ui/panel.cpp
+    src/ui/route_panel.cpp
+    src/ui/scroll_area.cpp
+    src/ui/sprite_draw.cpp
     src/ui/text_layout.cpp
+    src/world/pathway.cpp
+    src/world/placement.cpp
+    src/world/region.cpp
+    src/world/travel.cpp
+    src/world/world.cpp
 )
 
 target_include_directories(opente PRIVATE src)

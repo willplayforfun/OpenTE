@@ -47,12 +47,13 @@ public:
     void update(float dt);
 
 private:
+    enum class Button { None, Purchase, License };
+
     const AdvanceRow* selected() const;
     void select(const std::string& id);
     void place_lists();
     void render_list(SDL_Renderer* renderer, FontCache& fonts, const ScrollArea& area,
                      const std::vector<AdvanceRow>& rows) const;
-    void render_button(SDL_Renderer* renderer, const Rect& box, bool down) const;
 
     const data::DataRegistry* registry_;
     render::SpriteCache* sprites_;
@@ -62,7 +63,7 @@ private:
     std::vector<AdvanceRow> owned_;
     std::string selected_id_;
     AdvanceDetail detail_;
-    int pressed_ = 0;  // 1 Purchase, 2 License
+    Button pressed_ = Button::None;
     int extra_h_ = 0;  // height beyond the art's, given to the owned list
 
     Rect buy_rect_, license_rect_;

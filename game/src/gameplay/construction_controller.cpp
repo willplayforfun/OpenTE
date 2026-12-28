@@ -53,10 +53,11 @@ ConstructionController::ConstructionController(SDL_Renderer* renderer,
     : renderer_(renderer),
       registry_(&registry),
       session_(&session),
+      sprites_(&sprites),
       ui_manager_(&ui_manager),
       messages_(&messages),
       audio_(&audio) {
-    load_build_menu_skin(sprites);
+    load_build_menu_skin();
     if (const data::SpriteEntry* marker = sprites.entry("ui.m_ui.cons.endp"))
         path_marker_ = render::load_anchored_sprite(renderer, registry.game_data_dir(), *marker);
 
@@ -100,19 +101,19 @@ void ConstructionController::refresh_build_menu() {
 // Build menu
 // ---------------------------------------------------------------------------
 
-void ConstructionController::load_build_menu_skin(render::SpriteCache& sprites) {
-    menu_skin_.background    = skin_sprite(sprites, "ui.a_ui.cons.back");
-    menu_skin_.selection     = skin_sprite(sprites, "ui.a_ui.cons.sele");
-    menu_skin_.row_selection = skin_sprite(sprites, "ui.a_ui.stdc.sele");
-    menu_skin_.confirm_btn   = skin_sprite(sprites, "ui.a_ui.cons.conf");
-    menu_skin_.cancel_btn    = skin_sprite(sprites, "ui.a_ui.cons.canc");
-    menu_skin_.scrollbar     = skin_sprite(sprites, "ui.a_ui.stdc.vscr");
+void ConstructionController::load_build_menu_skin() {
+    menu_skin_.background    = skin_sprite(*sprites_, "ui.a_ui.cons.back");
+    menu_skin_.selection     = skin_sprite(*sprites_, "ui.a_ui.cons.sele");
+    menu_skin_.row_selection = skin_sprite(*sprites_, "ui.a_ui.stdc.sele");
+    menu_skin_.confirm_btn   = skin_sprite(*sprites_, "ui.a_ui.cons.conf");
+    menu_skin_.cancel_btn    = skin_sprite(*sprites_, "ui.a_ui.cons.canc");
     if (!menu_skin_.valid())
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                     "build menu sprites not found -- it will use flat colours");
 
     for (const char* type : kPathTypes) {
-        const ui::SkinSprite picture = skin_sprite(sprites, std::string("ui.a_ui.path.") + type);
+        const ui::SkinSprite picture =
+            skin_sprite(*sprites_, std::string("ui.a_ui.path.") + type);
         if (picture.valid()) path_pictures_[type] = picture;
     }
     if (path_pictures_.empty())
@@ -183,10 +184,10 @@ ui::BuildMenuStrings ConstructionController::build_menu_strings() const {
     return s;
 }
 
-void ConstructionController::open_build_menu(int canvas_w, int canvas_h) {
+void ConstructionController::open_panel(int canvas_w, int canvas_h) {
     if (build_menu_) return;
 
-    auto menu = std::make_unique<ui::BuildMenu>(*audio_, menu_skin_);
+    auto menu = std::make_unique<ui::BuildMenu>(*sprites_, *audio_, menu_skin_);
     shown_revision_ = session_->advances().revision();
     menu->set_data(build_menu_data());
     menu->set_strings(build_menu_strings());
@@ -200,14 +201,14 @@ void ConstructionController::open_build_menu(int canvas_w, int canvas_h) {
     ui_manager_->open(std::move(menu), canvas_w, canvas_h);
 }
 
-void ConstructionController::close_build_menu() {
+void ConstructionController::close_panel() {
     cancel();
     if (!build_menu_) return;
     ui_manager_->close(build_menu_);
     build_menu_ = nullptr;
 }
 
-int ConstructionController::build_menu_right() const {
+int ConstructionController::panel_right() const {
     if (!build_menu_) return 0;
     return build_menu_->bounds().x + build_menu_->bounds().w;
 }

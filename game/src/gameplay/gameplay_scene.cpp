@@ -55,11 +55,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
       advances_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       merchants_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       routes_(renderer, registry, session, view_sprites_, ui_manager_, messages_, audio, keys),
-      signpost_windows_(registry, session.world(), view_sprites_, ui_manager_, audio),
-      market_windows_(registry, session, view_sprites_, ui_manager_, messages_, audio),
-      resource_windows_(registry, session, view_sprites_, ui_manager_, audio),
-      production_windows_(registry, session, view_sprites_, ui_manager_, messages_, audio),
-      demand_windows_(registry, session, view_sprites_, ui_manager_, audio)
+      windows_({registry, session, view_sprites_, messages_, audio}, ui_manager_)
 {
     load_sprites();
 
@@ -78,7 +74,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
         session_->equip_merchant(merchant, id);
     };
 
-    signpost_windows_.on_travel = [this](int region, int tx, int ty) {
+    windows_.on_travel = [this](int region, int tx, int ty) {
         set_view(View::Terrain);
         activate_region(region);
         center_on(tx, ty);
@@ -89,11 +85,9 @@ GameplayScene::GameplayScene(SDL_Window* window,
         center_on(tx, ty);
     };
     routes_.on_center = merchants_.on_center;
-    routes_.on_saved = [this] { close_routes(); };
+    routes_.on_saved = [this] { show_side_panel(""); };
     merchants_.on_edit_route = [this](const std::string& route) {
-        close_merchants();
-        hud_ptr_->set_active_mode("rout");
-        routes_.open_panel(ui_w_, ui_h_);
+        show_side_panel("rout");
         if (!route.empty()) routes_.edit(route);
     };
 
@@ -115,15 +109,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
         if (tag == "worl") { set_view(View::Episode); return; }
         // The rest toggle the side panels. The HUD has already updated its
         // active mode.
-        const std::string& active = hud_ptr_->active_mode();
-        if (active != "play") merchants_.close_panel();
-        if (active != "rout") routes_.close_panel();
-        if (active == "rout") routes_.open_panel(ui_w_, ui_h_);
-        if (active != "cons") construction_.close_build_menu();
-        if (active != "tech") advances_.close_panel();
-        if (active == "play") merchants_.open_panel(ui_w_, ui_h_);
-        if (active == "cons") construction_.open_build_menu(ui_w_, ui_h_);
-        if (active == "tech") advances_.open_panel(ui_w_, ui_h_);
+        show_side_panel(hud_ptr_->active_mode());
     };
     // Top-bar Game-Speed dropdown; code 0 is PAUSE.
     hud->on_speed_selected = [this](int code, const std::string&) {
@@ -143,6 +129,10 @@ GameplayScene::GameplayScene(SDL_Window* window,
 
 void GameplayScene::suspend() {
     wants_main_menu_ = false;
+    stop_panning();
+}
+
+void GameplayScene::stop_panning() {
     pan_left_ = pan_right_ = pan_up_ = pan_down_ = false;
 }
 
@@ -165,24 +155,12 @@ void GameplayScene::update_hud_state() {
     hud_ptr_->set_treasury(ui::format_number(session_->money()));
 }
 
-void GameplayScene::close_build_menu() {
-    construction_.close_build_menu();
-    if (hud_ptr_->active_mode() == "cons") hud_ptr_->set_active_mode("");
-}
-
-void GameplayScene::close_advances() {
-    advances_.close_panel();
-    if (hud_ptr_->active_mode() == "tech") hud_ptr_->set_active_mode("");
-}
-
-void GameplayScene::close_merchants() {
-    merchants_.close_panel();
-    if (hud_ptr_->active_mode() == "play") hud_ptr_->set_active_mode("");
-}
-
-void GameplayScene::close_routes() {
-    routes_.close_panel();
-    if (hud_ptr_->active_mode() == "rout") hud_ptr_->set_active_mode("");
+void GameplayScene::show_side_panel(std::string mode) {
+    for (const ModePanel& entry : side_panels_)
+        if (entry.mode != mode) entry.panel->close_panel();
+    hud_ptr_->set_active_mode(mode);
+    for (const ModePanel& entry : side_panels_)
+        if (entry.mode == mode) entry.panel->open_panel(ui_w_, ui_h_);
 }
 
 void GameplayScene::announce_trade_events() {
@@ -214,24 +192,17 @@ void GameplayScene::announce_trade_events() {
 }
 
 int GameplayScene::panel_right() const {
-    return std::max({construction_.build_menu_right(), advances_.panel_right(),
-                     merchants_.panel_right(), routes_.panel_right()});
+    int right = 0;
+    for (const ModePanel& entry : side_panels_)
+        right = std::max(right, entry.panel->panel_right());
+    return right;
 }
 
 void GameplayScene::set_view(View view) {
-    if (view != view_) {
-        signpost_windows_.close_all();
-        market_windows_.close_all();
-        resource_windows_.close_all();
-        production_windows_.close_all();
-        demand_windows_.close_all();
-    }
+    if (view != view_) windows_.close_all();
     if (view != View::Terrain) {
-        close_build_menu();
-        close_advances();
-        close_merchants();
-        close_routes();
-        pan_left_ =pan_right_ = pan_up_ = pan_down_ = false;
+        show_side_panel("");
+        stop_panning();
     }
     if (view == View::Region && view_ != View::Region) region_view_.reset();
     view_ = view;
@@ -259,8 +230,7 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
     if (event.type == SDL_KEYDOWN) {
         const std::optional<input::Action> action = keys_->action(event.key);
         if (action == input::Action::Back && !event.key.repeat) {
-            if (!market_windows_.close_top() && !signpost_windows_.close_top())
-                set_view(View::Terrain);
+            if (!windows_.close_top()) set_view(View::Terrain);
         }
         if (view_ == View::Episode && action == input::Action::Confirm)
             set_view(View::Terrain);
@@ -301,9 +271,9 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
             if (tile && right) {
                 const SDL_Point at = region_view_.position_of(reg, active_terrain_renderer(),
                                                                area, tile->x, tile->y);
-                if (!market_windows_.open(active_region_index_, tile->x, tile->y, at,
-                                          {ui_w_, ui_h_}))
-                    signpost_windows_.open(reg, tile->x, tile->y, at, {ui_w_, ui_h_});
+                const SDL_Point canvas{ui_w_, ui_h_};
+                if (!windows_.open_market(active_region_index_, tile->x, tile->y, at, canvas))
+                    windows_.open_signpost(active_region_index_, tile->x, tile->y, at, canvas);
             } else if (tile) {
                 center_on(tile->x, tile->y);
                 set_view(View::Terrain);
@@ -347,16 +317,12 @@ void GameplayScene::play_region_music() {
 
 void GameplayScene::activate_region(int index) {
     // The build menu starts afresh, as each region has its own buildings.
-    const bool reopen_menu = construction_.build_menu_open() && index != active_region_index_;
-    if (reopen_menu) construction_.close_build_menu();
+    const bool reopen_menu = construction_.panel_open() && index != active_region_index_;
+    if (reopen_menu) construction_.close_panel();
     construction_.set_region(index);
     advances_.set_region(index);
-    if (reopen_menu) construction_.open_build_menu(ui_w_, ui_h_);
-    signpost_windows_.close_all();
-    market_windows_.close_all();
-    resource_windows_.close_all();
-    production_windows_.close_all();
-    demand_windows_.close_all();
+    if (reopen_menu) construction_.open_panel(ui_w_, ui_h_);
+    windows_.close_all();
     animations_.clear();
     const bool changed = index != active_region_index_;
     active_region_index_ = index;
@@ -483,24 +449,19 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
     if (io.WantCaptureMouse && event.type == SDL_MOUSEWHEEL)
         return false;
 
-    // A question about a new advance holds everything else up.
-    if (advances_.dialog_open()) {
+    // A question holds everything else up.
+    if (question_open()) {
         const bool input = event.type == SDL_KEYDOWN || event.type == SDL_KEYUP ||
                            event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEWHEEL ||
                            event.type == SDL_MOUSEBUTTONDOWN ||
                            event.type == SDL_MOUSEBUTTONUP;
         if (!input) return false;
-        update_dialog_canvas();
-        advances_.handle_dialog_event(ui_event);
-        return true;
-    }
-    if (routes_.dialog_open()) {
-        const bool input = event.type == SDL_KEYDOWN || event.type == SDL_KEYUP ||
-                           event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEWHEEL ||
-                           event.type == SDL_MOUSEBUTTONDOWN ||
-                           event.type == SDL_MOUSEBUTTONUP;
-        if (!input) return false;
-        routes_.handle_dialog_event(ui_event);
+        if (advances_.dialog_open()) {
+            update_dialog_canvas();
+            advances_.handle_dialog_event(ui_event);
+        } else {
+            routes_.handle_dialog_event(ui_event);
+        }
         return true;
     }
     // While a route's name is typed, the keys are its letters and not shortcuts.
@@ -551,37 +512,18 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
             switch (*action) {
                 case input::Action::Back:
                     if (down && !event.key.repeat) {
-                        if (construction_.is_active()) {
+                        if (construction_.is_active())
                             construction_.cancel_and_deselect();
-                        } else if (construction_.build_menu_open()) {
-                            close_build_menu();
-                        } else if (advances_.panel_open()) {
-                            close_advances();
-                        } else if (merchants_.panel_open()) {
-                            close_merchants();
-                        } else if (routes_.panel_open()) {
-                            close_routes();
-                        } else if (!market_windows_.close_top() &&
-                                   !resource_windows_.close_top() &&
-                                   !production_windows_.close_top() &&
-                                   !demand_windows_.close_top() &&
-                                   !signpost_windows_.close_top()) {
+                        else if (std::any_of(
+                                     side_panels_.begin(), side_panels_.end(),
+                                     [](const ModePanel& e) { return e.panel->panel_open(); }))
+                            show_side_panel("");
+                        else if (!windows_.close_top())
                             wants_main_menu_ = true;
-                        }
                     }
                     return true;
                 case input::Action::BuildMenu:
-                    if (down) {
-                        if (construction_.build_menu_open()) {
-                            close_build_menu();
-                        } else {
-                            close_advances();
-                            close_merchants();
-                            close_routes();
-                            hud_ptr_->set_active_mode("cons");
-                            construction_.open_build_menu(ui_w_, ui_h_);
-                        }
-                    }
+                    if (down) show_side_panel(construction_.panel_open() ? "" : "cons");
                     return true;
                 case input::Action::PanLeft:  pan_left_  = down; return true;
                 case input::Action::PanRight: pan_right_ = down; return true;
@@ -615,8 +557,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                     session_->send_merchant(*sent, active_region_index_, tile.x, tile.y);
                     return true;
                 }
-                // Markets, farms and mines open on a left click, signposts on a
-                // right one.
+                // Buildings open on a left click, signposts on a right one.
                 if (event.button.button == SDL_BUTTON_LEFT &&
                     open_building_window_at(event.button.x, event.button.y))
                     return true;
@@ -647,11 +588,7 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
 }
 
 void GameplayScene::update(float dt) {
-    signpost_windows_.update();
-    market_windows_.update(dt);
-    resource_windows_.update();
-    production_windows_.update();
-    demand_windows_.update(dt);
+    windows_.update(dt);
     construction_.update(dt);
     update_audio(dt);
     if (!construction_.is_active()) session_->advance(dt * 1000.0);
@@ -664,7 +601,7 @@ void GameplayScene::update(float dt) {
     update_hud_state();
     update_hint();
     // Keys let go while the question is up are never seen.
-    if (question_open()) pan_left_ = pan_right_ = pan_up_ = pan_down_ = false;
+    if (question_open()) stop_panning();
     const float distance = kPanSpeed * dt / camera_.zoom;
     if (pan_left_)  camera_.world_pixel_offset.x -= distance;
     if (pan_right_) camera_.world_pixel_offset.x += distance;
@@ -699,8 +636,8 @@ void GameplayScene::update_audio(float dt) {
     std::vector<audio::Market> markets;
     for (const world::PlacedBuilding& b : world_->region(active_region_index_).buildings()) {
         if (b.radius == 0) continue;
-        // Nothing is traded yet, so every market is a quiet one; how far one
-        // scatters its sounds is not known.
+        // Every market passes for a quiet one: how busy one is, and how far it
+        // scatters its sounds, is not worked out.
         markets.push_back({static_cast<float>(b.x), static_cast<float>(b.y), 0.0f, 0.0f});
     }
     // This runs every frame, but set_markets starts every market's noise script
@@ -1109,17 +1046,20 @@ const world::SpecialPoint* GameplayScene::signpost_at(int screen_x, int screen_y
     return nullptr;
 }
 
-bool GameplayScene::open_signpost_window_at(int screen_x, int screen_y) {
-    const world::SpecialPoint* point = signpost_at(screen_x, screen_y);
-    if (!point) return false;
-    const int tx = static_cast<int>(point->x), ty = static_cast<int>(point->y);
+SDL_Point GameplayScene::canvas_position(int tx, int ty) const {
     const render::Vec2 p = camera_.tile_to_screen(
         static_cast<float>(tx), static_cast<float>(ty),
         active_terrain_renderer().sample_height(tx, ty));
     const float scale = view_scale();
-    return signpost_windows_.open(
-        world_->region(active_region_index_), tx, ty,
-        {static_cast<int>(p.x / scale), static_cast<int>(p.y / scale)}, {ui_w_, ui_h_});
+    return {static_cast<int>(p.x / scale), static_cast<int>(p.y / scale)};
+}
+
+bool GameplayScene::open_signpost_window_at(int screen_x, int screen_y) {
+    const world::SpecialPoint* point = signpost_at(screen_x, screen_y);
+    if (!point) return false;
+    const int tx = static_cast<int>(point->x), ty = static_cast<int>(point->y);
+    return windows_.open_signpost(active_region_index_, tx, ty, canvas_position(tx, ty),
+                                  {ui_w_, ui_h_});
 }
 
 const world::PlacedBuilding* GameplayScene::building_at(int screen_x, int screen_y) const {
@@ -1144,17 +1084,8 @@ const world::PlacedBuilding* GameplayScene::building_at(int screen_x, int screen
 
 bool GameplayScene::open_building_window_at(int screen_x, int screen_y) {
     const world::PlacedBuilding* b = building_at(screen_x, screen_y);
-    if (!b) return false;
-    const render::Vec2 p = camera_.tile_to_screen(
-        static_cast<float>(b->x), static_cast<float>(b->y),
-        active_terrain_renderer().sample_height(b->x, b->y));
-    const float scale = view_scale();
-    const SDL_Point anchor{static_cast<int>(p.x / scale), static_cast<int>(p.y / scale)};
-    const int x = b->x, y = b->y;  // opening may change the building list
-    return market_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_}) ||
-           resource_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_}) ||
-           production_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_}) ||
-           demand_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_});
+    return b && windows_.open_building(active_region_index_, b->x, b->y,
+                                       canvas_position(b->x, b->y), {ui_w_, ui_h_});
 }
 
 std::optional<SDL_Point> GameplayScene::pointer_on_map() const {
@@ -1167,9 +1098,7 @@ std::optional<SDL_Point> GameplayScene::pointer_on_map() const {
     const int ux = static_cast<int>(x / scale), uy = static_cast<int>(y / scale);
     // Not through the bars, an open dropdown or a window.
     if (uy < ui::HudBars::kTopBarH || uy >= ui_h_ - ui::HudBars::kBottomBarH ||
-        hud_ptr_->wants_event_priority() || market_windows_.covers(ux, uy) ||
-        resource_windows_.covers(ux, uy) || production_windows_.covers(ux, uy) ||
-        demand_windows_.covers(ux, uy) || signpost_windows_.covers(ux, uy))
+        hud_ptr_->wants_event_priority() || windows_.covers(ux, uy))
         return std::nullopt;
     if (view_ == View::Terrain ? ux < panel_right()
                                : region_view_.on_key(world_->region(active_region_index_),
@@ -1227,17 +1156,16 @@ void GameplayScene::update_hint() {
     const float scale = view_scale();
     const int ux = static_cast<int>(x / scale), uy = static_cast<int>(y / scale);
 
-    // Whatever is on top of the map speaks first.
+    // Whatever is on top of the map speaks first: a window, then the map's keys or
+    // the side panel.
     std::string hint;
-    if (view_ == View::Region) {
+    if (windows_.covers(ux, uy)) {
+        hint = windows_.hint(ux, uy);
+    } else if (view_ == View::Region) {
         hint = region_view_.hint(world_->region(active_region_index_), region_map_area(), ux, uy);
     } else {
-        hint = market_windows_.hint(ux, uy);
-        if (hint.empty()) hint = resource_windows_.hint(ux, uy);
-        if (hint.empty()) hint = production_windows_.hint(ux, uy);
-        if (hint.empty()) hint = demand_windows_.hint(ux, uy);
-        if (hint.empty()) hint = merchants_.hint(ux, uy);
-        if (hint.empty()) hint = routes_.hint(ux, uy);
+        for (const ModePanel& entry : side_panels_)
+            if (hint.empty()) hint = entry.panel->hint(ux, uy);
     }
     if (hint.empty()) {
         if (const sim::Merchant* m = hovered_merchant())
@@ -1263,11 +1191,12 @@ void GameplayScene::render_market_radii() {
         set.radius_color = render::kOverlayMarketRadius;
         overlays.push_back(set);
     }
-    for (const MarketWindow* window : market_windows_.windows()) {
+    for (const MapWindow* window : windows_.windows()) {
         const int radius = window->previewed_radius();
-        if (radius == 0 || window->region() != active_region_index_) continue;
-        for (const world::PlacedBuilding& b : world_->region(window->region()).buildings()) {
-            if (b.x != window->tile_x() || b.y != window->tile_y() || b.radius == 0) continue;
+        const MapWindow::Place& place = window->place();
+        if (radius == 0 || place.region != active_region_index_) continue;
+        for (const world::PlacedBuilding& b : world_->region(place.region).buildings()) {
+            if (b.x != place.x || b.y != place.y || b.radius == 0) continue;
             render::OverlayTileSet set;
             set.anchor_tx = b.x;
             set.anchor_ty = b.y;

@@ -4,6 +4,7 @@
 
 #include "render/font.h"
 #include "ui/scaling.h"
+#include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
 
 namespace opente::ui {
@@ -162,7 +163,7 @@ bool NewGameScene::handle_event(const SDL_Event& event) {
             if (is_button(pressed_.part)) audio_->button_down();
             if (pressed_.part == Part::Up || pressed_.part == Part::Down) {
                 activate(pressed_);  // the list's arrows act at once
-                repeat_wait_ = 0.3f;
+                repeat_.start();
             }
         }
         break;
@@ -191,23 +192,13 @@ bool NewGameScene::handle_event(const SDL_Event& event) {
 
 void NewGameScene::update(float dt) {
     const bool arrow = pressed_.part == Part::Up || pressed_.part == Part::Down;
-    // hit() no longer finds an arrow once the list has reached that end.
-    if (!arrow || !(hovered_ == pressed_) || (repeat_wait_ -= dt) > 0) return;
+    // `hovered_` is as of the last movement, so the ends of the list are checked too.
     const bool at_end = pressed_.part == Part::Up
                             ? first_row_ <= 0
                             : first_row_ + kRows >= static_cast<int>(episodes_.size());
-    if (at_end) return;
-    repeat_wait_ = 0.06f;
+    if (!arrow || !(hovered_ == pressed_) || at_end || !repeat_.due(dt)) return;
     audio_->button_down();
     activate(pressed_);
-}
-
-void NewGameScene::draw_art(const std::string& id, int x, int y) {
-    if (const render::Texture* art = sprites_.get(id)) {
-        SDL_Rect dst{x, y, 0, 0};
-        SDL_QueryTexture(art->handle(), nullptr, nullptr, &dst.w, &dst.h);
-        SDL_RenderCopy(renderer_, art->handle(), nullptr, &dst);
-    }
 }
 
 void NewGameScene::render_button(const std::string& label, const Rect& box, int align,
@@ -242,7 +233,7 @@ void NewGameScene::render() {
 
 void NewGameScene::render_episodes() {
     // The selected episode's map, with the list's side darkened in the art.
-    draw_art("ui.a_ui.wmap." + selected_episode().map_art + ".dark", 0, 0);
+    blit(renderer_, sprites_, "ui.a_ui.wmap." + selected_episode().map_art + ".dark", 0, 0);
 
     const int count = static_cast<int>(episodes_.size());
     for (int i = first_row_; i < std::min(first_row_ + kRows, count); ++i) {
@@ -266,16 +257,10 @@ void NewGameScene::render_episodes() {
                             {kList.x + 8, y + 30, 337, 20}, kGold, true, 2);
     }
 
-    // Each arrow's art holds its normal and pressed frames side by side.
-    const auto arrow = [&](const char* id, const Rect& box, Part part) {
-        const render::Texture* art = sprites_.get(id);
-        if (!art) return;
-        const SDL_Rect src{pressed_.part == part ? box.w : 0, 0, box.w, box.h};
-        const SDL_Rect dst = box.to_sdl();
-        SDL_RenderCopy(renderer_, art->handle(), &src, &dst);
-    };
-    if (first_row_ > 0) arrow("ui.a_ui.main.stup", kUp, Part::Up);
-    if (first_row_ + kRows < count) arrow("ui.a_ui.main.stdn", kDown, Part::Down);
+    if (first_row_ > 0)
+        blit_frame(renderer_, sprites_, "ui.a_ui.main.stup", pressed_.part == Part::Up, kUp);
+    if (first_row_ + kRows < count)
+        blit_frame(renderer_, sprites_, "ui.a_ui.main.stdn", pressed_.part == Part::Down, kDown);
 
     render_button(registry_->text("newg.labl.exit", "Cancel"), kCancelList, kLeft,
                   Part::Cancel);
@@ -288,7 +273,7 @@ void NewGameScene::render_episodes() {
 
 void NewGameScene::render_info() {
     dim(renderer_, kInfoPanel);
-    draw_art("ui.a_ui.wmap.fram", kInfoPanel.x, kInfoPanel.y);
+    blit(renderer_, sprites_, "ui.a_ui.wmap.fram", kInfoPanel.x, kInfoPanel.y);
 
     const std::string text = registry_->text(
         "epis.blur." + episodes_[static_cast<std::size_t>(selected_)] + ".blur",
@@ -300,7 +285,7 @@ void NewGameScene::render_info() {
 void NewGameScene::render_family() {
     const data::Episode& episode = selected_episode();
     const std::string& id = episodes_[static_cast<std::size_t>(selected_)];
-    draw_art("ui.a_ui.wmap." + episode.map_art + ".wmap", 0, 0);
+    blit(renderer_, sprites_, "ui.a_ui.wmap." + episode.map_art + ".wmap", 0, 0);
 
     render::BitmapFont* region_font = fonts_.get("sans", 24);
     if (region_font) {
@@ -324,12 +309,12 @@ void NewGameScene::render_family() {
     }
 
     dim(renderer_, {kPicker.x, kPicker.y, 208, 73});
-    draw_art("ui.a_ui.wmap.sfra", kPicker.x, kPicker.y);
+    blit(renderer_, sprites_, "ui.a_ui.wmap.sfra", kPicker.x, kPicker.y);
     for (int colour = 1; colour <= kColours; ++colour) {
         const Rect slot = colour_slot(colour);
         const std::string leaf = "pla" + std::to_string(colour);
-        draw_art("ui.a_ui.mark.qmer." + leaf, slot.x + 6, slot.y + 8);
-        draw_art("ui.a_ui.mark.qbui." + leaf, slot.x + 16, slot.y + 9);
+        blit(renderer_, sprites_, "ui.a_ui.mark.qmer." + leaf, slot.x + 6, slot.y + 8);
+        blit(renderer_, sprites_, "ui.a_ui.mark.qbui." + leaf, slot.x + 16, slot.y + 9);
         if (colour != colour_) continue;
         SDL_SetRenderDrawColor(renderer_, kGold.r, kGold.g, kGold.b, 255);
         for (int inset = 0; inset < 3; ++inset) {
