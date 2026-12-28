@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <utility>
 
 #include "gameplay/commodity_hint.h"
+#include "sim/trading.h"
 #include "ui/number_format.h"
 #include "ui/palette.h"
 #include "ui/sprite_draw.h"
@@ -241,14 +243,30 @@ void MarketWindow::draw_header(SDL_Renderer* renderer, ui::FontCache& fonts,
     draw_text(renderer, fonts.get("clea", 12), std::to_string(market.dwellings),
               at(198, 63, 33, 15), kWhite);
 
-    // How many merchants each family has here is not counted yet.
+    // A family's merchants inside the market or one of its depots. A
+    // headquarters does not count as a depot.
+    std::map<int, int> present;
+    for (const sim::Merchant& merchant : session_->merchants()) {
+        if (merchant.region != market.region ||
+            sim::market_of(session_->economy(), merchant) != &market)
+            continue;
+        const bool at_headquarters = std::any_of(
+            market.members.begin(), market.members.end(), [&](const sim::Member& member) {
+                if (member.x != merchant.inside->x || member.y != merchant.inside->y)
+                    return false;
+                const data::Building& type = registry_->building(member.id);
+                return type.type == "bdep" && type.category == "none";
+            });
+        if (!at_headquarters) ++present[merchant.owner];
+    }
+
     for (const sim::Player& player : session_->players()) {
         if (player.number < 1 || player.number > 4) continue;
         const int x = kFamilyX[player.number - 1];
         blit(renderer, *sprites_, "ui.a_ui.mark.pla" + std::to_string(player.colour),
              bounds_.x + x, bounds_.y + kFamilyY);
-        draw_text(renderer, small, "0", at(x + 12, kFamilyY + 17, 23, 17), kWhite,
-                  Across::Centre);
+        draw_text(renderer, small, std::to_string(present[player.number]),
+                  at(x + 12, kFamilyY + 17, 23, 17), kWhite, Across::Centre);
     }
 
     draw_close_button(renderer);
