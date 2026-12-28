@@ -8,7 +8,7 @@
 
 namespace opente::gameplay {
 
-/// The window a right click on a signpost opens.
+/// The window of a signpost: where it leads, and a button to go there.
 class SignpostWindow : public MapWindow {
 public:
     struct Content {

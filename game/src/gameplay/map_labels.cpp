@@ -14,16 +14,18 @@ namespace {
 constexpr int kBoxH = 25;  // each name is centred up and down in a box this tall
 
 /// Where the name of a place on a tile is written: its left edge and baseline.
-/// `extra_rise` lifts it further above the tile.
+/// `sprite` is what stands there, null if it has none.
 SDL_Point place_name_origin(const TerrainView& view, const render::BitmapFont& font,
                             float ui_scale, world::Tile tile, const std::string& name,
-                            float extra_rise = 0.0f) {
+                            const render::AnchoredSprite* sprite) {
     constexpr int kRise = 20;   // the box's top is this far above the tile
     constexpr int kLineH = 31;  // ascender 22 + descender 8 + 1
     const render::Vec2 p = view.screen_position(tile.x, tile.y);
+    // It keeps its distance from the top of the sprite as the map zooms.
+    float rise = kRise;
+    if (sprite) rise -= sprite->anchor_y * (view.camera.zoom / ui_scale - 1.0f);
     return {static_cast<int>(p.x / ui_scale) - font.measure_text(name.c_str()) / 2,
-            static_cast<int>(p.y / ui_scale - (kRise + extra_rise)) + (kBoxH - kLineH) / 2 +
-                font.ascender()};
+            static_cast<int>(p.y / ui_scale - rise) + (kBoxH - kLineH) / 2 + font.ascender()};
 }
 
 /// Where the name of a merchant out on the map is written.
@@ -60,7 +62,9 @@ void MapLabels::render_places(const TerrainView& view, render::FontCache& fonts,
 
     for (const world::PlacedBuilding& b : view.region.buildings())
         if (!b.name.empty())
-            draw(*font, b.name, place_name_origin(view, *font, ui_scale, {b.x, b.y}, b.name),
+            draw(*font, b.name,
+                 place_name_origin(view, *font, ui_scale, {b.x, b.y}, b.name,
+                                   sprites_->get(still_sprite_id(b))),
                  kWhite, kBlack);
 
     const auto episode = registry_->episodes().find(session_->episode_id());
@@ -71,13 +75,9 @@ void MapLabels::render_places(const TerrainView& view, render::FontCache& fonts,
         const auto mate = session_->world().find_signpost(sign->second.mate);
         if (!mate) continue;
         const std::string& name = session_->world().region(mate->region).name();
-        // It keeps its distance from the top of the signpost as the map zooms.
-        float extra_rise = 0.0f;
-        if (const render::AnchoredSprite* sprite = sprites_->get(signpost_sprite_id(point)))
-            extra_rise = -sprite->anchor_y * (view.camera.zoom / ui_scale - 1.0f);
         draw(*font, name,
              place_name_origin(view, *font, ui_scale, world::tile_of(point.x, point.y), name,
-                               extra_rise),
+                               sprites_->get(still_sprite_id(point))),
              kWhite, kBlack);
     }
 }
@@ -108,7 +108,8 @@ void MapLabels::render_merchants(const TerrainView& view, render::FontCache& fon
         const world::PlacedBuilding* hub =
             market ? view.region.building_with_corner(market->x, market->y) : nullptr;
         if (hub) {
-            origin = place_name_origin(view, *market_font, ui_scale, {hub->x, hub->y}, hub->name);
+            origin = place_name_origin(view, *market_font, ui_scale, {hub->x, hub->y}, hub->name,
+                                       sprites_->get(still_sprite_id(*hub)));
             origin.x += market_font->measure_text(hub->name.c_str()) + kColumnGap;
             origin.y += font->ascender() - market_font->ascender() +
                         listed[market]++ * ui::cell_height(*font);

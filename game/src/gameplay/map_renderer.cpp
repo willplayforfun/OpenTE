@@ -33,16 +33,15 @@ world::PlacedBuilding as_building(const world::SpecialPoint& sign) {
     return building;
 }
 
-/// The sprite of a building that is not animated, by the way it faces.
+}  // namespace
+
 std::string still_sprite_id(const world::PlacedBuilding& building) {
     std::string id = kBuildingPrefix + building.id;
     if (building.rotation) id += ".rot" + std::to_string(building.rotation);
     return id;
 }
 
-}  // namespace
-
-std::string signpost_sprite_id(const world::SpecialPoint& sign) {
+std::string still_sprite_id(const world::SpecialPoint& sign) {
     return still_sprite_id(as_building(sign));
 }
 

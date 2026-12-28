@@ -544,11 +544,11 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                     session_->send_merchant(*sent, active_region_index_, tile.x, tile.y);
                     return true;
                 }
-                // Buildings open on a left click, signposts on a right one.
-                if (event.button.button == SDL_BUTTON_LEFT && open_building_window_at(screen))
-                    return true;
-                if (event.button.button == SDL_BUTTON_RIGHT && open_signpost_window_at(screen))
-                    return true;
+                // Buildings open on a left click, signposts on either.
+                const bool left = event.button.button == SDL_BUTTON_LEFT;
+                const bool right = event.button.button == SDL_BUTTON_RIGHT;
+                if (left && open_building_window_at(screen)) return true;
+                if ((left || right) && open_signpost_window_at(screen)) return true;
                 break;
             }
             if (io.WantCaptureMouse) return false;  // a click on a developer window

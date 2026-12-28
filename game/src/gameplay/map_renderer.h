@@ -21,8 +21,10 @@ struct Merchant;
 
 namespace opente::gameplay {
 
-/// The id of the sprite a signpost is drawn with.
-std::string signpost_sprite_id(const world::SpecialPoint& sign);
+/// The id of the sprite a building or signpost is drawn with, leaving out any
+/// animation.
+std::string still_sprite_id(const world::PlacedBuilding& building);
+std::string still_sprite_id(const world::SpecialPoint& sign);
 
 /// Draws what stands on the terrain: bridges, decorations, buildings with their
 /// flags and animations, signposts and merchants.

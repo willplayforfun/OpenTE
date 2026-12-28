@@ -221,6 +221,8 @@ Choices made by the project owner; do not "fix" these.
   terrain view. Main menu: opens the quit confirmation; Escape cancels it.
 - The quit confirmation is always shown (Escape and the Quit button). The
   original skips it when no game would be lost.
+- In the terrain view a left click opens a signpost's window, as a right click
+  does.
 - Signpost windows close when the view or region changes. In the original they
   stay up until closed.
 
@@ -235,10 +237,11 @@ market's. For Escape in them, see "Escape and windows".
 
 ---
 
-## Signpost labels and zoom
+## Map labels and zoom
 
 The original terrain view does not zoom. OpenTE keeps the gap between a
-signpost's name and the top of its sprite the same at every camera zoom.
+signpost's or market's name and the top of its sprite the same at every camera
+zoom.
 
 ---
 

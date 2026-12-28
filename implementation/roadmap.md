@@ -71,8 +71,9 @@ Left to do, each waiting on a feature that doesn't exist yet or on decoding:
 - Right-click detail windows for buildings (markets open already).
 - Pressed-state text offset on the Episode Map's region names.
 
-**Signposts** are drawn in the terrain view, and right-clicking one (there or
-on the Region Map) opens its window (`gameplay/signpost_window.*`; layout in the
+**Signposts** are drawn in the terrain view, and clicking one there (either
+button), or right-clicking it on the Region Map, opens its window
+(`gameplay/signpost_window.*`; layout in the
 RE project's `map-views-re.md`). The window can be dragged by anything but its buttons (the original's grab area
 is not established). Escape and the quit confirmation are described in
 `spec-deviations.md`.
