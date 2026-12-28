@@ -157,8 +157,10 @@ Implemented in `game/src/world/pathway.cpp`; full rules are in the RE project's
 
 - A stretch is routed by A* over cardinal steps, preferring turns, so diagonals
   are staircases. A very long stretch may stop short of the clicked tile.
-- Water (terrain flag `0x40`) is crossed by a bridge of up to 9 tiles, created
-  automatically. A waypoint cannot be placed on water, unsuitable terrain or a
+- Water is crossed by a bridge of up to 9 tiles, created automatically. The
+  span must include open sea (terrain page 2 without the water flag `0x40`) or
+  an existing deck. Shore tiles (flag `0x40`) alone are not bridged, so a route
+  goes round them. A waypoint cannot be placed on water, unsuitable terrain or a
   blocking building.
 - Price per tile comes from the episode's `path.<type>` table by what is
   already on the tile; line ends cost half and bends 0.707.

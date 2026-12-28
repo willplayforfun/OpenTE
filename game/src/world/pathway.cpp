@@ -485,7 +485,9 @@ void PathwayPlan::bridge_search(const Tiles& t, Tile from, int dir,
                                 std::vector<Step>& out) const {
     for (const int other : {(dir + 6) & 7, dir, (dir + 2) & 7}) {
         Tile p = from;
-        int water = 0;
+        // A deck may run over shore, but only open water (or a deck already
+        // there) calls for a bridge.
+        bool needed = false;
         for (int k = 0; k < kMaxBridgeSteps; ++k) {
             const int step = (k % 2 == 0) ? dir : other;
             const int following = (k % 2 == 0) ? other : dir;
@@ -498,14 +500,15 @@ void PathwayPlan::bridge_search(const Tiles& t, Tile from, int dir,
                 const std::uint8_t wanted =
                     static_cast<std::uint8_t>(bit(opposite(step)) | bit(following));
                 if (network(c, type_) == 0 || network(c, type_) != wanted) break;
-                ++water;
+                needed = true;
                 continue;
             }
-            if (region_->is_water(p.x, p.y) || region_->is_open_sea(p.x, p.y)) {
-                ++water;
+            if (region_->is_water(p.x, p.y)) continue;
+            if (region_->is_open_sea(p.x, p.y)) {
+                needed = true;
                 continue;
             }
-            if (terrain_allowed(p.x, p.y) && water > 0) out.push_back({p, dir});
+            if (terrain_allowed(p.x, p.y) && needed) out.push_back({p, dir});
             break;
         }
     }
