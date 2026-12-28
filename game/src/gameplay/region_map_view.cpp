@@ -388,6 +388,13 @@ std::string RegionMapView::hint(const world::Region& region, const ui::Rect& are
     return "";
 }
 
+bool RegionMapView::on_key(const world::Region& region, const ui::Rect& area,
+                           int x, int y) const {
+    for (const Key& key : layout_keys(region, area))
+        if (key.panel.contains(x, y)) return true;
+    return false;
+}
+
 std::optional<RegionMapView::Tile> RegionMapView::tile_at(
         const world::Region& region, const render::TerrainRenderer& terrain,
         const ui::Rect& area, int x, int y) const {

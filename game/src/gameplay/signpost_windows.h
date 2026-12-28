@@ -35,6 +35,8 @@ public:
     /// Closes the most recently opened one; false if there is none.
     bool close_top();
     void close_all();
+    /// Whether a window is over a point of the UI canvas.
+    bool covers(int x, int y) const;
 
 private:
     const data::DataRegistry* registry_;

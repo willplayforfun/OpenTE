@@ -1,5 +1,6 @@
 #include "ui/hud.h"
 
+#include <algorithm>
 #include <array>
 
 #include "data/registry.h"
@@ -145,6 +146,57 @@ void HudBars::draw_label(SDL_Renderer* r, FontCache& fonts,
     SDL_RenderSetClipRect(r, nullptr);
 }
 
+void HudBars::draw_tip(SDL_Renderer* r, FontCache& fonts, const std::string& tip) const {
+    Font* f = fonts.get("sans", 10);
+    if (!f || tip.empty()) return;
+    constexpr int kLineW = 450;
+
+    const std::size_t nl = tip.find('\n');
+    const std::string first = tip.substr(0, nl);
+    const std::string second = nl == std::string::npos ? "" : tip.substr(nl + 1);
+    const Rect whole{sx_center(271), bottom_y() + 12, 482, 29};
+
+    // While both lines fit, each has a half of the area; a tip of one line is
+    // centred in all of it.
+    if (f->measure_text(first.c_str()) <= kLineW &&
+        f->measure_text(second.c_str()) <= kLineW) {
+        if (nl == std::string::npos) {
+            draw_label(r, fonts, first, whole, kText, /*center_h=*/true);
+        } else {
+            draw_label(r, fonts, first, {sx_center(287), bottom_y() + 12, kLineW, 14},
+                       kText, /*center_h=*/true);
+            draw_label(r, fonts, second, {sx_center(287), bottom_y() + 26, kLineW, 14},
+                       kText, /*center_h=*/true);
+        }
+        return;
+    }
+
+    // Otherwise the two run on as one paragraph over the whole area, which cuts
+    // off what does not fit.
+    const std::string text =
+        first.empty() || second.empty() ? first + second : first + ":  " + second;
+    SDL_Rect clip = whole.to_sdl();
+    SDL_RenderSetClipRect(r, &clip);
+    int baseline = whole.y + f->ascender();
+    std::string line;
+    // Split at single spaces, so that a double space stays one.
+    for (std::size_t from = 0; from <= text.size();) {
+        const std::size_t space = std::min(text.find(' ', from), text.size());
+        const std::string word = text.substr(from, space - from);
+        const std::string longer = from == 0 ? word : line + " " + word;
+        if (!line.empty() && !word.empty() && f->measure_text(longer.c_str()) > whole.w) {
+            f->draw_text_shadowed(r, line.c_str(), whole.x, baseline, kText);
+            baseline += 14;
+            line = word;
+        } else {
+            line = longer;
+        }
+        from = space + 1;
+    }
+    f->draw_text_shadowed(r, line.c_str(), whole.x, baseline, kText);
+    SDL_RenderSetClipRect(r, nullptr);
+}
+
 void HudBars::render(SDL_Renderer* renderer, FontCache& fonts) const {
     // ── Bottom bar ─────────────────────────────────────────────────────────
     if (const Sprite* botb = sprite("ui.a_ui.tool.botb")) {
@@ -164,24 +216,11 @@ void HudBars::render(SDL_Renderer* renderer, FontCache& fonts) const {
         blit(renderer, *s, frame, b.w, button_rect(b));
     }
 
-    // Tooltip in the bottom-bar center area. A two-line "name\nhint" tip has a
-    // half of the area for each line; a single line is centred in all of it.
+    // Tooltip in the bottom-bar center area.
     const char* tip_cstr = nullptr;
     if (hovered_btn_ >= 0 && hovered_btn_ < static_cast<int>(buttons_.size()))
         tip_cstr = buttons_[hovered_btn_].tooltip;
-    const std::string tip = tip_cstr ? std::string(tip_cstr) : tooltip_;
-    if (!tip.empty()) {
-        const std::size_t nl = tip.find('\n');
-        if (nl == std::string::npos) {
-            draw_label(renderer, fonts, tip,
-                       {sx_center(271), bottom_y() + 12, 482, 29}, kText, /*center_h=*/true);
-        } else {
-            draw_label(renderer, fonts, tip.substr(0, nl),
-                       {sx_center(287), bottom_y() + 12, 450, 14}, kText, /*center_h=*/true);
-            draw_label(renderer, fonts, tip.substr(nl + 1),
-                       {sx_center(287), bottom_y() + 26, 450, 14}, kText, /*center_h=*/true);
-        }
-    }
+    draw_tip(renderer, fonts, tip_cstr ? std::string(tip_cstr) : tooltip_);
 
     // ── Top bar ────────────────────────────────────────────────────────────
     if (const Sprite* topb = sprite("ui.a_ui.tool.topb")) {

@@ -1,5 +1,6 @@
 #include "gameplay/signpost_windows.h"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <utility>
@@ -73,6 +74,11 @@ bool SignpostWindows::close_top() {
 void SignpostWindows::close_all() {
     for (SignpostWindow* window : windows_) ui_manager_->close(window);
     windows_.clear();
+}
+
+bool SignpostWindows::covers(int x, int y) const {
+    return std::any_of(windows_.begin(), windows_.end(),
+                       [&](const SignpostWindow* w) { return w->bounds().contains(x, y); });
 }
 
 }  // namespace opente::gameplay

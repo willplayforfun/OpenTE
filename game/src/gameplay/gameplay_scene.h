@@ -120,13 +120,24 @@ private:
     std::mt19937 animation_random_;
     /// Opens the window of the signpost drawn at a screen position, if any.
     bool open_signpost_window_at(int screen_x, int screen_y);
+    /// The signpost on the tile at a screen position, if any.
+    const world::SpecialPoint* signpost_at(int screen_x, int screen_y) const;
     /// The building on the tile at a screen position, if any.
     const world::PlacedBuilding* building_at(int screen_x, int screen_y) const;
     /// Opens the window of the market, farm, mine or workshop at a screen
     /// position.
     bool open_building_window_at(int screen_x, int screen_y);
-    /// The market under the pointer, if it is free to be shown.
+    /// The pointer on the UI canvas, if it is over the Terrain or Region Map with
+    /// nothing on top of it and nothing being placed.
+    std::optional<SDL_Point> pointer_on_map() const;
+    /// The building under the pointer, if it is on the map.
+    const world::PlacedBuilding* hovered_building() const;
+    /// The signpost under the pointer, if it is on the map.
+    const world::SpecialPoint* hovered_signpost() const;
+    /// The market under the pointer on the Terrain view, if it is free to be shown.
     const world::PlacedBuilding* hovered_market() const;
+    /// Puts what is under the pointer into the bottom bar.
+    void update_hint();
     /// The radius of the hovered market, and the one an upgrade button offers.
     void render_market_radii();
     render::AreaOverlayRenderer upgrade_overlay_;

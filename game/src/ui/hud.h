@@ -147,6 +147,8 @@ private:
               const Rect& dst) const;
     void draw_label(SDL_Renderer* r, FontCache& fonts, const std::string& text,
                     const Rect& box, SDL_Color color, bool center_h = false) const;
+    /// The bottom bar's hint: "name\ndescription", or one line.
+    void draw_tip(SDL_Renderer* r, FontCache& fonts, const std::string& tip) const;
 
     std::map<std::string, Sprite> sprites_;
     std::vector<ModeButton>       buttons_;

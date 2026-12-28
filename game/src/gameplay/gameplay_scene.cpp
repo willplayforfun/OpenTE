@@ -8,6 +8,7 @@
 #include <iostream>
 #include <utility>
 
+#include "gameplay/building_hint.h"
 #include "render/iso.h"
 #include "sim/game_session.h"
 #include "ui/hud.h"
@@ -235,8 +236,6 @@ bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Even
     if (consumed) return true;
     const world::Region& reg = world_->region(active_region_index_);
     const ui::Rect area = region_map_area();
-    if (motion)
-        hud_ptr_->set_tooltip(region_view_.hint(reg, area, ui_event.motion.x, ui_event.motion.y));
     if (click) {
         const bool right = event.button.button == SDL_BUTTON_RIGHT;
         const int x = ui_event.button.x, y = ui_event.button.y;
@@ -467,18 +466,6 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                         ui_event.button.x, ui_event.button.y))
         return true;
 
-    if (event.type == SDL_MOUSEMOTION)
-    {
-        std::string hint = market_windows_.hint(ui_event.motion.x, ui_event.motion.y);
-        if (hint.empty())
-            hint = resource_windows_.hint(ui_event.motion.x, ui_event.motion.y);
-        if (hint.empty())
-            hint = production_windows_.hint(ui_event.motion.x, ui_event.motion.y);
-        if (hint.empty())
-            hint = demand_windows_.hint(ui_event.motion.x, ui_event.motion.y);
-        hud_ptr_->set_tooltip(std::move(hint));
-    }
-
     // UI widget layer gets priority over game input.
     if (ui_manager_.handle_event(ui_event))
         return true;
@@ -587,6 +574,7 @@ void GameplayScene::update(float dt) {
     messages_.update(dt);
     advances_.update(dt);
     update_hud_state();
+    update_hint();
     // Keys let go while the question is up are never seen.
     if (advances_.dialog_open()) pan_left_ = pan_right_ = pan_up_ = pan_down_ = false;
     const float distance = kPanSpeed * dt / camera_.zoom;
@@ -926,28 +914,35 @@ void GameplayScene::render_name_labels() {
     }
 }
 
-bool GameplayScene::open_signpost_window_at(int screen_x, int screen_y) {
+const world::SpecialPoint* GameplayScene::signpost_at(int screen_x, int screen_y) const {
     const world::Region& reg = world_->region(active_region_index_);
     const float wx = screen_x / camera_.zoom + camera_.world_pixel_offset.x;
     const float wy = screen_y / camera_.zoom + camera_.world_pixel_offset.y;
     for (const world::SpecialPoint& point : reg.special_points()) {
         const int tx = static_cast<int>(point.x);
         const int ty = static_cast<int>(point.y);
-        // Undo the signpost's own height to test whether its tile was clicked.
+        // Undo the signpost's own height to test whether its tile is under the point.
         const float altitude = active_terrain_renderer().sample_height(tx, ty);
         const render::Vec2 tile =
             render::world_to_tile(wx, wy + altitude * render::kPixelsPerAltiUnit);
-        if (static_cast<int>(std::floor(tile.x)) != tx ||
-            static_cast<int>(std::floor(tile.y)) != ty)
-            continue;
-        const render::Vec2 p = camera_.tile_to_screen(static_cast<float>(tx),
-                                                      static_cast<float>(ty), altitude);
-        const float scale = view_scale();
-        return signpost_windows_.open(
-            reg, tx, ty, {static_cast<int>(p.x / scale), static_cast<int>(p.y / scale)},
-            {ui_w_, ui_h_});
+        if (static_cast<int>(std::floor(tile.x)) == tx &&
+            static_cast<int>(std::floor(tile.y)) == ty)
+            return &point;
     }
-    return false;
+    return nullptr;
+}
+
+bool GameplayScene::open_signpost_window_at(int screen_x, int screen_y) {
+    const world::SpecialPoint* point = signpost_at(screen_x, screen_y);
+    if (!point) return false;
+    const int tx = static_cast<int>(point->x), ty = static_cast<int>(point->y);
+    const render::Vec2 p = camera_.tile_to_screen(
+        static_cast<float>(tx), static_cast<float>(ty),
+        active_terrain_renderer().sample_height(tx, ty));
+    const float scale = view_scale();
+    return signpost_windows_.open(
+        world_->region(active_region_index_), tx, ty,
+        {static_cast<int>(p.x / scale), static_cast<int>(p.y / scale)}, {ui_w_, ui_h_});
 }
 
 const world::PlacedBuilding* GameplayScene::building_at(int screen_x, int screen_y) const {
@@ -985,22 +980,93 @@ bool GameplayScene::open_building_window_at(int screen_x, int screen_y) {
            demand_windows_.open(active_region_index_, x, y, anchor, {ui_w_, ui_h_});
 }
 
-const world::PlacedBuilding* GameplayScene::hovered_market() const {
-    // Placing a building shows every radius already.
-    if (construction_.is_active() || ImGui::GetIO().WantCaptureMouse) return nullptr;
-    if (SDL_GetMouseFocus() != window_) return nullptr;
+std::optional<SDL_Point> GameplayScene::pointer_on_map() const {
+    if (view_ == View::Episode || construction_.is_active() || advances_.dialog_open() ||
+        ImGui::GetIO().WantCaptureMouse || SDL_GetMouseFocus() != window_)
+        return std::nullopt;
     int x = 0, y = 0;
     SDL_GetMouseState(&x, &y);
     const float scale = view_scale();
     const int ux = static_cast<int>(x / scale), uy = static_cast<int>(y / scale);
-    // Not through the bars, a side panel or a window.
+    // Not through the bars, an open dropdown or a window.
     if (uy < ui::HudBars::kTopBarH || uy >= ui_h_ - ui::HudBars::kBottomBarH ||
-        ux < panel_right() || market_windows_.covers(ux, uy) ||
+        hud_ptr_->wants_event_priority() || market_windows_.covers(ux, uy) ||
         resource_windows_.covers(ux, uy) || production_windows_.covers(ux, uy) ||
-        demand_windows_.covers(ux, uy))
-        return nullptr;
-    const world::PlacedBuilding* b = building_at(x, y);
+        demand_windows_.covers(ux, uy) || signpost_windows_.covers(ux, uy))
+        return std::nullopt;
+    if (view_ == View::Terrain ? ux < panel_right()
+                               : region_view_.on_key(world_->region(active_region_index_),
+                                                     region_map_area(), ux, uy))
+        return std::nullopt;
+    return SDL_Point{ux, uy};
+}
+
+const world::PlacedBuilding* GameplayScene::hovered_building() const {
+    const std::optional<SDL_Point> at = pointer_on_map();
+    if (!at) return nullptr;
+    if (view_ == View::Terrain) {
+        int x = 0, y = 0;
+        SDL_GetMouseState(&x, &y);
+        return building_at(x, y);
+    }
+    const world::Region& reg = world_->region(active_region_index_);
+    const auto tile = region_view_.tile_at(reg, active_terrain_renderer(), region_map_area(),
+                                           at->x, at->y);
+    if (!tile) return nullptr;
+    for (const world::PlacedBuilding& b : reg.buildings())
+        if (tile->x >= b.x && tile->x < b.x + b.width && tile->y >= b.y &&
+            tile->y < b.y + b.height)
+            return &b;
+    return nullptr;
+}
+
+const world::SpecialPoint* GameplayScene::hovered_signpost() const {
+    const std::optional<SDL_Point> at = pointer_on_map();
+    if (!at) return nullptr;
+    if (view_ == View::Terrain) {
+        int x = 0, y = 0;
+        SDL_GetMouseState(&x, &y);
+        return signpost_at(x, y);
+    }
+    const world::Region& reg = world_->region(active_region_index_);
+    const auto tile = region_view_.tile_at(reg, active_terrain_renderer(), region_map_area(),
+                                           at->x, at->y);
+    if (!tile) return nullptr;
+    for (const world::SpecialPoint& point : reg.special_points())
+        if (static_cast<int>(point.x) == tile->x && static_cast<int>(point.y) == tile->y)
+            return &point;
+    return nullptr;
+}
+
+const world::PlacedBuilding* GameplayScene::hovered_market() const {
+    const world::PlacedBuilding* b = hovered_building();
     return b && b->radius != 0 ? b : nullptr;
+}
+
+void GameplayScene::update_hint() {
+    if (view_ == View::Episode) return;
+    int x = 0, y = 0;
+    SDL_GetMouseState(&x, &y);
+    const float scale = view_scale();
+    const int ux = static_cast<int>(x / scale), uy = static_cast<int>(y / scale);
+
+    // Whatever is on top of the map speaks first.
+    std::string hint;
+    if (view_ == View::Region) {
+        hint = region_view_.hint(world_->region(active_region_index_), region_map_area(), ux, uy);
+    } else {
+        hint = market_windows_.hint(ux, uy);
+        if (hint.empty()) hint = resource_windows_.hint(ux, uy);
+        if (hint.empty()) hint = production_windows_.hint(ux, uy);
+        if (hint.empty()) hint = demand_windows_.hint(ux, uy);
+    }
+    if (hint.empty()) {
+        if (const world::PlacedBuilding* b = hovered_building())
+            hint = building_hint(*registry_, session_->economy(), active_region_index_, *b);
+        else if (const world::SpecialPoint* point = hovered_signpost())
+            hint = signpost_hint(*registry_, world_->region(active_region_index_), *point);
+    }
+    hud_ptr_->set_tooltip(std::move(hint));
 }
 
 void GameplayScene::render_market_radii() {

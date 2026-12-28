@@ -44,6 +44,8 @@ public:
     /// The hint for whatever key control is at (x, y), or "".
     std::string hint(const world::Region& region, const ui::Rect& area,
                      int x, int y) const;
+    /// Whether a map key is over (x, y).
+    bool on_key(const world::Region& region, const ui::Rect& area, int x, int y) const;
     /// The tile drawn at (x, y), if any.
     std::optional<Tile> tile_at(const world::Region& region,
                                 const render::TerrainRenderer& terrain,

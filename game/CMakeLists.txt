@@ -32,6 +32,7 @@ add_executable(opente
     src/input/key_bindings.cpp
     src/gameplay/gameplay_scene.cpp
     src/gameplay/anim_script.cpp
+    src/gameplay/building_hint.cpp
     src/gameplay/commodity_hint.cpp
     src/gameplay/resource_window.cpp
     src/gameplay/resource_windows.cpp
