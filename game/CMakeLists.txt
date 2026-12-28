@@ -33,6 +33,7 @@ add_executable(opente
     src/gameplay/gameplay_scene.cpp
     src/gameplay/anim_script.cpp
     src/gameplay/building_hint.cpp
+    src/gameplay/merchant_text.cpp
     src/gameplay/commodity_hint.cpp
     src/gameplay/resource_window.cpp
     src/gameplay/resource_windows.cpp
@@ -58,6 +59,8 @@ add_executable(opente
     src/sim/economy.cpp
     src/sim/market.cpp
     src/sim/merchant.cpp
+    src/sim/travel.cpp
+    src/world/travel.cpp
     src/gameplay/merchants_controller.cpp
     src/ui/merchant_panel.cpp
     src/sim/population.cpp

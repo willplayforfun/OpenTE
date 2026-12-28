@@ -325,11 +325,13 @@ inline void from_json(const nlohmann::json& j, Merchant& m) {
 struct Signpost {
     std::string name;
     std::string mate;
+    int distance = 0;  // ticks the crossing takes
 };
 
 inline void from_json(const nlohmann::json& j, Signpost& s) {
     s.name = j.value("name", "");
     s.mate = j.value("mate", "");
+    s.distance = j.value("distance", 0);
 }
 
 /// One family of an episode (`epis.<ep>.play.<n>`).

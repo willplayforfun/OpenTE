@@ -3,12 +3,14 @@
 #include <SDL.h>
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "data/registry.h"
 #include "render/font_cache.h"
 #include "render/terrain_renderer.h"
+#include "sim/merchant.h"
 #include "world/world.h"
 
 namespace opente::gameplay {
@@ -30,6 +32,7 @@ public:
         int canvas_h;
         float ui_scale;
         const std::vector<std::string>& advances;  // ids, the episode's order
+        const std::vector<sim::Merchant>& merchants;
     };
 
     DevTools();
@@ -39,6 +42,13 @@ public:
     std::function<void(float zoom)> on_zoom_selected;
     std::function<void(const std::string& building_id)> on_spawn_selected;
     std::function<void(const std::string& advance_id)> on_advance_preview;
+
+    std::function<void(int merchant, const std::string& transporter)> on_merchant_transporter;
+
+    /// The merchant a left click on the map now sends there, if any.
+    std::optional<int> merchant_to_send() const {
+        return show_send_ ? send_merchant_ : std::nullopt;
+    }
 
     void toggle() { show_main_ = !show_main_; }
     void render(SDL_Renderer* renderer, render::FontCache& fonts, const State& state);
@@ -51,6 +61,7 @@ private:
     void render_episode_section(const State& state);
     void render_spawn(const State& state);
     void render_advance(const State& state);
+    void render_send(const State& state);
     void render_terrain_section(render::TerrainRenderer& terrain);
     void render_interface_section(const State& state);
     void render_font_test(SDL_Renderer* renderer, render::FontCache& fonts);
@@ -59,6 +70,8 @@ private:
     bool show_main_         = false;
     bool show_spawn_        = false;
     bool show_advance_      = false;
+    bool show_send_         = false;
+    std::optional<int> send_merchant_;  // index into `State::merchants`
     bool show_lighting_     = false;
     bool show_font_test_    = false;
     bool show_zoom_overlay_ = false;

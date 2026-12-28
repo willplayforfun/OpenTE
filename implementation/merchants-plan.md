@@ -45,15 +45,15 @@ Done when the extractor writes them and the game loads them.
 - Draw the merchant standing.
 - The tile is drawn at random from the ring round the headquarters, clear
   ground first.
-- Until stage 3, the merchant appears on that tile instead of walking out to it.
+- The merchant walks out to that tile.
 - The picked candidate is marked with a green row.
 
 Done when a hired merchant stands by the headquarters and the money is right.
 
-The roster view and its status bar hints were built early (see stage 5). Stage 3
+The roster view and its status bar hints were built early (see stage 5). Stage 4
 is next.
 
-## Stage 3: travel
+## Stage 3: travel (built)
 
 - Path search per type: off-road, trail, road, rail, canal, deep water, each
   with its own steps and costs (`spec/entities.md`).
@@ -62,8 +62,10 @@ is next.
 - Walking animation and direction; boats draw 6 tiles earlier.
 - Entering and leaving a market, depot or signpost, including travel between
   regions.
-- **Open:** how canal and water tiles join; where diagonal steps put their
-  waypoints.
+- A merchant inside a market, depot or signpost is not drawn.
+- A transporter that cannot reach its target stays put; changing transporter on
+  the way is stage 6.
+- Orders that name a place (stage 4) need the place's arrival tile.
 
 Done when a merchant sent from a developer command crosses the map by each kind
 of network at the right speed. This command is a test aid only.

@@ -5,6 +5,7 @@
 #include <iostream>
 
 #include "sim/population.h"
+#include "sim/travel.h"
 #include "world/placement.h"
 
 namespace opente::sim {
@@ -124,6 +125,30 @@ void GameSession::advance(double real_ms) {
         step();
     }
     pending_ms_ = std::min(pending_ms_, kTickMs);
+
+    // Merchants move on their own, quicker beat, under the same limit.
+    walk_ms_ = std::min(walk_ms_ + real_ms * speed_ / kNormalSpeed, 2 * kTickMs);
+    const TravelMap map{world_, *registry_, episode_id_};
+    while (!held_ && walk_ms_ >= kStepMs) {
+        walk_ms_ -= kStepMs;
+        for (Merchant& merchant : merchants_) travel_step(map, merchant);
+    }
+}
+
+void GameSession::send_merchant(int merchant, int region, int x, int y) {
+    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
+    send_to(merchants_[static_cast<std::size_t>(merchant)], region, {x, y});
+}
+
+void GameSession::equip_merchant(int merchant, const std::string& transporter) {
+    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
+    Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
+    m.transporter = transporter;
+    // It stops where it is, to plan again for what it now travels on.
+    m.route.clear();
+    m.next_point = 0;
+    m.steps_left = 0;
+    m.speed = 0;
 }
 
 std::vector<int> GameSession::quotas(int region_index) const {
@@ -165,7 +190,7 @@ const char* GameSession::hire_merchant(int candidate) {
     for (const world::PlacedBuilding& b : map.buildings())
         if (b.x == home_.x && b.y == home_.y && b.owner == human().number) head = &b;
     if (!head) return "spot";
-    const std::optional<TilePos> tile =
+    const std::optional<world::Tile> tile =
         tile_beside(map, home_.region, *head, merchants_, random_);
     if (!tile) return "spot";
 
@@ -177,11 +202,12 @@ const char* GameSession::hire_merchant(int candidate) {
     merchant.roster_index = candidate;
     merchant.abilities = 1u << record.ability;
     merchant.region = home_.region;
-    merchant.x = tile->x + 0.5;
-    merchant.y = tile->y + 0.5;
-    // Facing the way out from the middle of the headquarters.
-    merchant.direction = map_direction(merchant.x - (head->x + head->width / 2.0),
-                                       merchant.y - (head->y + head->height / 2.0));
+    // It starts inside the headquarters and walks out to the tile.
+    merchant.x = head->x;
+    merchant.y = head->y;
+    merchant.tile = {head->x, head->y};
+    merchant.inside = Stay{head->x, head->y, head->width, head->height, {}};
+    send_to(merchant, home_.region, *tile);
     // The cheapest transporter of the episode that needs no pathway.
     int cheapest = 0;
     for (const auto& [id, type] : registry_->transporters()) {
@@ -232,6 +258,8 @@ void GameSession::step() {
     economy_.tick(world_, technologies_, random_, tick_);
     for (const auto& [family, coins] : economy_.take_payments())
         if (Player* player = find_player(family)) player->money += coins;
+    const TravelMap map{world_, *registry_, episode_id_};
+    for (Merchant& merchant : merchants_) travel_tick(map, merchant);
     // Not yet here: game over after `endy` and the episode's yearly events.
 }
 

@@ -5,7 +5,7 @@ namespace opente::render {
 SpriteCache::SpriteCache(SDL_Renderer* renderer, const data::DataRegistry& registry)
     : renderer_(renderer), registry_(&registry) {
     for (const data::SpriteEntry& s : registry.manifest().sprites)
-        if (s.id.rfind("ui.", 0) == 0) entries_[s.id] = &s;
+        if (s.id.rfind("ui.", 0) == 0 || s.id.rfind("unit.", 0) == 0) entries_[s.id] = &s;
 }
 
 const data::SpriteEntry* SpriteCache::entry(const std::string& id) const {

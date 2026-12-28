@@ -23,6 +23,7 @@ KeyBindings::KeyBindings()
           {Action::PanDown, SDLK_DOWN},
           {Action::PanDown, SDLK_s},
           {Action::ToggleLabels, SDLK_s, KMOD_SHIFT},
+          {Action::ToggleMerchantNames, SDLK_m, KMOD_SHIFT},
       } {}
 
 std::optional<Action> KeyBindings::action(const SDL_KeyboardEvent& event) const {
@@ -64,6 +65,7 @@ bool KeyBindings::is_button(Action action) {
     case Action::PanUp:
     case Action::PanDown:
     case Action::ToggleLabels:
+    case Action::ToggleMerchantNames:
         break;
     }
     return false;

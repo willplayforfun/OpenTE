@@ -52,6 +52,7 @@ struct Home {
 class GameSession {
 public:
     static constexpr double kTickMs = 500.0;  // game-clock time
+    static constexpr double kStepMs = 62.0;   // between a merchant's steps
     /// Speed codes are 8.8 fixed point, so this is 1x.
     static constexpr int kNormalSpeed = 0x100;
 
@@ -117,7 +118,11 @@ public:
     std::vector<int> hire_candidates() const;
     /// What the next hire costs, whoever is picked.
     int hire_price() const;
-    /// Hires a candidate (-1 for none picked), who appears beside the
+    /// Sends the merchant at `merchant` in `merchants()` to a tile.
+    void send_merchant(int merchant, int region, int x, int y);
+    /// Gives the merchant another transporter, free of charge.
+    void equip_merchant(int merchant, const std::string& transporter);
+    /// Hires a candidate (-1 for none picked), who walks out of the
     /// headquarters. Returns nullptr, or why not: "wast" or "monh" (both
     /// `uist.mess` codes), or "spot" if there is nowhere to stand.
     const char* hire_merchant(int candidate);
@@ -167,6 +172,7 @@ private:
     int year_ = 0;
     int ticks_per_year_ = 1;
     double pending_ms_ = 0.0;
+    double walk_ms_ = 0.0;
     double animation_ms_ = 0.0;
     int speed_ = kNormalSpeed;
     bool paused_ = false;

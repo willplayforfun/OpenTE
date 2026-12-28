@@ -1,14 +1,10 @@
 #include "sim/merchant.h"
 
 #include <array>
-#include <cmath>
 
 namespace opente::sim {
 
 namespace {
-
-// A step counts as straight if one axis is this many times the other.
-constexpr double kStraightRatio = 2.414;
 
 bool standable(const world::Region& region, int x, int y) {
     if (!region.contains(x, y)) return false;
@@ -45,15 +41,7 @@ bool has_object(const world::Region& region, int region_index,
 
 }  // namespace
 
-int map_direction(double dx, double dy) {
-    const double ax = std::abs(dx), ay = std::abs(dy);
-    if (ax > ay * kStraightRatio) return dx > 0 ? 3 : 7;
-    if (ay > ax * kStraightRatio) return dy > 0 ? 5 : 1;
-    if (dx > 0) return dy > 0 ? 4 : 2;
-    return dy > 0 ? 6 : 0;
-}
-
-std::optional<TilePos> tile_beside(const world::Region& region, int region_index,
+std::optional<world::Tile> tile_beside(const world::Region& region, int region_index,
                                    const world::PlacedBuilding& building,
                                    const std::vector<Merchant>& merchants,
                                    std::mt19937& random) {
@@ -61,14 +49,14 @@ std::optional<TilePos> tile_beside(const world::Region& region, int region_index
     const int top = building.y - 1, bottom = building.y + building.height;
 
     // The ring round the footprint, each tile once.
-    std::vector<TilePos> ring;
+    std::vector<world::Tile> ring;
     for (int x = left + 1; x <= right; ++x) ring.push_back({x, top});
     for (int y = top + 1; y <= bottom; ++y) ring.push_back({right, y});
     for (int x = right - 1; x >= left; --x) ring.push_back({x, bottom});
     for (int y = bottom - 1; y >= top; --y) ring.push_back({left, y});
 
-    std::vector<TilePos> clear, occupied, built;
-    for (const TilePos& tile : ring) {
+    std::vector<world::Tile> clear, occupied, built;
+    for (const world::Tile& tile : ring) {
         if (!standable(region, tile.x, tile.y)) continue;
         if (has_building(region, tile.x, tile.y))
             built.push_back(tile);
@@ -77,7 +65,7 @@ std::optional<TilePos> tile_beside(const world::Region& region, int region_index
         else
             clear.push_back(tile);
     }
-    for (const std::vector<TilePos>* tiles : {&clear, &occupied, &built}) {
+    for (const std::vector<world::Tile>* tiles : {&clear, &occupied, &built}) {
         if (tiles->empty()) continue;
         std::uniform_int_distribution<std::size_t> pick(0, tiles->size() - 1);
         return (*tiles)[pick(random)];

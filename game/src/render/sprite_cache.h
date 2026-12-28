@@ -10,7 +10,7 @@
 
 namespace opente::render {
 
-/// Lazily loaded UI sprites (`ui.*`), by id.
+/// Lazily loaded interface (`ui.*`) and unit (`unit.*`) sprites, by id.
 class SpriteCache {
 public:
     SpriteCache(SDL_Renderer* renderer, const data::DataRegistry& registry);

@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "gameplay/building_hint.h"
+#include "gameplay/merchant_text.h"
 #include "render/iso.h"
 #include "sim/game_session.h"
 #include "ui/hud.h"
@@ -69,6 +70,10 @@ GameplayScene::GameplayScene(SDL_Window* window,
     dev_tools_.on_spawn_selected = [this](const std::string& id) {
         set_view(View::Terrain);
         construction_.begin_spawn(id);
+    };
+
+    dev_tools_.on_merchant_transporter = [this](int merchant, const std::string& id) {
+        session_->equip_merchant(merchant, id);
     };
 
     signpost_windows_.on_travel = [this](int region, int tx, int ty) {
@@ -519,6 +524,9 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                 case input::Action::ToggleLabels:
                     if (down && !event.key.repeat) name_labels_ = !name_labels_;
                     return true;
+                case input::Action::ToggleMerchantNames:
+                    if (down && !event.key.repeat) merchant_names_ = !merchant_names_;
+                    return true;
                 default: break;
             }
             break;
@@ -535,6 +543,12 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
             if (!construction_.is_active()) {
                 if (io.WantCaptureMouse || (SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL)))
                     break;
+                const std::optional<int> sent = dev_tools_.merchant_to_send();
+                if (sent && event.button.button == SDL_BUTTON_LEFT) {
+                    const SDL_Point tile = pick_tile_from_mouse(event.button.x, event.button.y);
+                    session_->send_merchant(*sent, active_region_index_, tile.x, tile.y);
+                    return true;
+                }
                 // Markets, farms and mines open on a left click, signposts on a
                 // right one.
                 if (event.button.button == SDL_BUTTON_LEFT &&
@@ -654,6 +668,7 @@ void GameplayScene::render() {
     switch (view_) {
         case View::Terrain:
             render_name_labels();  // part of the map, under the HUD
+            render_merchant_names();
             render_hud_overlay(ui_w_, ui_h_);  // before UI widgets so they draw on top
             dev_tools_.render_zoom_overlay(renderer_, ui_manager_.fonts(), camera_.zoom, ui_w_);
             ui_manager_.render();
@@ -684,7 +699,7 @@ void GameplayScene::render() {
     dev_tools_.render(renderer_, ui_manager_.fonts(),
                       {*registry_, *world_, session_->episode_id(), active_region_index_,
                        active_terrain_renderer(), camera_.zoom, ui_w_, ui_h_, ui_scale_,
-                       session_->advances().ids()});
+                       session_->advances().ids(), session_->merchants()});
 }
 
 // ---------------------------------------------------------------------------
@@ -839,10 +854,13 @@ void GameplayScene::render_buildings() {
     // them: one whose footprint reaches past their tile both ways.
     std::vector<std::vector<const sim::Merchant*>> before(draws.size() + 1);
     for (const sim::Merchant& m : session_->merchants()) {
-        if (m.region != active_region_index_) continue;
+        if (m.region != active_region_index_ || m.inside) continue;
+        // Boats sort as if further back, so that what overhangs the water
+        // covers them.
+        const double back = registry_->transporter(m.transporter).is_boat ? 3.0 : 0.0;
         std::size_t at = 0;
-        while (at < draws.size() && !(m.x < draws[at].x + draws[at].width &&
-                                      m.y < draws[at].y + draws[at].height))
+        while (at < draws.size() && !(m.x - back < draws[at].x + draws[at].width &&
+                                      m.y - back < draws[at].y + draws[at].height))
             ++at;
         before[at].push_back(&m);
     }
@@ -861,10 +879,15 @@ void GameplayScene::render_buildings() {
 }
 
 void GameplayScene::render_merchant(const sim::Merchant& merchant) {
+    int frames = 1;
+    if (const auto* rows = registry_->unit_rows(merchant.transporter)) {
+        const auto row = rows->find("row0");
+        if (row != rows->end() && row->second.frames > 0) frames = row->second.frames;
+    }
     const std::string id = "unit." + merchant.transporter + ".pla" +
                            std::to_string(session_->colour_of(merchant.owner)) + ".row0.dir" +
                            std::to_string(merchant.direction) + "." +
-                           std::to_string(merchant.frame);
+                           std::to_string(merchant.frame % frames);
     auto it = unit_sprites_.find(id);
     if (it == unit_sprites_.end()) {
         const data::SpriteEntry* entry = view_sprites_.entry(id);
@@ -918,6 +941,60 @@ void GameplayScene::render_name_labels() {
               world_->region(mate->region).name(),
               "cher." + point.kind + ".rot" + std::to_string(point.rotation));
     }
+}
+
+// Each merchant's name in their family's colour, kept at its size like the
+// other map names.
+void GameplayScene::render_merchant_names() {
+    constexpr int kBoxH = 25;
+    constexpr int kRise = 60;  // the box's top is this far above the merchant
+    // By family colour, 0 being none.
+    constexpr SDL_Color kColours[] = {{192, 192, 192, 255}, {240, 208, 0, 255},
+                                      {240, 64, 64, 255},   {124, 124, 253, 255},
+                                      {112, 240, 240, 255}};
+    constexpr int kDarkColour = 3;  // edged in grey, as black would not set it off
+    render::BitmapFont* font = ui_manager_.fonts().get("clea", 10);
+    if (!merchant_names_ || !font) return;
+
+    const float scale = view_scale();
+    const int line_h = font->ascender() + font->descender() + 1;
+    for (const sim::Merchant& m : session_->merchants()) {
+        if (m.region != active_region_index_ || m.inside) continue;
+        const int colour = session_->colour_of(m.owner);
+        if (colour < 0 || colour >= static_cast<int>(std::size(kColours))) continue;
+        const render::Vec2 p = camera_.tile_to_screen(
+            static_cast<float>(m.x), static_cast<float>(m.y),
+            active_terrain_renderer().sample_height(m.x, m.y));
+        const int x = static_cast<int>(p.x / scale) - font->measure_text(m.name.c_str()) / 2;
+        // Keeps its distance from the merchant's head, about 30 above the ground.
+        const float rise = kRise + 30 * (camera_.zoom / scale - 1.0f);
+        const int baseline = static_cast<int>(p.y / scale - rise) + (kBoxH - line_h) / 2 +
+                             font->ascender();
+        const SDL_Color edge = colour == kDarkColour ? SDL_Color{64, 64, 64, 255}
+                                                     : SDL_Color{0, 0, 0, 255};
+        for (int dx : {-1, 1})
+            font->draw_text(renderer_, m.name.c_str(), x + dx, baseline, edge);
+        font->draw_text(renderer_, m.name.c_str(), x, baseline, kColours[colour]);
+    }
+}
+
+const sim::Merchant* GameplayScene::hovered_merchant() const {
+    if (view_ != View::Terrain || !pointer_on_map()) return nullptr;
+    int x = 0, y = 0;
+    SDL_GetMouseState(&x, &y);
+    const float wx = x / camera_.zoom + camera_.world_pixel_offset.x;
+    const float wy = y / camera_.zoom + camera_.world_pixel_offset.y;
+    for (const sim::Merchant& m : session_->merchants()) {
+        if (m.region != active_region_index_ || m.inside) continue;
+        // Undo the tile's own height to test whether it is under the point.
+        const float altitude = active_terrain_renderer().sample_height(m.tile.x, m.tile.y);
+        const render::Vec2 tile =
+            render::world_to_tile(wx, wy + altitude * render::kPixelsPerAltiUnit);
+        if (static_cast<int>(std::floor(tile.x)) == m.tile.x &&
+            static_cast<int>(std::floor(tile.y)) == m.tile.y)
+            return &m;
+    }
+    return nullptr;
 }
 
 const world::SpecialPoint* GameplayScene::signpost_at(int screen_x, int screen_y) const {
@@ -1068,7 +1145,9 @@ void GameplayScene::update_hint() {
         if (hint.empty()) hint = merchants_.hint(ux, uy);
     }
     if (hint.empty()) {
-        if (const world::PlacedBuilding* b = hovered_building())
+        if (const sim::Merchant* m = hovered_merchant())
+            hint = merchant_hint(*registry_, *session_, *m);
+        else if (const world::PlacedBuilding* b = hovered_building())
             hint = building_hint(*registry_, session_->economy(), active_region_index_, *b);
         else if (const world::SpecialPoint* point = hovered_signpost())
             hint = signpost_hint(*registry_, world_->region(active_region_index_), *point);

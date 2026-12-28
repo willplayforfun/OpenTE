@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "gameplay/merchant_text.h"
 #include "sim/game_session.h"
 #include "ui/number_format.h"
 
@@ -66,7 +67,9 @@ std::string MerchantsController::hint(int x, int y) const {
 }
 
 void MerchantsController::update(float dt) {
-    if (panel_) panel_->update(dt);
+    if (!panel_) return;
+    refresh();  // what each merchant is doing changes as time passes
+    panel_->update(dt);
 }
 
 void MerchantsController::refresh() {
@@ -89,9 +92,9 @@ void MerchantsController::refresh() {
         row.name = merchant.name;
         row.picture = "ui.d_ui.unit." + merchant.transporter + ".pla" +
                       std::to_string(session_->colour_of(merchant.owner));
-        // Merchants cannot be given routes yet, so none is moving or earning.
-        row.route = registry_->text("merc.labl.noro", "No Route Assigned");
-        row.action = registry_->text("uist.hint.idle", "Idle!");
+        row.route = merchant_route(*registry_, merchant);
+        row.action = merchant_action(*registry_, *session_, merchant);
+        // Merchants do not trade yet, so none is earning.
         row.earnings = ui::format_number(0);
         for (int a = 0; a < static_cast<int>(kAbilityIcons.size()); ++a)
             if (merchant.abilities & (1u << a))

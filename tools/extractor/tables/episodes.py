@@ -113,8 +113,10 @@ def _extract_regions(data: bytes, regi_dir: DirNode) -> list[dict[str, Any]]:
 
 def _extract_signs(data: bytes, sign_dir: DirNode) -> dict[str, dict[str, Any]]:
     """`sign.<suid>`: the signpost standing at a map edge. `mate` is the
-    signpost it leads to, which lies on another region's map."""
-    return {tag: {"name": fv(fields, "name", ""), "mate": fv(fields, "mate")}
+    signpost it leads to, which lies on another region's map, and `dist` how
+    many ticks the way there takes."""
+    return {tag: {"name": fv(fields, "name", ""), "mate": fv(fields, "mate"),
+                  "distance": fv(fields, "dist", 0)}
             for tag, fields in iter_table_records(data, sign_dir)
             if fv(fields, "mate") is not None}
 

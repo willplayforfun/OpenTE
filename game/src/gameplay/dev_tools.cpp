@@ -45,6 +45,7 @@ void DevTools::render(SDL_Renderer* renderer, render::FontCache& fonts, const St
     if (show_main_) render_main(state);
     if (show_spawn_) render_spawn(state);
     if (show_advance_) render_advance(state);
+    if (show_send_) render_send(state);
     if (show_lighting_) render_lighting(state.terrain);
 }
 
@@ -58,6 +59,7 @@ void DevTools::render_main(const State& state) {
 
     if (ImGui::Button("Spawn farms and mines...")) show_spawn_ = true;
     if (ImGui::Button("Test advance pop-up...")) show_advance_ = true;
+    if (ImGui::Button("Send a merchant...")) show_send_ = true;
     ImGui::Separator();
 
     if (ImGui::CollapsingHeader("Terrain")) render_terrain_section(state.terrain);
@@ -135,6 +137,40 @@ void DevTools::render_spawn(const State& state) {
             if (ImGui::Selectable(label.c_str())) on_spawn_selected(id);
         }
         ImGui::EndListBox();
+    }
+    ImGui::End();
+}
+
+void DevTools::render_send(const State& state) {
+    ImGui::SetNextWindowSize({scaled(320), 0}, ImGuiCond_FirstUseEver);
+    ImGui::Begin("Send a merchant", &show_send_);
+    follow_ui_scale();
+    if (state.merchants.empty()) {
+        send_merchant_.reset();
+        ImGui::TextWrapped("Hire a merchant first.");
+        ImGui::End();
+        return;
+    }
+    const int count = static_cast<int>(state.merchants.size());
+    if (!send_merchant_ || *send_merchant_ >= count) send_merchant_ = 0;
+    ImGui::TextWrapped("Left-click the map to send the picked merchant there, in any region. "
+                       "Close this window to stop.");
+    for (int i = 0; i < count; ++i) {
+        const sim::Merchant& merchant = state.merchants[static_cast<std::size_t>(i)];
+        const std::string label = merchant.name + "##" + std::to_string(i);
+        if (ImGui::Selectable(label.c_str(), *send_merchant_ == i)) send_merchant_ = i;
+    }
+    const sim::Merchant& picked = state.merchants[static_cast<std::size_t>(*send_merchant_)];
+    ImGui::Separator();
+    ImGui::TextDisabled("Speed %d  Tile %d, %d%s", picked.speed, picked.tile.x, picked.tile.y,
+                        picked.inside ? "  (inside)" : "");
+    ImGui::TextWrapped("Transporter (changed free of charge):");
+    for (const auto& [id, type] : state.registry.transporters()) {
+        const auto stats = type.by_episode.find(state.episode_id);
+        if (stats == type.by_episode.end()) continue;
+        const std::string label = type.name + " (" + stats->second.path_type + ")##" + id;
+        if (ImGui::Selectable(label.c_str(), picked.transporter == id))
+            on_merchant_transporter(*send_merchant_, id);
     }
     ImGui::End();
 }

@@ -22,7 +22,8 @@ enum class Action {
     PanRight,
     PanUp,
     PanDown,
-    ToggleLabels,  // the names over signposts
+    ToggleLabels,  // the names over signposts and markets
+    ToggleMerchantNames,
 };
 
 struct KeyBinding {

@@ -7,9 +7,10 @@ directory. Update this doc as stages complete; it's the shared
 session-to-session handoff for "what's next" on the OpenTE side (parallel
 to the RE-side roadmap for context).
 
-## Handoff (2026-12-27)
+## Handoff (2026-12-28)
 
-**Next:** merchants ([merchants-plan.md](merchants-plan.md)).
+**Next:** merchants, stage 4 ([merchants-plan.md](merchants-plan.md)). Travel
+(stage 3) is built; the developer window "Send a merchant" exercises it.
 
 **Game data:** when the game reports a `format_version` mismatch, run the
 extractor again.

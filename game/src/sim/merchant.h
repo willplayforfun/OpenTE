@@ -9,8 +9,25 @@
 #include <vector>
 
 #include "world/region.h"
+#include "world/travel.h"
 
 namespace opente::sim {
+
+/// Where a merchant has been told to go.
+struct Destination {
+    int region = 0;  // index in the world
+    world::Tile tile;
+};
+
+/// The place a merchant is inside: its footprint, and the signpost's id if it
+/// is one.
+struct Stay {
+    int x = 0;
+    int y = 0;
+    int width = 1;
+    int height = 1;
+    std::string signpost;
+};
 
 struct Merchant {
     std::string name;
@@ -22,22 +39,27 @@ struct Merchant {
     double x = 0;               // map position in tiles
     double y = 0;
     int direction = 0;          // 0 = north-west, then clockwise to 7 = west
-    int frame = 0;              // of the walk cycle
-};
+    int frame = 0;              // movement steps taken; the walk cycle wraps it
 
-struct TilePos {
-    int x = 0;
-    int y = 0;
-};
+    world::Tile tile;            // the one it is on
+    std::optional<Stay> inside;  // while in a place it is not on view
+    std::optional<Destination> destination;
+    std::string crossing;        // the signpost it is leaving the region by
+    int crossing_ticks = -1;     // left on the way; -1 before it sets out
 
-/// The direction, 0..7, of a step of `dx`, `dy` tiles.
-int map_direction(double dx, double dy);
+    std::vector<world::Point> route;  // the points still to head for
+    std::size_t next_point = 0;
+    int speed = 0;          // 0..100, on the tile it last entered
+    double step_x = 0;      // each movement step towards the next point
+    double step_y = 0;
+    int steps_left = 0;
+};
 
 /// A tile beside `building` for a merchant of `region_index` to stand on, drawn
 /// at random from the best kind available: clear ground, else ground with a
 /// decoration or merchant on it, else another building's. Nothing if no tile
 /// round the building will do.
-std::optional<TilePos> tile_beside(const world::Region& region, int region_index,
+std::optional<world::Tile> tile_beside(const world::Region& region, int region_index,
                                    const world::PlacedBuilding& building,
                                    const std::vector<Merchant>& merchants,
                                    std::mt19937& random);

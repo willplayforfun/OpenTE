@@ -107,6 +107,10 @@ private:
     /// The destination region's name over each signpost.
     void render_name_labels();
     bool name_labels_ = true;
+    void render_merchant_names();
+    bool merchant_names_ = true;
+    /// The merchant on the tile under the pointer, in the terrain view.
+    const sim::Merchant* hovered_merchant() const;
     const render::AnchoredSprite* building_sprite(const std::string& building_id);
     /// Draws a sprite standing on the ground. `offset` is in map pixels.
     void draw_on_terrain(const render::AnchoredSprite& sprite, double tx, double ty,
