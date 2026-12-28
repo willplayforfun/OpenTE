@@ -1,0 +1,59 @@
+{
+  // Pick the configurations matching your OS: the "Windows" ones use the
+  // Visual Studio debugger, the "Linux" ones use gdb.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "OpenTE Debug (Windows)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/game/build/windows-x64/bin/opente.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}/game/build/windows-x64/bin",
+      "console": "integratedTerminal",
+      "preLaunchTask": "Build OpenTE (Debug)"
+    },
+    {
+      "name": "OpenTE RelWithDebInfo (Windows)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/game/build/windows-x64/bin/opente.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}/game/build/windows-x64/bin",
+      "console": "integratedTerminal",
+      "preLaunchTask": "Build OpenTE (Release)"
+    },
+    {
+      "name": "OpenTE Debug (Linux)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/game/build/linux-ninja/bin/opente",
+      "args": [],
+      "cwd": "${workspaceFolder}/game/build/linux-ninja/bin",
+      "MIMode": "gdb",
+      "preLaunchTask": "Build OpenTE (Debug)"
+    },
+    {
+      "name": "OpenTE RelWithDebInfo (Linux)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/game/build/linux-ninja/bin/opente",
+      "args": [],
+      "cwd": "${workspaceFolder}/game/build/linux-ninja/bin",
+      "MIMode": "gdb",
+      "preLaunchTask": "Build OpenTE (Release)"
+    },
+    {
+      "name": "Extractor (Python)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "extractor.main",
+      "cwd": "${workspaceFolder}/tools",
+      "args": ["--gui", "--output", "${workspaceFolder}/game/build/windows-x64/bin/game_data"],
+      "linux": {
+        "args": ["--gui", "--output", "${workspaceFolder}/game/build/linux-ninja/bin/game_data"]
+      },
+      "console": "integratedTerminal"
+    }
+  ]
+}

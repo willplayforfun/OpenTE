@@ -1,0 +1,76 @@
+{
+  // Requirements: CMake 3.21+, vcpkg with the VCPKG_ROOT environment variable
+  // pointing at it, and Ninja on Linux. Restart VS Code after setting
+  // VCPKG_ROOT.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Configure OpenTE (CMake)",
+      "type": "shell",
+      "command": "cmake",
+      "windows": { "args": ["--preset", "windows-x64"] },
+      "linux": { "args": ["--preset", "linux-ninja"] },
+      "options": { "cwd": "${workspaceFolder}/game" },
+      "problemMatcher": []
+    },
+    {
+      // The Linux preset is single-configuration, so the Linux commands
+      // configure with the wanted build type first. Switching between Debug
+      // and Release there rebuilds everything.
+      "label": "Build OpenTE (Debug)",
+      "type": "shell",
+      "command": "cmake",
+      "windows": { "args": ["--build", "--preset", "windows-x64-debug"] },
+      "linux": {
+        "command": "cmake --preset linux-ninja -DCMAKE_BUILD_TYPE=Debug && cmake --build --preset linux-ninja"
+      },
+      "options": { "cwd": "${workspaceFolder}/game" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$msCompile", "$gcc"]
+    },
+    {
+      "label": "Build OpenTE (Release)",
+      "type": "shell",
+      "command": "cmake",
+      "windows": { "args": ["--build", "--preset", "windows-x64-release"] },
+      "linux": {
+        "command": "cmake --preset linux-ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build --preset linux-ninja"
+      },
+      "options": { "cwd": "${workspaceFolder}/game" },
+      "group": "build",
+      "problemMatcher": ["$msCompile", "$gcc"]
+    },
+    {
+      // Opens the extractor window, which remembers the game folder chosen
+      // last time. Uses the interpreter selected in the Python extension.
+      "label": "Run Extractor (populate game_data)",
+      "type": "process",
+      "command": "${command:python.interpreterPath}",
+      "windows": {
+        "args": ["-m", "extractor.main", "--gui", "--output", "${workspaceFolder}/game/build/windows-x64/bin/game_data"]
+      },
+      "linux": {
+        "args": ["-m", "extractor.main", "--gui", "--output", "${workspaceFolder}/game/build/linux-ninja/bin/game_data"]
+      },
+      "options": { "cwd": "${workspaceFolder}/tools" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run OpenTE",
+      "type": "process",
+      "command": "${workspaceFolder}/game/build/windows-x64/bin/opente.exe",
+      "options": { "cwd": "${workspaceFolder}/game/build/windows-x64/bin" },
+      "linux": {
+        "command": "${workspaceFolder}/game/build/linux-ninja/bin/opente",
+        "options": { "cwd": "${workspaceFolder}/game/build/linux-ninja/bin" }
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Build & Run OpenTE",
+      "dependsOrder": "sequence",
+      "dependsOn": ["Build OpenTE (Debug)", "Run OpenTE"],
+      "problemMatcher": []
+    }
+  ]
+}

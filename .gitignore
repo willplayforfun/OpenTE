@@ -16,7 +16,6 @@ __pycache__/
 .venv/
 
 # Editor/OS
-.vscode/
 .idea/
 *.user
 .DS_Store
