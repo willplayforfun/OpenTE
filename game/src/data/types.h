@@ -456,6 +456,8 @@ struct Episode {
     std::vector<std::string> bandits;        // ids into the bandits table
     std::vector<EpisodeRegion> regions;
     std::vector<Merchant> merchants;
+    std::vector<int> abilities;           // that a merchant can gain here
+    std::vector<int> ability_thresholds;  // lifetime earnings for the 2nd, 3rd, 4th
     std::vector<std::string> technologies;
     std::string map_art;  // Episode Map art, `a_ui/wmap/<map_art>`
     int rank = 0;         // Merchant Prince rank value
@@ -496,6 +498,8 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
     e.demand = j.value("demand", std::map<std::string, std::map<std::string, Demand>>{});
     j.at("guards").get_to(e.guards);
     e.historical_events = j.value("historical_events", std::vector<HistoricalEvent>{});
+    e.abilities = j.value("abilities", std::vector<int>{});
+    e.ability_thresholds = j.value("ability_thresholds", std::vector<int>{});
     e.random_events = j.value("random_events", std::vector<std::string>{});
     e.bandits = j.value("bandits", std::vector<std::string>{});
     e.path_prices = j.value("path_prices", std::map<std::string, PathPrices>{});

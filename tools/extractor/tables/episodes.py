@@ -190,6 +190,11 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
             "regions": table("regi", _extract_regions, []),
             "commodities": table("comm", _extract_commodities, {}),
             "merchants": table("merc", _extract_merchants, []),
+            # The abilities a merchant can gain here, none if it has no list,
+            # and the lifetime earnings needed for the second, third and fourth.
+            "abilities": flatten(fv(ep_fields, "abil")),
+            "ability_thresholds": [fv(ep_fields, name, 30000)
+                                   for name in ("abl2", "abl3", "abl4")],
             "technologies": [f"{ep}.{tag}" for tag, _fields in technologies],
             "demand": table("dmnd", _extract_demand, {}),
             # The guards this episode offers, in the game's order.

@@ -25,11 +25,13 @@ struct TradeEvent {
         Abandoned,  // it gave up `route`: `market` is out of reach
         Spent,      // it paid for a new transporter
         Captured,   // bandits took it, and it is home again; `route` it was on
+        Graduated,  // it has gained `ability`, the only one left for it
     };
     Kind kind = Kind::Spent;
     int merchant = 0;  // place in the list of merchants
     std::string market;
     std::string route;
+    int ability = -1;
 };
 
 /// The name of a market, as the player sees it.
@@ -74,6 +76,8 @@ struct TradeContext {
     std::vector<TradeEvent>& events;
     /// Whether the human family can use a transporter.
     std::function<bool(const data::Transporter&)> knows;
+    /// Told each time a merchant has been paid.
+    std::function<void(int merchant)> paid;
     long long now = 0;  // the game's tick
 };
 

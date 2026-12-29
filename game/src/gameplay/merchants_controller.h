@@ -17,6 +17,9 @@ namespace opente::sim { class GameSession; }
 
 namespace opente::gameplay {
 
+/// How an ability is shown: its picture, name and description.
+ui::AbilityEntry ability_entry(const data::DataRegistry& registry, int index);
+
 class MerchantsController : public SidePanel {
 public:
     MerchantsController(const data::DataRegistry& registry, sim::GameSession& session,

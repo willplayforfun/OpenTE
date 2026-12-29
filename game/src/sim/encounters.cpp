@@ -226,7 +226,9 @@ bool GameSession::fight_encounter(int& coins) {
     if (result.won) {
         coins = combat::winnings(static_cast<int>(pending.bandits.size()), force, random_);
         m.earnings += coins;
+        m.lifetime_earnings += coins;
         players_[human_].money += coins;
+        if (coins > 0) reward(pending.merchant);
         return true;
     }
     strengthen_bandits(pending.signpost, cargo_of(m), ransom_for(m));

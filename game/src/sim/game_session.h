@@ -34,6 +34,8 @@ struct NewGameSettings {
     int family = 0;  // index into the episode's players
     int colour = 1;  // 1..4: yellow, red, blue, teal (`pla1`..`pla4`)
     std::uint32_t seed = 0;  // for the starting buildings; 0 picks one at random
+    bool random_events = true;      // whether events start by chance
+    bool historical_events = true;  // whether the episode's set events happen
 };
 
 struct Player {
@@ -266,6 +268,14 @@ public:
     /// Offers an advance the human family has alone to the others.
     void offer_advance(const std::string& id);
     std::vector<AdvanceEvent> take_advance_events() { return advances_.take_events(); }
+    /// The human family's first merchant with two abilities to choose between.
+    /// The clock stands still until the choice is made.
+    std::optional<int> graduating() const;
+    /// Gives a merchant one of the two abilities it was offered.
+    void choose_ability(int merchant, int ability);
+    /// Offers a merchant an ability whatever it has earned. For the developer
+    /// tools. False if it can learn no more.
+    bool offer_ability(int merchant);
     /// While set, the clock stands still: a question is on screen.
     void hold_clock(bool held) { held_ = held; }
     /// The same, for the encounter window while it shows how things went.
@@ -290,6 +300,8 @@ private:
     /// Whether water, or a canal if `canals`, lies in a market's radius.
     bool water_in_radius(const MarketRef& market, bool canals) const;
     MerchantTrade trade();
+    /// Looks whether a merchant that has been paid is due another ability.
+    void reward(int merchant, bool whatever_earned = false);
     /// The transporter a new merchant has: the cheapest that needs no pathway.
     std::string starting_transporter() const;
     /// Every signpost's force as the game starts.

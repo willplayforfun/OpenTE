@@ -125,6 +125,6 @@ a route that starts overseas.
 
 ## Later
 
-Train wagons and smoke, gaining abilities, bandits, computer merchants. Each
-needs research first.
+Train wagons and smoke, computer merchants. Each needs research first.
+(Bandits and gaining abilities are built.)
 Running costs: none has been found, and they have not been searched for.

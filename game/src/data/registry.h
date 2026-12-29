@@ -21,7 +21,7 @@ namespace opente::data {
 /// The `format_version` of the game data this build reads. Goes up together with
 /// `FORMAT_VERSION` in the extractor's `manifest.py`, in the same commit, whenever
 /// the extractor's output changes in a way the game reads.
-inline constexpr int kGameDataFormatVersion = 16;
+inline constexpr int kGameDataFormatVersion = 17;
 
 struct SpriteEntry {
     std::string id;

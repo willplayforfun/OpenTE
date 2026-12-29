@@ -36,6 +36,7 @@ enum class Cue {
     // Advances.
     AdvanceOffered,  // the pop-up opening
     LicenceOffered,  // the License button
+    AbilityOffered,  // the window where a merchant gains an ability
     // Map events, heard from where they happen.
     CharacterPaid,
     CharacterEarned,

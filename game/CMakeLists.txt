@@ -26,6 +26,7 @@ find_package(imgui CONFIG REQUIRED)
 add_library(opente_sim STATIC
     src/core/save_store.cpp
     src/data/registry.cpp
+    src/sim/abilities.cpp
     src/sim/advances.cpp
     src/sim/combat.cpp
     src/sim/construction.cpp
@@ -74,6 +75,8 @@ add_executable(opente
     src/gameplay/construction_controller.cpp
     src/gameplay/construction_mode.cpp
     src/gameplay/demand_window.cpp
+    src/gameplay/graduation_controller.cpp
+    src/ui/graduation_dialog.cpp
     src/gameplay/dev_tools.cpp
     src/gameplay/episode_map_view.cpp
     src/gameplay/event_icons.cpp

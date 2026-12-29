@@ -19,6 +19,12 @@ namespace opente::gameplay {
 /// for every game until the program ends.
 inline bool g_disable_combat = false;
 
+/// The "Turn off random events" and "Turn off historical events" preferences,
+/// set from the developer windows. A game takes them as they are when it is
+/// started, and keeps them.
+inline bool g_disable_random_events = false;
+inline bool g_disable_historical_events = false;
+
 /// The developer windows: episode and region switching, terrain and lighting
 /// controls, UI scale, zoom readout and a font test. Edits rendering settings
 /// directly; anything that changes the game goes through the callbacks.
@@ -50,6 +56,9 @@ public:
     std::function<void(int merchant, const std::string& transporter)> on_merchant_transporter;
     /// Returns false if an event of the type can happen nowhere.
     std::function<bool(const std::string& type)> on_event_forced;
+
+    /// Offers a merchant a new ability. Returns false if it can learn no more.
+    std::function<bool(int merchant)> on_ability_offered;
 
     /// Brings bandits on a merchant. Returns false if none can be raised there.
     std::function<bool(int merchant)> on_ambush;

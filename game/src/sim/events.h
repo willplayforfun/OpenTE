@@ -58,8 +58,10 @@ struct EventContext {
 class Events {
 public:
     Events() = default;
-    /// The events of one episode. `registry` must outlive this.
-    Events(const data::DataRegistry& registry, const std::string& episode_id);
+    /// The events of one episode. `registry` must outlive this. A game can do
+    /// without the random events, the episode's set ones or both.
+    Events(const data::DataRegistry& registry, const std::string& episode_id,
+           bool random_events = true, bool historical_events = true);
 
     /// Starts the events of a new year: those the episode has set for it, and
     /// if there are none, maybe one at random.
@@ -146,6 +148,8 @@ private:
     int chance_ = 0;        // percent, of a random event this year
     std::string last_type_;  // of the event started last
     int serial_ = 0;
+    bool random_on_ = true;
+    bool historical_on_ = true;
 };
 
 }  // namespace opente::sim

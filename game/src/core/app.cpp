@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/paths.h"
+#include "gameplay/dev_tools.h"
 #include "gameplay/gameplay_scene.h"
 #include "ui/main_menu_scene.h"
 #include "ui/new_game_scene.h"
@@ -220,7 +221,10 @@ void App::show_new_game() {
 }
 
 void App::begin_game(const sim::NewGameSettings& settings) {
-    auto session = sim::GameSession::start(*registry_, settings);
+    sim::NewGameSettings chosen = settings;
+    chosen.random_events = !gameplay::g_disable_random_events;
+    chosen.historical_events = !gameplay::g_disable_historical_events;
+    auto session = sim::GameSession::start(*registry_, chosen);
     if (!session) {
         show_main_menu();
         return;

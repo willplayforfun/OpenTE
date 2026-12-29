@@ -53,6 +53,8 @@ struct Merchant {
     std::map<std::string, int> cargo;   // goods carried, not counting those on offer
     std::vector<std::string> guards;    // the kind of each guard, longest with it first
     int earnings = 0;             // gained less spent since last reset
+    int lifetime_earnings = 0;    // the same since it was hired
+    std::vector<int> offer;       // two abilities to choose between, if any
     int region = 0;             // index in the world
     double x = 0;               // map position in tiles
     double y = 0;

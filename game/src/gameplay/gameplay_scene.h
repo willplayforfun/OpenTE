@@ -17,6 +17,7 @@
 #include "gameplay/advances_controller.h"
 #include "gameplay/construction_controller.h"
 #include "gameplay/combat_controller.h"
+#include "gameplay/graduation_controller.h"
 #include "gameplay/dev_tools.h"
 #include "gameplay/episode_map_view.h"
 #include "gameplay/map_labels.h"
@@ -139,7 +140,8 @@ private:
     int panel_right() const;
     /// Whether a question is up, which holds everything else.
     bool question_open() const {
-        return advances_.dialog_open() || routes_.dialog_open() || combat_.dialog_open();
+        return advances_.dialog_open() || routes_.dialog_open() || combat_.dialog_open() ||
+               graduation_.dialog_open();
     }
     /// Opens the window of the signpost drawn at a screen position, if any.
     bool open_signpost_window_at(SDL_Point screen);
@@ -220,6 +222,7 @@ private:
     RoutesController       routes_;
     MapWindows             windows_;
     CombatController       combat_;
+    GraduationController   graduation_;
     DevTools               dev_tools_;
 
     const std::array<ModePanel, 4> side_panels_{{{"play", &merchants_},

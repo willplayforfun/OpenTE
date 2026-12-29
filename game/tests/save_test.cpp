@@ -15,6 +15,7 @@
 #include "core/save_store.h"
 #include "data/building_id.h"
 #include "data/registry.h"
+#include "sim/abilities.h"
 #include "sim/construction.h"
 #include "sim/game_session.h"
 #include "sim/save_game.h"
@@ -44,7 +45,14 @@ void same(const sim::GameSession& a, const sim::GameSession& b, const std::strin
 }
 
 void run(sim::GameSession& session, int ticks) {
-    for (int i = 0; i < ticks; ++i) session.advance(sim::GameSession::kTickMs);
+    for (int i = 0; i < ticks; ++i) {
+        // A new ability waiting to be picked would stop the clock.
+        while (const auto merchant = session.graduating())
+            session.choose_ability(
+                *merchant,
+                session.merchants()[static_cast<std::size_t>(*merchant)].offer.front());
+        session.advance(sim::GameSession::kTickMs);
+    }
 }
 
 /// Builds up to two markets in each region, beside the buildings already there.
@@ -150,6 +158,46 @@ void test_episode(const data::DataRegistry& registry, const std::string& id) {
               << sim::write_state(*original).dump().size() / 1024 << " KiB\n";
 }
 
+/// Gaining an ability: what it takes, that the choice stops the clock and that
+/// a game saved while it waits still asks.
+void test_abilities(const data::DataRegistry& registry) {
+    for (const auto& [id, episode] : registry.episodes()) {
+        if (episode.abilities.size() < 2 || episode.ability_thresholds.empty()) continue;
+        sim::Merchant merchant;
+        merchant.abilities = 1u << episode.abilities.front();
+        sim::Random random(7);
+        merchant.lifetime_earnings = episode.ability_thresholds.front() - 1;
+        sim::consider_ability(merchant, registry, episode, true, random);
+        check(merchant.offer.empty(), id + ": an ability offered too soon");
+        ++merchant.lifetime_earnings;
+        sim::consider_ability(merchant, registry, episode, true, random);
+        check(merchant.offer.size() == 2 && merchant.offer[0] != merchant.offer[1],
+              id + ": two abilities were not offered");
+
+        auto session = sim::GameSession::start(registry, {id, 0, 1, 99});
+        if (!session || session->hire_candidates().empty() ||
+            session->hire_merchant(session->hire_candidates().front()) != sim::Hiring::Hired)
+            continue;
+        check(session->offer_ability(0) && session->graduating() == 0,
+              id + ": nothing to choose");
+        const int before = session->tick();
+        session->advance(sim::GameSession::kTickMs);
+        check(session->tick() == before, id + ": the clock runs during a choice");
+
+        auto copy = reload(registry, *session);
+        check(copy->graduating() == 0, id + ": the choice is not saved");
+        const int pick = session->merchants().front().offer.back();
+        session->choose_ability(0, pick);
+        check(!session->graduating() &&
+                  (session->merchants().front().abilities & (1u << pick)),
+              id + ": the choice was not taken");
+        session->advance(sim::GameSession::kTickMs);
+        check(session->tick() > before, id + ": the clock stays stopped");
+        return;
+    }
+    check(false, "no episode to try abilities in");
+}
+
 template <class Action>
 void expect_error(sim::SaveError::Kind kind, const std::string& what, Action action) {
     try {
@@ -231,6 +279,7 @@ int main(int argc, char** argv) {
     const data::DataRegistry registry = data::DataRegistry::load(argv[1]);
     test_versions();
     test_library(registry);
+    test_abilities(registry);
     for (const auto& [id, episode] : registry.episodes()) {
         test_episode(registry, id);
         if (failures) break;

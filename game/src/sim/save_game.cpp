@@ -173,6 +173,8 @@ static void to_json(nlohmann::json& j, const Merchant& m) {
          {"cargo", m.cargo},
          {"guards", m.guards},
          {"earnings", m.earnings},
+         {"lifetime_earnings", m.lifetime_earnings},
+         {"offer", m.offer},
          {"region", m.region},
          {"x", m.x},
          {"y", m.y},
@@ -202,6 +204,8 @@ static void from_json(const nlohmann::json& j, Merchant& m) {
     j.at("cargo").get_to(m.cargo);
     j.at("guards").get_to(m.guards);
     j.at("earnings").get_to(m.earnings);
+    j.at("lifetime_earnings").get_to(m.lifetime_earnings);
+    j.at("offer").get_to(m.offer);
     j.at("region").get_to(m.region);
     j.at("x").get_to(m.x);
     j.at("y").get_to(m.y);
@@ -355,9 +359,11 @@ static void to_json(nlohmann::json& j, const TradeEvent& e) {
     j = {{"kind", static_cast<int>(e.kind)},
          {"merchant", e.merchant},
          {"market", e.market},
-         {"route", e.route}};
+         {"route", e.route},
+         {"ability", e.ability}};
 }
 static void from_json(const nlohmann::json& j, TradeEvent& e) {
+    j.at("ability").get_to(e.ability);
     e.kind = static_cast<TradeEvent::Kind>(j.at("kind").get<int>());
     j.at("merchant").get_to(e.merchant);
     j.at("market").get_to(e.market);
@@ -454,7 +460,8 @@ struct SaveCodec {
 
     static nlohmann::json write_events(const Events& e) {
         return {{"active", e.active_}, {"notices", e.notices_}, {"chance", e.chance_},
-                {"last", e.last_type_}, {"serial", e.serial_}};
+                {"last", e.last_type_}, {"serial", e.serial_},
+                {"random", e.random_on_}, {"historical", e.historical_on_}};
     }
 
     static void read_events(const data::DataRegistry& registry, const nlohmann::json& j,
@@ -465,6 +472,8 @@ struct SaveCodec {
         if (!j.at("chance").is_null()) j.at("chance").get_to(e.chance_);
         j.at("last").get_to(e.last_type_);
         j.at("serial").get_to(e.serial_);
+        j.at("random").get_to(e.random_on_);
+        j.at("historical").get_to(e.historical_on_);
         for (const ActiveEvent& event : e.active_) {
             registry.event(event.type);  // throws if unknown
             require(event.region >= -1 && event.region < region_count &&
@@ -690,6 +699,22 @@ const std::vector<SaveUpgrade>& save_upgrades() {
              }
              d["state"]["bandit_force"] = nlohmann::json::object();
              d["state"]["encounters"] = nlohmann::json::array();
+         }},
+        // 5: gaining abilities. What a merchant earned before its last reset
+        // was not kept.
+        {4,
+         [](nlohmann::json& d) {
+             for (auto& merchant : d["state"]["merchants"]) {
+                 merchant["lifetime_earnings"] = merchant["earnings"];
+                 merchant["offer"] = nlohmann::json::array();
+             }
+             for (auto& event : d["state"]["trade_events"]) event["ability"] = -1;
+         }},
+        // 6: games without random or historical events.
+        {5,
+         [](nlohmann::json& d) {
+             d["state"]["events"]["random"] = true;
+             d["state"]["events"]["historical"] = true;
          }},
     };
     return upgrades;

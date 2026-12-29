@@ -58,10 +58,13 @@ bool has_land_bandits(const data::DataRegistry& registry, const data::Episode& e
 
 }  // namespace
 
-Events::Events(const data::DataRegistry& registry, const std::string& episode_id)
+Events::Events(const data::DataRegistry& registry, const std::string& episode_id,
+               bool random_events, bool historical_events)
     : registry_(&registry),
       episode_(&registry.episode(episode_id)),
-      chance_(registry.economy().event_chance) {}
+      chance_(registry.economy().event_chance),
+      random_on_(random_events),
+      historical_on_(historical_events) {}
 
 // --- The calendar ----------------------------------------------------------------
 
@@ -69,7 +72,7 @@ void Events::new_year(EventContext& context, int year) {
     const data::EconomyConfig& config = registry_->economy();
     bool started = false;
     for (const data::HistoricalEvent& record : episode_->historical_events) {
-        if (record.year != year) continue;
+        if (!historical_on_ || record.year != year) continue;
         if (!possible(context, registry_->event(record.type))) continue;
         if (const std::optional<Aim> aim = aim_historical(context, record)) {
             start(context, record.type, *aim, &record);
@@ -78,7 +81,7 @@ void Events::new_year(EventContext& context, int year) {
         }
     }
 
-    if (!started && !episode_->random_events.empty() &&
+    if (!started && random_on_ && !episode_->random_events.empty() &&
         static_cast<int>(context.random() % 100) < chance_) {
         std::vector<std::string> candidates = episode_->random_events;
         std::erase(candidates, last_type_);

@@ -151,7 +151,9 @@ Order* MerchantTrade::order_at(Merchant& merchant, const Market& market) {
 
 void MerchantTrade::pay(Merchant& merchant, int coins) {
     merchant.earnings += coins;
+    merchant.lifetime_earnings += coins;
     c_.money(merchant.owner, coins);
+    if (coins > 0) c_.paid(static_cast<int>(&merchant - c_.merchants.data()));
 }
 
 int MerchantTrade::offered(const Merchant& merchant) const {

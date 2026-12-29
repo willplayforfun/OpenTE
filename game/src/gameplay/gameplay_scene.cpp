@@ -62,9 +62,13 @@ GameplayScene::GameplayScene(SDL_Window* window,
       merchants_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       routes_(renderer, registry, session, view_sprites_, ui_manager_, messages_, audio, keys),
       windows_({registry, session, view_sprites_, messages_, audio}, ui_manager_),
-      combat_(registry, session, view_sprites_, audio)
+      combat_(registry, session, view_sprites_, audio),
+      graduation_(registry, session, view_sprites_, audio)
 {
     session_->set_combat_enabled(!g_disable_combat);
+    dev_tools_.on_ability_offered = [this](int merchant) {
+        return session_->offer_ability(merchant);
+    };
     dev_tools_.on_ambush = [this](int merchant) {
         return session_->force_encounter(merchant);
     };
@@ -222,7 +226,14 @@ void GameplayScene::announce_trade_events() {
             continue;
         }
         std::string text;
-        if (event.kind == sim::TradeEvent::Kind::Captured) {
+        if (event.kind == sim::TradeEvent::Kind::Graduated) {
+            text = registry_->text("uist.mess.grad",
+                                   "[1 character name] has gained an Ability: "
+                                   "[2 ability name]!");
+            ui::replace_token(text, "[1 character name]", merchant.name);
+            ui::replace_token(text, "[2 ability name]",
+                              registry_->ability(event.ability).name);
+        } else if (event.kind == sim::TradeEvent::Kind::Captured) {
             text = event.route.empty()
                        ? registry_->text("uist.mess.kidn",
                                          "[1 character name] has returned to your "
@@ -451,6 +462,7 @@ void GameplayScene::update_dialog_canvas() {
     const int height = static_cast<int>(std::ceil(win_h / scale - 0.001f));
     advances_.set_dialog_canvas(width, height);
     combat_.set_dialog_canvas(width, height);
+    graduation_.set_dialog_canvas(width, height);
 }
 
 SDL_Event GameplayScene::to_ui_coords(SDL_Event event) const {
@@ -507,6 +519,9 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
         if (combat_.dialog_open()) {
             update_dialog_canvas();
             combat_.handle_dialog_event(ui_event);
+        } else if (graduation_.dialog_open()) {
+            update_dialog_canvas();
+            graduation_.handle_dialog_event(ui_event);
         } else if (advances_.dialog_open()) {
             update_dialog_canvas();
             advances_.handle_dialog_event(ui_event);
@@ -651,7 +666,10 @@ void GameplayScene::update(float dt) {
     update_audio(dt);
     session_->set_combat_enabled(!g_disable_combat);
     if (!construction_.is_active()) session_->advance(dt * 1000.0);
-    if (!advances_.dialog_open() && !routes_.dialog_open()) combat_.update();
+    if (!advances_.dialog_open() && !routes_.dialog_open() && !graduation_.dialog_open())
+        combat_.update();
+    if (!advances_.dialog_open() && !routes_.dialog_open() && !combat_.dialog_open())
+        graduation_.update();
     announce_house_events();
     announce_events();
     messages_.update(dt);
@@ -777,6 +795,7 @@ void GameplayScene::render() {
     update_dialog_canvas();  // the window may have changed size
     advances_.render_dialog(renderer_, ui_manager_.fonts());
     routes_.render_dialog(renderer_, ui_manager_.fonts());
+    graduation_.render_dialog(renderer_, ui_manager_.fonts());
     combat_.render_dialog(renderer_, ui_manager_.fonts());
     SDL_RenderSetScale(renderer_, 1.0f, 1.0f);
 
@@ -858,6 +877,10 @@ void GameplayScene::update_hint() {
     // Whatever is on top of the map speaks first: a window, then the map's keys or
     // the side panel.
     std::string hint;
+    if (graduation_.dialog_open()) {
+        hud_ptr_->set_tooltip(graduation_.hint());
+        return;
+    }
     if (windows_.covers(ux, uy)) {
         hint = windows_.hint(ux, uy);
     } else if (const sim::ActiveEvent* event = event_under(ux, uy)) {
@@ -911,7 +934,8 @@ void GameplayScene::set_zoom_centered(float new_zoom) {
 void GameplayScene::render_hud_overlay(int screen_right, int screen_bottom) {
     const bool building = construction_.is_active();
     // The pop-ups that stop the clock say so too.
-    const bool popup = advances_.dialog_open() || combat_.dialog_open();
+    const bool popup = advances_.dialog_open() || combat_.dialog_open() ||
+                       graduation_.dialog_open();
     if (!building && !popup && !session_->paused()) return;
     render::BitmapFont* font = ui_manager_.fonts().get("sans", 24);
     if (!font) return;

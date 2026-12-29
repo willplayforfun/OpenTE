@@ -6,6 +6,7 @@
 #include <random>
 
 #include "data/building_id.h"
+#include "sim/abilities.h"
 #include "sim/starting_buildings.h"
 #include "sim/travel.h"
 #include "world/placement.h"
@@ -58,7 +59,8 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
     session->welcome_advances();
     session->economy_ = Economy(registry, settings.episode_id);
     session->economy_.set_player(session->human().number);
-    session->events_ = Events(registry, settings.episode_id);
+    session->events_ = Events(registry, settings.episode_id, settings.random_events,
+                              settings.historical_events);
     session->raise_bandits();
     for (int i = 0; i < session->world_.region_count(); ++i) {
         session->market_names_.emplace_back(registry);
@@ -114,7 +116,7 @@ void GameSession::find_home(int family) {
 void GameSession::advance(double real_ms) {
     // A question on screen stops the clock, as does an encounter.
     const auto stopped = [&] {
-        return held_ || encounter_shown_ || !encounters_.empty();
+        return held_ || encounter_shown_ || !encounters_.empty() || graduating();
     };
     if (paused_ || stopped()) return;
     animation_ms_ += real_ms;
@@ -301,8 +303,43 @@ MerchantTrade GameSession::trade() {
                          [this](const data::Transporter& type) {
                              return knows_transporter(type);
                          },
+                         [this](int merchant) { reward(merchant); },
                          tick_};
     return MerchantTrade(std::move(context));
+}
+
+void GameSession::reward(int merchant, bool whatever_earned) {
+    Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
+    const int gained =
+        consider_ability(m, *registry_, registry_->episode(episode_id_),
+                         m.owner == human().number, random_, whatever_earned);
+    if (gained < 0) return;
+    TradeEvent event{TradeEvent::Kind::Graduated, merchant, {}, {}};
+    event.ability = gained;
+    trade_events_.push_back(std::move(event));
+}
+
+std::optional<int> GameSession::graduating() const {
+    for (std::size_t i = 0; i < merchants_.size(); ++i)
+        if (!merchants_[i].offer.empty()) return static_cast<int>(i);
+    return std::nullopt;
+}
+
+void GameSession::choose_ability(int merchant, int ability) {
+    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
+    Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
+    if (std::find(m.offer.begin(), m.offer.end(), ability) == m.offer.end()) return;
+    m.abilities |= 1u << ability;
+    m.offer.clear();
+}
+
+bool GameSession::offer_ability(int merchant) {
+    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return false;
+    const Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
+    if (!m.offer.empty()) return false;
+    const std::uint32_t before = m.abilities;
+    reward(merchant, true);
+    return !m.offer.empty() || m.abilities != before;
 }
 
 const char* GameSession::check_route(const Route& route, const std::string& replacing) const {

@@ -21,13 +21,13 @@ constexpr std::array<const char*, 13> kAbilityIcons = {
     "path", "seam", "anim", "pion", "rive", "mili", "fami",
     "pric", "prio", "hone", "lead", "pers", "esca"};
 
+}  // namespace
+
 ui::AbilityEntry ability_entry(const data::DataRegistry& registry, int index) {
     const data::Ability& ability = registry.ability(index);
     return {std::string("ui.d_ui.abil.") + kAbilityIcons.at(static_cast<std::size_t>(index)),
             ability.name, ability.desc};
 }
-
-}  // namespace
 
 MerchantsController::MerchantsController(const data::DataRegistry& registry,
                                          sim::GameSession& session,

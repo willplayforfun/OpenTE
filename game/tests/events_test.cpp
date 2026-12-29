@@ -150,6 +150,21 @@ void soak(const data::DataRegistry& registry, const std::string& id,
               << " random events in 120 years, at most " << most << " at once\n";
 }
 
+/// A game with events turned off never has one start by itself, loaded or not.
+void test_turned_off(const data::DataRegistry& registry, const std::string& id) {
+    sim::NewGameSettings settings{id, 0, 1, 12345};
+    settings.random_events = false;
+    settings.historical_events = false;
+    auto started = sim::GameSession::start(registry, settings);
+    if (!started) {
+        check(false, id + ": could not start");
+        return;
+    }
+    auto session = sim::read_state(registry, sim::write_state(*started));
+    run(*session, registry.episode(id).ticks_per_year * 60);
+    check(session->take_event_notices().empty(), id + ": events happen though turned off");
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -162,6 +177,7 @@ int main(int argc, char* argv[]) {
 
     std::map<std::string, int> tally;
     for (const auto& [id, episode] : registry.episodes()) soak(registry, id, tally);
+    test_turned_off(registry, "ep06");
 
     // Every type starts, does its part and ends in some episode.
     for (const char* type :

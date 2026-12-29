@@ -54,6 +54,15 @@ target cargo and guards; see
 [merchants-plan.md](../implementation/merchants-plan.md) and
 [simulation.md](simulation.md) "Merchants".
 
+**Gaining abilities.** Each time a merchant is paid, its net earnings since it
+was hired (purchases, guards and transporters count against them; resetting the
+earnings readout does not) are compared with the episode's threshold for its
+next ability. It can have four, the one it was hired with included, and an
+episode without a list of abilities grants none. Two of the listed abilities it
+lacks are drawn at random and the player picks one; the game stands still until
+then. A single remaining one is given at once, with a message. A computer
+family's merchant takes the better ranked.
+
 ### Signposts, Beacons, Special Resources
 
 - **Signposts** link two regions: each names a `mate` signpost in the other.
