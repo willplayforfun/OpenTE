@@ -910,7 +910,9 @@ void GameplayScene::set_zoom_centered(float new_zoom) {
 
 void GameplayScene::render_hud_overlay(int screen_right, int screen_bottom) {
     const bool building = construction_.is_active();
-    if (!building && !session_->paused()) return;
+    // The pop-ups that stop the clock say so too.
+    const bool popup = advances_.dialog_open() || combat_.dialog_open();
+    if (!building && !popup && !session_->paused()) return;
     render::BitmapFont* font = ui_manager_.fonts().get("sans", 24);
     if (!font) return;
 

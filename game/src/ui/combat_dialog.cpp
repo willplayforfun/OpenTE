@@ -100,6 +100,7 @@ CombatDialog::Click CombatDialog::handle_event(const SDL_Event& event) {
 
 void CombatDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) const {
     if (!open_) return;
+    dim(renderer, {0, 0, canvas_.x, canvas_.y});
     const Rect window = at(kWindow);
     blit(renderer, *sprites_, "ui.a_ui.comb.back", window.x, window.y);
 

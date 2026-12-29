@@ -181,7 +181,7 @@ private:
     /// The radius of the hovered market, and the one an upgrade button offers.
     void render_market_radii();
     /// The large "Paused" notice at the bottom right, shown while the game is
-    /// paused or something is being placed. Placed from the bottom right corner
+    /// paused, a pop-up holds it or something is being placed. Placed from the bottom right corner
     /// of the view's screen, in canvas coordinates.
     void render_hud_overlay(int screen_right, int screen_bottom);
 
