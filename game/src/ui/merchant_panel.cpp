@@ -338,7 +338,14 @@ bool MerchantPanel::handle_event(const SDL_Event& e) {
             if (list.contains(x, y)) {
                 const int i = (y - list.y + route_scroll_.offset()) / kRouteRowH;
                 if (i < static_cast<int>(routes_.size())) {
-                    picked_route_ = routes_[static_cast<std::size_t>(i)];
+                    const std::string& route = routes_[static_cast<std::size_t>(i)];
+                    // A double-click embarks. Both clicks must be on the one
+                    // name: neighbouring names are close enough to count as two.
+                    if (e.button.clicks == 2 && route == picked_route_) {
+                        if (on_embark) on_embark(selected_, picked_route_);
+                        return true;
+                    }
+                    picked_route_ = route;
                     audio_->play(audio::Cue::ListRow);
                 }
             }
@@ -348,8 +355,15 @@ bool MerchantPanel::handle_event(const SDL_Event& e) {
                                    static_cast<int>(i)).contains(x, y))
                         picked_cargo_ = static_cast<int>(i);
         } else if (list_rect().contains(x, y)) {
-            for (std::size_t i = 0; i < roster_.size(); ++i)
-                if (line_rect(i).contains(x, y)) selected_ = roster_[i].merchant;
+            for (std::size_t i = 0; i < roster_.size(); ++i) {
+                if (!line_rect(i).contains(x, y)) continue;
+                // A double-click on a line opens its merchant's orders.
+                if (e.button.clicks == 2 && roster_[i].merchant == selected_)
+                    open_single(selected_);
+                else
+                    selected_ = roster_[i].merchant;
+                break;
+            }
         }
         return true;
     }

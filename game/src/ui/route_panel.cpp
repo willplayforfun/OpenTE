@@ -609,11 +609,16 @@ void RoutePanel::render_good(SDL_Renderer* renderer, FontCache& fonts, const Rou
         if (fill > 0) art(items + "demf", 54, 15, fill);
     }
 
-    draw_line(renderer, small, std::to_string(good.price), {row.x + 194, row.y, 36, 16},
-              good.price > good.base   ? kPaleBlue
-              : good.price < good.base ? kGold
-                                       : kWhite,
-              false, 1);
+    // Set against the coin, so that the digits line up down the list.
+    if (small) {
+        const std::string price = std::to_string(good.price);
+        const int width = small->measure_text(price.c_str());
+        draw_line(renderer, small, price, {row.x + 230 - width, row.y, width, 16},
+                  good.price > good.base   ? kPaleBlue
+                  : good.price < good.base ? kGold
+                                           : kWhite,
+                  false, 1);
+    }
     art("ui.a_ui.stdc.coin", 232, 3);
 }
 

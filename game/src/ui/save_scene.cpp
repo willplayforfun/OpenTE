@@ -244,7 +244,12 @@ bool SaveScene::handle_event(const SDL_Event& event) {
             const bool arrow = pressed_.part == Part::Up || pressed_.part == Part::Down;
             if (target == pressed_ && target.part != Part::None) {
                 if (target.part != Part::Row) audio_->button_up();
-                if (!arrow) activate(target);
+                // Double-clicking the selected save is the same as Load Game.
+                if (!saving() && target.part == Part::Row && target.index == selected_ &&
+                    event.button.clicks >= 2)
+                    activate({Part::Accept});
+                else if (!arrow)
+                    activate(target);
             }
             pressed_ = {};
             if (!confirm_.is_open()) hovered_ = hit(event.button.x, event.button.y);
