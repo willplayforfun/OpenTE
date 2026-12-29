@@ -384,17 +384,18 @@ int Events::resource_time(const Market& market, const data::Building& building,
 
 // --- What to show ----------------------------------------------------------------------
 
-std::vector<std::string> Events::on_market(const Market& market) const {
-    std::vector<std::string> types;
+std::vector<const ActiveEvent*> Events::on_market(const Market& market) const {
+    std::vector<const ActiveEvent*> found;
     for (const ActiveEvent& event : active_)
-        if (affects(event, market)) types.push_back(event.type);
-    return types;
+        if (affects(event, market)) found.push_back(&event);
+    return found;
 }
 
-std::vector<std::string> Events::on_building(const Market& market, const Member& member) const {
+std::vector<const ActiveEvent*> Events::on_building(const Market& market,
+                                                    const Member& member) const {
     const data::Building& building = registry_->building(member.id);
     const auto wanted = episode_->demand.find(data::building_tag(member.id));
-    std::vector<std::string> types;
+    std::vector<const ActiveEvent*> found;
     for (const ActiveEvent& event : active_) {
         if (!affects(event, market)) continue;
         const data::EventType& type = registry_->event(event.type);
@@ -414,17 +415,18 @@ std::vector<std::string> Events::on_building(const Market& market, const Member&
         } else if (building.type == "bpro") {
             touches = event.type == "stri";
         }
-        if (touches) types.push_back(event.type);
+        if (touches) found.push_back(&event);
     }
-    return types;
+    return found;
 }
 
-std::vector<std::string> Events::on_signpost(int region, const std::string& signpost) const {
-    std::vector<std::string> types;
+std::vector<const ActiveEvent*> Events::on_signpost(int region,
+                                                    const std::string& signpost) const {
+    std::vector<const ActiveEvent*> found;
     for (const ActiveEvent& event : active_)
         if (event.signpost == signpost || (event.type == "binv" && event.region == region))
-            types.push_back(event.type);
-    return types;
+            found.push_back(&event);
+    return found;
 }
 
 }  // namespace opente::sim

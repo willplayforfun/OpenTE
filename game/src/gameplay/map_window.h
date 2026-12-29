@@ -62,6 +62,8 @@ public:
     bool close_requested() const { return close_requested_ || gone(); }
     /// The hint for the thing at a point, "" if there is none.
     virtual std::string hint(int /*x*/, int /*y*/) const { return ""; }
+    /// What is happening, if a point is on one of the event icons; else "".
+    std::string event_hint(int x, int y) const;
     /// The radius the map is to show round the window's market, 0 for none.
     virtual int previewed_radius() const { return 0; }
 
@@ -105,9 +107,13 @@ protected:
     const world::PlacedBuilding* building() const;
 
     void draw_close_button(SDL_Renderer* renderer) const;
-    /// The types of the events acting on what the window shows: by default,
-    /// those that change what its building does.
-    virtual std::vector<std::string> event_types() const;
+    /// The events acting on what the window shows: by default, those that
+    /// change what its building does.
+    virtual std::vector<const sim::ActiveEvent*> shown_events() const;
+    /// Where the icon of the event at `index` of those is drawn; there is room
+    /// for `kEventSlots`.
+    static constexpr int kEventSlots = 3;
+    ui::Rect event_box(int index) const { return at(4 + index * 23, 12, 22, 22); }
     /// Their icons, at the top left.
     void draw_event_icons(SDL_Renderer* renderer) const;
     /// The title bar of the windows 256 wide.

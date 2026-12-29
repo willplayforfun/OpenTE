@@ -103,7 +103,8 @@ void MapWindows::close_all() {
 
 std::string MapWindows::hint(int x, int y) const {
     for (std::size_t i = windows_.size(); i-- > 0;) {
-        std::string text = windows_[i]->hint(x, y);
+        std::string text = windows_[i]->event_hint(x, y);
+        if (text.empty()) text = windows_[i]->hint(x, y);
         if (!text.empty()) return text;
     }
     return "";

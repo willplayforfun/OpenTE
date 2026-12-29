@@ -66,7 +66,7 @@ std::optional<SignpostWindow::Content> SignpostWindow::describe(
 
 SDL_Point SignpostWindow::size() const { return kSize; }
 
-std::vector<std::string> SignpostWindow::event_types() const {
+std::vector<const sim::ActiveEvent*> SignpostWindow::shown_events() const {
     return session_->events().on_signpost(place().region, content_.id);
 }
 

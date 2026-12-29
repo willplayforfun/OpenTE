@@ -2,10 +2,10 @@
 
 A building's set is `cher` when its `data.{}` record has the `cher` flag, else
 its culture set; the directory is the record's `look`, else the building id.
-Under it, `rot0/terr/pla0` (or `regi`) holds the image. A directory may also
-hold a *directory* named `pla0` (sprite metadata), so the image leaf is picked by
-kind. Buildings with several frames (farms, mines) keep them as numbered
-leaves inside that directory; frame 0 is used.
+Under it, `rot0/terr/pla0` (or `regi`) holds the image. Buildings with several
+frames (farms, mines) have a *directory* named `pla0` with numbered leaves, and
+their image at rest is frame 0. A tag may repeat, and then the first `pla0`
+counts.
 """
 from __future__ import annotations
 

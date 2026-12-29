@@ -91,11 +91,16 @@ public:
 
     // --- What to show ---
 
-    /// The types of the events on a market, oldest first.
-    std::vector<std::string> on_market(const Market& market) const;
-    /// The types of the events that change what a building does.
-    std::vector<std::string> on_building(const Market& market, const Member& member) const;
-    std::vector<std::string> on_signpost(int region, const std::string& signpost) const;
+    // These point into `active()`, so they hold only until the events next
+    // change.
+
+    /// The events on a market, oldest first.
+    std::vector<const ActiveEvent*> on_market(const Market& market) const;
+    /// The events that change what a building does.
+    std::vector<const ActiveEvent*> on_building(const Market& market,
+                                                const Member& member) const;
+    std::vector<const ActiveEvent*> on_signpost(int region,
+                                                const std::string& signpost) const;
 
 private:
     friend struct SaveCodec;

@@ -176,6 +176,13 @@ a straight stretch cardinally, a staircase diagonally. Confirming a canal also
 removes trees and other non-solid decoration on its tiles. Full rules:
 `pathway-construction-re.md` "Canals" in the RE project.
 
+### Which way a water building faces
+
+A building that stands in water has no rotate control. It turns by itself: to a
+side with open sea all along it (north, east, south, west, in that order), else
+to a side with some, else, for a River Port, to the canal it stands along. The
+pinned preview already shows the facing.
+
 ## Sound feedback
 
 Per [audio.md](audio.md), a "spend" sound cue plays on any successful
@@ -184,6 +191,6 @@ the local human player's transactions (matches the original's behavior).
 
 ## Open questions / RE gaps
 
-Listed at the end of `building-placement-re.md`: sprite rotations and the
-placing of episode-start signposts. Market membership is in
+Listed at the end of `building-placement-re.md`: the placing of episode-start
+signposts. Market membership is in
 [simulation.md](simulation.md).

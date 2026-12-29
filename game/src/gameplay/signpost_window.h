@@ -39,7 +39,7 @@ private:
 
     SDL_Point size() const override;
     bool gone() const override { return false; }
-    std::vector<std::string> event_types() const override;
+    std::vector<const sim::ActiveEvent*> shown_events() const override;
     Button button_at(int x, int y) const override;
     void click(const Button& button) override;
 

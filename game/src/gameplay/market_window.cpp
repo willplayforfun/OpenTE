@@ -369,9 +369,10 @@ void MarketWindow::draw_footer(SDL_Renderer* renderer, ui::FontCache& fonts,
     SDL_RenderSetClipRect(renderer, nullptr);
 }
 
-std::vector<std::string> MarketWindow::event_types() const {
+std::vector<const sim::ActiveEvent*> MarketWindow::shown_events() const {
     const sim::Market* shown = market();
-    return shown ? session_->events().on_market(*shown) : std::vector<std::string>{};
+    return shown ? session_->events().on_market(*shown)
+                 : std::vector<const sim::ActiveEvent*>{};
 }
 
 void MarketWindow::render(SDL_Renderer* renderer, ui::FontCache& fonts) const {

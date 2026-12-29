@@ -129,7 +129,7 @@ void MapWindow::draw_title(SDL_Renderer* renderer, ui::FontCache& fonts,
     draw_event_icons(renderer);
 }
 
-std::vector<std::string> MapWindow::event_types() const {
+std::vector<const sim::ActiveEvent*> MapWindow::shown_events() const {
     const world::PlacedBuilding* shown = building();
     if (!shown) return {};
     const sim::Economy& economy = session_->economy();
@@ -140,12 +140,23 @@ std::vector<std::string> MapWindow::event_types() const {
 }
 
 void MapWindow::draw_event_icons(SDL_Renderer* renderer) const {
-    constexpr int kX = 4, kY = 12, kSlot = 22, kSlots = 3, kArt = 18;
-    const std::vector<std::string> types = event_types();
-    for (int i = 0; i < kSlots && i < static_cast<int>(types.size()); ++i)
-        ui::blit(renderer, *sprites_, small_event_icon(types[static_cast<std::size_t>(i)]),
-                 bounds_.x + kX + i * (kSlot + 1) + (kSlot - kArt) / 2,
-                 bounds_.y + kY + (kSlot - kArt) / 2);
+    constexpr int kArt = 18;
+    const std::vector<const sim::ActiveEvent*> events = shown_events();
+    for (int i = 0; i < kEventSlots && i < static_cast<int>(events.size()); ++i) {
+        const ui::Rect box = event_box(i);
+        ui::blit(renderer, *sprites_,
+                 small_event_icon(events[static_cast<std::size_t>(i)]->type),
+                 box.x + (box.w - kArt) / 2, box.y + (box.h - kArt) / 2);
+    }
+}
+
+std::string MapWindow::event_hint(int x, int y) const {
+    if (gone()) return "";
+    const std::vector<const sim::ActiveEvent*> events = shown_events();
+    for (int i = 0; i < kEventSlots && i < static_cast<int>(events.size()); ++i)
+        if (event_box(i).contains(x, y))
+            return event_description(*registry_, *events[static_cast<std::size_t>(i)]);
+    return "";
 }
 
 }  // namespace opente::gameplay
