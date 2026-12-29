@@ -491,7 +491,9 @@ The economy constants are listed in [simulation.md](simulation.md) "Economy
 constants"; most come from the `game` table of `data.{}`. The clone collects
 them into `tables/config.json` with descriptive names so that a balance mod can
 change them. It also holds `demand_levels`, the least demand in coins a tick
-shown as each level of the demand window's pictures.
+shown as each level of the demand window's pictures, and the bandit constants
+`parley_factor`, `bandit_loot_kept`, `bandit_force_value` and
+`bandit_recovery_ticks`.
 
 ## Open questions / RE gaps
 

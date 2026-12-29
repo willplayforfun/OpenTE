@@ -209,16 +209,22 @@ void MerchantTrade::change_guards(Merchant& merchant, const Market& market,
     const auto charge = [&](const std::string& id) {
         pay(merchant, -2 * c_.map.registry.guard(id).cost);
     };
-    for (auto it = merchant.guards.begin(); it != merchant.guards.end();) {
-        const auto wanted = stop.guards.find(it->first);
+    // Those over the order's count go, the longest serving of a kind first.
+    std::map<std::string, int> held;
+    for (const std::string& id : merchant.guards) ++held[id];
+    for (const auto& [id, count] : held) {
+        const auto wanted = stop.guards.find(id);
         const int keep = wanted == stop.guards.end() ? 0 : wanted->second;
-        for (; it->second > keep; --it->second) charge(it->first);
-        it = it->second > 0 ? std::next(it) : merchant.guards.erase(it);
+        for (int have = count; have > keep; --have) {
+            merchant.guards.erase(
+                std::find(merchant.guards.begin(), merchant.guards.end(), id));
+            charge(id);
+        }
     }
     for (const auto& [id, count] : stop.guards) {
         if (!c_.economy.guard_price(market, id, c_.technologies)) continue;
-        for (int have = merchant.guards[id]; have < count; ++have) {
-            ++merchant.guards[id];
+        for (int have = held[id]; have < count; ++have) {
+            merchant.guards.push_back(id);
             charge(id);
         }
     }
@@ -345,13 +351,13 @@ bool MerchantTrade::complete(const Merchant& merchant, const Order& order) const
     if (!order.stop.transporter.empty() && order.stop.transporter != merchant.transporter &&
         has_depot(c_.map.registry, c_.map.episode, *market, order.stop.transporter))
         return false;
+    std::map<std::string, int> guards;
+    for (const std::string& id : merchant.guards) ++guards[id];
     for (const auto& [id, count] : order.stop.guards) {
-        const auto have = merchant.guards.find(id);
-        if ((have == merchant.guards.end() ? 0 : have->second) < count &&
-            c_.economy.guard_price(*market, id, c_.technologies))
+        if (guards[id] < count && c_.economy.guard_price(*market, id, c_.technologies))
             return false;
     }
-    for (const auto& [id, have] : merchant.guards) {
+    for (const auto& [id, have] : guards) {
         const auto wanted = order.stop.guards.find(id);
         if (have > (wanted == order.stop.guards.end() ? 0 : wanted->second)) return false;
     }

@@ -352,7 +352,7 @@ record.
 | `stri` strike | workshops halt |
 | `fami` famine | resource buildings making food take `spec` times as long |
 | `blig` / `quak` / `typh` | farms / mines / water buildings halt |
-| `patr` / `raid` | **Open** (bandits) |
+| `patr` / `raid` | the signpost's bandit force and chance of an encounter x `spec` (a patrol leaves none), while it lasts |
 
 ### What an event hits
 
@@ -381,17 +381,27 @@ A random region-scope event draws regions until one qualifies (none: no event):
 | `binv` | **Open** (needs two or more regions and a second, unidentified condition) |
 | others | nothing |
 
-**Open:** how random signpost events pick their signpost (with bandits).
+A random signpost event draws signposts until one has bandits.
 
 ## Bandit encounters
 
-Sometimes, when a merchant moves between regions, the game pauses and the player
-chooses to fight, flee or pay a ransom. A result follows: for example the
-merchant is captured and returned to headquarters without cargo, or beats the
-bandits and takes their money.
+A merchant of the player's setting out from a signpost may meet bandits. The
+clock stops and the player chooses to fight, parley (pay a bribe), flee or
+abandon the cargo. The rules are in `sim/combat.*` and `sim/encounters.cpp`.
 
-**Open:** the chance of an encounter, the odds and the full list of outcomes.
-Do not implement until these are established.
+- Bandits are about only with combat on, an episode that has land bandits and
+  more than one region.
+- Each signpost has a force, which starts at the episode's figure, grows with
+  what the bandits take, drops with each one killed and drifts back a step at a
+  time. The episode's chance figure, changed by patrols, raids and invasions,
+  is the percent chance of an encounter; at no force there is none.
+- The party is bought from the force: boats' signposts get the sea types.
+- A fight is fought out at once. Parley, flight and abandoning are one roll
+  each. The odds shown for a fight are a guide, not its real chance.
+- Parley is not offered when the bribe cannot be paid, nor abandoning with no
+  cargo or at sea.
+- A beaten merchant loses cargo and guards, pays a ransom and is back beside the
+  headquarters with the cheapest off-road transporter.
 
 ## Computer players
 

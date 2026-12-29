@@ -146,9 +146,8 @@ ui::RosterRow MerchantsController::roster_row(int index) const {
     for (ui::RouteIcon& unit : row.cargo) unit.mark = ui::GoodMark::Selling;
     const std::vector<ui::RouteIcon> held = goods(merchant.cargo);
     row.cargo.insert(row.cargo.end(), held.begin(), held.end());
-    for (const auto& [id, count] : merchant.guards)
-        row.guards.insert(row.guards.end(), static_cast<std::size_t>(count),
-                          {id, "ui.d_ui.guar." + id, registry_->guard(id).combat.name});
+    for (const std::string& id : merchant.guards)
+        row.guards.push_back({id, "ui.d_ui.guar." + id, registry_->guard(id).combat.name});
 
     row.carried_heading = registry_->text("merc.labl.onbo", "On the [1]:");
     ui::replace_token(row.carried_heading, "[1]",

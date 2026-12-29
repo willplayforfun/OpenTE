@@ -158,9 +158,8 @@ completeness but lower priority than Tiers 1-3.
 ### 12. Open market points
 
 The rules are specified in [simulation.md](../spec/simulation.md). Still marked
-**Open** there: bandit encounters, how random signpost events pick their
-signpost, the second condition for `binv`, and whether a redirected merchant
-loses cargo that no longer fits. **Status**: **Open**.
+**Open** there: the second condition for `binv`, and whether a redirected
+merchant loses cargo that no longer fits. **Status**: **Open**.
 
 ### 13. Opponent AI decision logic
 

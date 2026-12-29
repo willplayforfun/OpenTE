@@ -533,6 +533,11 @@ struct SaveCodec {
         nlohmann::json regions = nlohmann::json::array();
         for (const world::Region& region : s.world_.regions())
             regions.push_back(write_region(region));
+        nlohmann::json encounters = nlohmann::json::array();
+        for (const PendingEncounter& e : s.encounters_)
+            encounters.push_back({{"merchant", e.merchant},
+                                  {"signpost", e.signpost},
+                                  {"bandits", e.bandits}});
         nlohmann::json names = nlohmann::json::array();
         for (const MarketNames& n : s.market_names_)
             names.push_back({{"taken", n.taken_}, {"spare", n.spare_names_taken_}});
@@ -552,7 +557,9 @@ struct SaveCodec {
                 {"economy", write_economy(s.economy_)},
                 {"events", write_events(s.events_)},
                 {"merchants", s.merchants_},
-                {"trade_events", s.trade_events_}};
+                {"trade_events", s.trade_events_},
+                {"bandit_force", s.bandit_force_},
+                {"encounters", std::move(encounters)}};
     }
 
     static std::unique_ptr<GameSession> read(const data::DataRegistry& registry,
@@ -625,6 +632,24 @@ struct SaveCodec {
                     "a merchant is bound nowhere");
             require(registry.transporters().count(m.transporter) != 0,
                     "a transporter is unknown");
+            for (const std::string& guard : m.guards)
+                require(registry.guards().count(guard) != 0, "a guard is unknown");
+        }
+        // A signpost the save says nothing of has its usual force.
+        s->raise_bandits();
+        for (const auto& [id, force] : j.at("bandit_force").items())
+            if (s->bandit_force_.count(id)) force.get_to(s->bandit_force_[id]);
+        for (const nlohmann::json& saved : j.at("encounters")) {
+            PendingEncounter e;
+            saved.at("merchant").get_to(e.merchant);
+            saved.at("signpost").get_to(e.signpost);
+            saved.at("bandits").get_to(e.bandits);
+            require(s->find_merchant(e.merchant) != nullptr, "an encounter has no merchant");
+            require(s->bandit_force_.count(e.signpost) != 0, "an encounter is nowhere");
+            require(!e.bandits.empty(), "an encounter has no bandits");
+            for (const std::string& bandit : e.bandits)
+                require(registry.bandits().count(bandit) != 0, "a bandit is unknown");
+            s->encounters_.push_back(std::move(e));
         }
         for (const Route& route : s->routes_)
             for (const Stop& stop : route.stops)
@@ -652,6 +677,19 @@ const std::vector<SaveUpgrade>& save_upgrades() {
                                      {"chance", nullptr},
                                      {"last", ""},
                                      {"serial", 0}};
+         }},
+        // 4: bandits, and guards kept in the order they were hired, which older
+        // saves do not tell.
+        {3,
+         [](nlohmann::json& d) {
+             for (auto& merchant : d["state"]["merchants"]) {
+                 nlohmann::json guards = nlohmann::json::array();
+                 for (const auto& [id, count] : merchant["guards"].items())
+                     for (int i = 0; i < count.get<int>(); ++i) guards.push_back(id);
+                 merchant["guards"] = std::move(guards);
+             }
+             d["state"]["bandit_force"] = nlohmann::json::object();
+             d["state"]["encounters"] = nlohmann::json::array();
          }},
     };
     return upgrades;

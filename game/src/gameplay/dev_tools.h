@@ -15,6 +15,10 @@
 
 namespace opente::gameplay {
 
+/// The "Disable Combat" preference, set from the developer windows. It holds
+/// for every game until the program ends.
+inline bool g_disable_combat = false;
+
 /// The developer windows: episode and region switching, terrain and lighting
 /// controls, UI scale, zoom readout and a font test. Edits rendering settings
 /// directly; anything that changes the game goes through the callbacks.
@@ -47,6 +51,9 @@ public:
     /// Returns false if an event of the type can happen nowhere.
     std::function<bool(const std::string& type)> on_event_forced;
 
+    /// Brings bandits on a merchant. Returns false if none can be raised there.
+    std::function<bool(int merchant)> on_ambush;
+
     /// The merchant a left click on the map now sends there, if any.
     std::optional<int> merchant_to_send() const {
         return show_send_ ? send_merchant_ : std::nullopt;
@@ -77,6 +84,7 @@ private:
     std::optional<int> send_merchant_;  // index into `State::merchants`
     bool show_events_       = false;
     std::string event_result_;  // what came of the last event asked for
+    std::string ambush_result_;
     bool show_lighting_     = false;
     bool show_font_test_    = false;
     bool show_zoom_overlay_ = false;

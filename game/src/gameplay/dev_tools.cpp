@@ -62,6 +62,7 @@ void DevTools::render_main(const State& state) {
     if (ImGui::Button("Test advance pop-up...")) show_advance_ = true;
     if (ImGui::Button("Send a merchant...")) show_send_ = true;
     if (ImGui::Button("Start an event...")) show_events_ = true;
+    ImGui::Checkbox("Disable combat", &g_disable_combat);
     ImGui::Separator();
 
     if (ImGui::CollapsingHeader("Terrain")) render_terrain_section(state.terrain);
@@ -189,6 +190,9 @@ void DevTools::render_send(const State& state) {
     ImGui::Separator();
     ImGui::TextDisabled("Speed %d  Tile %d, %d%s", picked.speed, picked.tile.x, picked.tile.y,
                         picked.inside ? "  (inside)" : "");
+    if (ImGui::Button("Set bandits on it"))
+        ambush_result_ = on_ambush(*send_merchant_) ? "" : "No bandits to be had here.";
+    ImGui::TextWrapped("%s", ambush_result_.c_str());
     ImGui::TextWrapped("Transporter (changed free of charge):");
     for (const auto& [id, type] : state.registry.transporters()) {
         const data::TransporterEpisodeStats* stats = type.in_episode(state.episode_id);

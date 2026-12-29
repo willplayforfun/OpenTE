@@ -59,6 +59,7 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
     session->economy_ = Economy(registry, settings.episode_id);
     session->economy_.set_player(session->human().number);
     session->events_ = Events(registry, settings.episode_id);
+    session->raise_bandits();
     for (int i = 0; i < session->world_.region_count(); ++i) {
         session->market_names_.emplace_back(registry);
         populate(session->world_.region(i), registry, session->quotas(i),
@@ -111,11 +112,15 @@ void GameSession::find_home(int family) {
 }
 
 void GameSession::advance(double real_ms) {
-    if (paused_ || held_) return;
+    // A question on screen stops the clock, as does an encounter.
+    const auto stopped = [&] {
+        return held_ || encounter_shown_ || !encounters_.empty();
+    };
+    if (paused_ || stopped()) return;
     animation_ms_ += real_ms;
     pending_ms_ += real_ms * speed_ / kNormalSpeed;
     // At most two ticks a frame, so a long frame slows the game down.
-    for (int i = 0; i < 2 && !held_ && pending_ms_ >= kTickMs; ++i) {
+    for (int i = 0; i < 2 && !stopped() && pending_ms_ >= kTickMs; ++i) {
         pending_ms_ -= kTickMs;
         step();
     }
@@ -124,7 +129,7 @@ void GameSession::advance(double real_ms) {
     // Merchants move on their own, quicker beat, under the same limit.
     walk_ms_ = std::min(walk_ms_ + real_ms * speed_ / kNormalSpeed, 2 * kTickMs);
     const TravelMap map{world_, *registry_, episode_id_};
-    while (!held_ && walk_ms_ >= kStepMs) {
+    while (!stopped() && walk_ms_ >= kStepMs) {
         walk_ms_ -= kStepMs;
         for (Merchant& merchant : merchants_) travel_step(map, merchant);
     }
@@ -206,19 +211,24 @@ Hiring GameSession::hire_merchant(int candidate) {
     merchant.tile = {head->x, head->y};
     merchant.inside = Stay{head->x, head->y, head->width, head->height, {}};
     send_to(merchant, home_.region, *tile);
-    // The cheapest transporter of the episode that needs no pathway.
+    merchant.transporter = starting_transporter();
+    players_[human_].money -= price;
+    merchants_.push_back(std::move(merchant));
+    return Hiring::Hired;
+}
+
+std::string GameSession::starting_transporter() const {
+    std::string found;
     int cheapest = 0;
     for (const auto& [id, type] : registry_->transporters()) {
         const data::TransporterEpisodeStats* stats = type.in_episode(episode_id_);
         if (!stats || stats->path_type != "none") continue;
-        if (merchant.transporter.empty() || stats->cost < cheapest) {
-            merchant.transporter = id;
+        if (found.empty() || stats->cost < cheapest) {
+            found = id;
             cheapest = stats->cost;
         }
     }
-    players_[human_].money -= price;
-    merchants_.push_back(std::move(merchant));
-    return Hiring::Hired;
+    return found;
 }
 
 bool GameSession::buy_advance(const std::string& id) {
@@ -263,10 +273,15 @@ void GameSession::step() {
         events_.new_year(context, year());
     }
     events_.tick();
+    recover_bandits();
     const TravelMap map = travel_map();
-    for (Merchant& merchant : merchants_) {
+    for (std::size_t i = 0; i < merchants_.size(); ++i) {
+        Merchant& merchant = merchants_[i];
         merchants.follow_orders(merchant);
+        const bool crossing = !merchant.crossing.empty() && merchant.crossing_ticks >= 0;
         travel_tick(map, merchant);
+        if (!crossing && !merchant.crossing.empty() && merchant.crossing_ticks >= 0)
+            meet_bandits(static_cast<int>(i));
     }
     // Not yet here: game over after `endy`.
 }

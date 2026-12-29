@@ -56,7 +56,24 @@ std::optional<SignpostWindow::Content> SignpostWindow::describe(
                       type != registry.buildings().end() ? type->second.name : "");
     ui::replace_token(content.desc, "[2:region name]", here.name());
     ui::replace_token(content.desc, "[3:region name]", destination);
-    content.combat = registry.text("sign.labl.disa");  // there is no combat yet
+    const sim::GameSession& session = context.session;
+    if (session.bandits_about()) {
+        const sim::Events& events = session.events();
+        const int force = events.bandit_force(region, sign.id);
+        int total = 0;
+        for (const std::string& id : episode->second.bandits)
+            total += registry.bandit(id).force;
+        const int mean = total / static_cast<int>(episode->second.bandits.size());
+        const int presence = force < 1 ? 0 : entry->second.peril;
+        content.combat = registry.text("sign.labl.peri", "Bandit Presence: ") +
+                         registry.text(std::string("comb.qual.") +
+                                       sim::combat::presence_word(presence));
+        content.force = registry.text("sign.labl.forc", "Bandit Force: ") +
+                        registry.text(std::string("comb.qual.") +
+                                      sim::combat::force_word(force, mean));
+    } else {
+        content.combat = registry.text("sign.labl.disa", "(Combat disabled)");
+    }
     content.button = registry.text("sign.labl.swit");
     ui::replace_token(content.button, "[1:region name]", destination);
     content.mate = {mate->region, static_cast<int>(mate->point->x),
@@ -96,6 +113,8 @@ void SignpostWindow::render(SDL_Renderer* renderer, ui::FontCache& fonts) const 
             y += cell;
         }
         draw_centered(renderer, font, content_.combat, at(17, 96, 221, 19), kGold,
+                      kDarkShadow);
+        draw_centered(renderer, font, content_.force, at(17, 118, 221, 19), kGold,
                       kDarkShadow);
     }
 

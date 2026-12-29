@@ -27,8 +27,10 @@ add_library(opente_sim STATIC
     src/core/save_store.cpp
     src/data/registry.cpp
     src/sim/advances.cpp
+    src/sim/combat.cpp
     src/sim/construction.cpp
     src/sim/economy.cpp
+    src/sim/encounters.cpp
     src/sim/events.cpp
     src/sim/game_session.cpp
     src/sim/market.cpp
@@ -54,6 +56,9 @@ target_link_libraries(save_test PRIVATE opente_sim)
 add_executable(events_test EXCLUDE_FROM_ALL tests/events_test.cpp)
 target_link_libraries(events_test PRIVATE opente_sim)
 
+add_executable(combat_test EXCLUDE_FROM_ALL tests/combat_test.cpp)
+target_link_libraries(combat_test PRIVATE opente_sim)
+
 add_executable(opente
     src/main.cpp
     src/audio/audio_system.cpp
@@ -64,6 +69,7 @@ add_executable(opente
     src/gameplay/advances_controller.cpp
     src/gameplay/anim_script.cpp
     src/gameplay/building_hint.cpp
+    src/gameplay/combat_controller.cpp
     src/gameplay/commodity_hint.cpp
     src/gameplay/construction_controller.cpp
     src/gameplay/construction_mode.cpp
@@ -99,6 +105,7 @@ add_executable(opente
     src/ui/advance_dialog.cpp
     src/ui/advances_panel.cpp
     src/ui/build_menu.cpp
+    src/ui/combat_dialog.cpp
     src/ui/confirm_dialog.cpp
     src/ui/hud.cpp
     src/ui/main_menu_scene.cpp

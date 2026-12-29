@@ -4,6 +4,10 @@ Encounters for the player's merchants: signpost bandit forces, the encounter
 window, and the signpost events that change them. Computer families' merchants
 never meet bandits.
 
+**Status: built (stages 0 to 5).** Left: the owner's comparison of the window
+with the original. "Disable Combat" is a switch in the developer menu until
+there is a preferences screen.
+
 The behaviour comes from the research note `combat-re.md`. Its formulas, screen
 rectangles and message keys are not repeated here. Anything listed as **open**
 must be settled before the step that needs it; do not fill it in by guessing.

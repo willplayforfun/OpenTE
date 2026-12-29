@@ -51,7 +51,7 @@ struct Merchant {
     std::deque<Order> orders;     // what is left of this lap, next first
     std::deque<Hop> via;          // to call at before the next order's market
     std::map<std::string, int> cargo;   // goods carried, not counting those on offer
-    std::map<std::string, int> guards;  // guards with it, by kind
+    std::vector<std::string> guards;    // the kind of each guard, longest with it first
     int earnings = 0;             // gained less spent since last reset
     int region = 0;             // index in the world
     double x = 0;               // map position in tiles

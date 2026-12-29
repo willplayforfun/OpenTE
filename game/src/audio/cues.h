@@ -41,7 +41,8 @@ enum class Cue {
     CharacterEarned,
     HouseBuilt,
     HouseLost,
-    // Combat results.
+    // Combat: the window opening, then the results.
+    CombatMet,
     CombatWon,
     CombatBargained,
     CombatRanAway,

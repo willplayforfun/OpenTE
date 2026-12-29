@@ -52,6 +52,7 @@ struct EventContext {
     const std::set<std::string>& technologies;
     Random& random;
     int ticks_per_year = 1;
+    bool combat = true;  // without it, no event is about bandits
 };
 
 class Events {
@@ -88,6 +89,11 @@ public:
     /// takes when nothing is going on.
     int resource_time(const Market& market, const data::Building& building,
                       const std::string& good, int ticks) const;
+
+    /// How strong the bandits at a signpost are when nothing has strengthened or
+    /// thinned them, and the percent chance of meeting them.
+    int bandit_force(int region, const std::string& signpost) const;
+    int bandit_presence(int region, const std::string& signpost) const;
 
     // --- What to show ---
 

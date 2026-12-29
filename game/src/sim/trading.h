@@ -24,6 +24,7 @@ struct TradeEvent {
         Impatient,  // it has waited a long time at `market`
         Abandoned,  // it gave up `route`: `market` is out of reach
         Spent,      // it paid for a new transporter
+        Captured,   // bandits took it, and it is home again; `route` it was on
     };
     Kind kind = Kind::Spent;
     int merchant = 0;  // place in the list of merchants

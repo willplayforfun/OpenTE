@@ -14,7 +14,8 @@ public:
     struct Content {
         std::string title;   // the signpost's name
         std::string desc;    // sign.labl.desc
-        std::string combat;  // sign.labl.disa
+        std::string combat;  // how often bandits are met, or that they are not
+        std::string force;   // how strong they are; empty with none
         std::string button;  // sign.labl.swit
         Place mate;          // the signpost the button goes to
         std::string id;      // of the signpost

@@ -83,8 +83,12 @@ beside one (`cbns`), and pathways only cross a signpost of their own network
 (`0x521650`, the same rule as depots). The destination's name is drawn over each
 signpost; Shift-S hides it. The owner has checked the names (position, zoom,
 hiding) in game; the window, Escape handling and the signpost placement and
-pathway rules are not yet confirmed. Still to do: the bandit presence and force
-lines (no combat yet) and event icons.
+pathway rules are not yet confirmed. The window shows bandit presence and force.
+
+**Bandit encounters** are in ([combat-plan.md](combat-plan.md)): signpost
+forces, the rules, the encounter window, patrols and raids, and a "Disable
+combat" switch in the developer menu. Checked by `tests/combat_test.cpp`; the
+window has not yet been looked at or compared with the original.
 
 **Stages 2 and 3** (building and pathway placement) are implemented:
 legality, confirm flow, spawning, ground change, costs and starting money.

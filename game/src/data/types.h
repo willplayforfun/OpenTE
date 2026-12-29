@@ -576,6 +576,13 @@ struct EconomyConfig {
     int event_chance = 0;
     int event_chance_step = 0;
     int event_chance_max = 0;
+    // Bandits: what a bribe adds to the cargo's base price, the share of loot
+    // that does not strengthen them, the loot that makes one point of force and
+    // the ticks between the steps by which a signpost's force recovers.
+    float parley_factor = 0;
+    float bandit_loot_kept = 0;
+    float bandit_force_value = 0;
+    int bandit_recovery_ticks = 0;
 };
 
 inline void from_json(const nlohmann::json& j, EconomyConfig& c) {
@@ -596,6 +603,10 @@ inline void from_json(const nlohmann::json& j, EconomyConfig& c) {
     j.at("event_chance").get_to(c.event_chance);
     j.at("event_chance_step").get_to(c.event_chance_step);
     j.at("event_chance_max").get_to(c.event_chance_max);
+    j.at("parley_factor").get_to(c.parley_factor);
+    j.at("bandit_loot_kept").get_to(c.bandit_loot_kept);
+    j.at("bandit_force_value").get_to(c.bandit_force_value);
+    j.at("bandit_recovery_ticks").get_to(c.bandit_recovery_ticks);
 }
 
 }  // namespace opente::data

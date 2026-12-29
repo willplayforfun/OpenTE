@@ -228,7 +228,8 @@ bool Events::region_qualifies(EventContext& context, const std::string& type, in
         return has_in_market([](const data::Building& b) { return b.religion; });
     if (type == "fami") return good_available(context, "food");
     if (type == "binv")
-        return context.world.region_count() > 1 && has_land_bandits(*registry_, *episode_);
+        return context.combat && context.world.region_count() > 1 &&
+               has_land_bandits(*registry_, *episode_);
     if (type == "shor") return pick_shortage(context, region, aim);
     return true;
 }
@@ -279,7 +280,8 @@ std::optional<Events::Aim> Events::aim_at_random(EventContext& context,
         return std::nullopt;
     }
 
-    if (context.world.region_count() <= 1 || !has_land_bandits(*registry_, *episode_))
+    if (!context.combat || context.world.region_count() <= 1 ||
+        !has_land_bandits(*registry_, *episode_))
         return std::nullopt;
     std::vector<std::string> signs;
     for (const auto& [id, sign] : episode_->signs) signs.push_back(id);
@@ -418,6 +420,26 @@ std::vector<const ActiveEvent*> Events::on_building(const Market& market,
         if (touches) found.push_back(&event);
     }
     return found;
+}
+
+// Both are worked out afresh from the episode and what is running, so a signpost
+// is as it was again once its events are over.
+
+int Events::bandit_force(int region, const std::string& signpost) const {
+    int force = episode_->signs.at(signpost).force;
+    for (const ActiveEvent* event : on_signpost(region, signpost))
+        if (event->type == "patr" || event->type == "raid")
+            force = std::max(0, scaled(force, registry_->event(event->type).spec));
+    return force;
+}
+
+int Events::bandit_presence(int region, const std::string& signpost) const {
+    const data::Signpost& sign = episode_->signs.at(signpost);
+    int presence = sign.force >= 1 ? sign.peril : 0;
+    for (const ActiveEvent* event : on_signpost(region, signpost))
+        if (event->type == "patr" || event->type == "raid" || event->type == "binv")
+            presence = std::max(0, scaled(presence, registry_->event(event->type).spec));
+    return presence;
 }
 
 std::vector<const ActiveEvent*> Events::on_signpost(int region,

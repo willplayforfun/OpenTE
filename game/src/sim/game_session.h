@@ -4,6 +4,8 @@
 // families. It has no SDL in it; scenes are views over it.
 
 #include <cstdint>
+#include <deque>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -13,6 +15,7 @@
 
 #include "data/registry.h"
 #include "sim/advances.h"
+#include "sim/combat.h"
 #include "sim/economy.h"
 #include "sim/events.h"
 #include "sim/market_names.h"
@@ -54,6 +57,52 @@ enum class Hiring {
     NotOnOffer,  // no candidate picked, or not one of those on offer
     TooDear,
     NoRoom,      // nowhere to stand beside the headquarters
+};
+
+/// Bandits a merchant has run into, until the player has said what to do.
+struct PendingEncounter {
+    int merchant = 0;                  // place in the list of merchants
+    std::string signpost;              // the one it was leaving by
+    std::vector<std::string> bandits;  // the type of each, ids into the bandits table
+};
+
+/// What the player is shown of the pending encounter.
+struct EncounterView {
+    int merchant = 0;
+    std::string signpost;
+    std::string from_region;  // index-free names, for the sentence about where
+    std::string to_region;
+    std::string signpost_name;
+    combat::Group group;
+    std::vector<std::string> bandits;
+    int bribe = 0;
+    int fight_odds = 0;
+    int parley_odds = 0;
+    int flee_odds = 0;
+    int abandon_odds = 0;
+    bool can_parley = false;   // the family can pay the bribe
+    bool can_abandon = false;  // there is cargo, and it is not at sea
+};
+
+enum class CombatChoice { Fight, Parley, Flee, Abandon };
+
+enum class CombatOutcome {
+    Won,
+    Lost,
+    Bribed,
+    RefusedWon,   // the bribe was refused and the guards won
+    RefusedLost,  // the bribe was refused and the guards lost
+    GotAway,
+    Caught,
+};
+
+struct CombatReport {
+    CombatOutcome outcome = CombatOutcome::GotAway;
+    std::string merchant;  // name
+    std::string bandits;   // the type the party is called after
+    int coins = 0;         // won from the bandits
+    int bribe = 0;
+    int ransom = 0;
 };
 
 /// The human family's headquarters.
@@ -176,6 +225,20 @@ public:
     void drop_cargo(int merchant, const std::string& good, bool on_offer);
     std::vector<TradeEvent> take_trade_events();
 
+    // --- Bandit encounters. While one is pending the clock stands still. ---
+
+    /// Whether merchants can meet bandits at all: combat is on, the episode has
+    /// bandits on land and it has more than one region.
+    bool bandits_about() const;
+    void set_combat_enabled(bool enabled) { combat_enabled_ = enabled; }
+    /// The first pending encounter.
+    std::optional<EncounterView> encounter() const;
+    /// Answers it. Nothing if there is none, or the choice is not open.
+    std::optional<CombatReport> resolve_encounter(CombatChoice choice);
+    /// Brings bandits upon a merchant of the player's wherever it is, whatever
+    /// the chances. False if none can be raised. For the developer tools.
+    bool force_encounter(int merchant);
+
     // What the route editor offers. A route's stops are given with their
     // markets; `stop` is a place in them.
 
@@ -205,6 +268,8 @@ public:
     std::vector<AdvanceEvent> take_advance_events() { return advances_.take_events(); }
     /// While set, the clock stands still: a question is on screen.
     void hold_clock(bool held) { held_ = held; }
+    /// The same, for the encounter window while it shows how things went.
+    void hold_for_encounter(bool held) { encounter_shown_ = held; }
 
     /// PAUSE toggles; picking a speed also resumes.
     void set_speed(int code);
@@ -217,7 +282,7 @@ private:
     GameSession() = default;
     void step();
     EventContext event_context() {
-        return {world_, economy_, technologies_, random_, ticks_per_year_};
+        return {world_, economy_, technologies_, random_, ticks_per_year_, combat_enabled_};
     }
     TravelMap travel_map() const { return {world_, *registry_, episode_id_}; }
     /// Whether the human family may use a transporter in this episode.
@@ -225,6 +290,29 @@ private:
     /// Whether water, or a canal if `canals`, lies in a market's radius.
     bool water_in_radius(const MarketRef& market, bool canals) const;
     MerchantTrade trade();
+    /// The transporter a new merchant has: the cheapest that needs no pathway.
+    std::string starting_transporter() const;
+    /// Every signpost's force as the game starts.
+    void raise_bandits();
+    /// Every so often, each signpost's force moves a step back towards what it
+    /// is when left alone.
+    void recover_bandits();
+    /// Rolls for an encounter for a merchant setting out from a signpost.
+    void meet_bandits(int merchant);
+    bool raise_encounter(int merchant, const std::string& signpost);
+    int ransom_for(const Merchant& merchant) const;
+    std::vector<combat::Fighter> guard_party(const Merchant& merchant) const;
+    std::vector<combat::Fighter> bandit_party(const std::vector<std::string>& types) const;
+    std::vector<combat::Cargo> cargo_of(const Merchant& merchant) const;
+    int ability_bonus(const Merchant& merchant, int ability) const;
+    int flee_speed(const Merchant& merchant) const;
+    /// Whether a signpost takes boats.
+    bool at_sea(const std::string& signpost) const;
+    /// Fights it out; true if the guards won. A loss ends in capture.
+    bool fight_encounter(int& coins);
+    void strengthen_bandits(const std::string& signpost,
+                            const std::vector<combat::Cargo>& cargo, int coins);
+    void capture(int merchant);
     /// The building quotas of a region, by site group.
     std::vector<int> quotas(int region_index) const;
     /// Puts up what the advances that have just come into use allow.
@@ -250,6 +338,10 @@ private:
     std::vector<Merchant> merchants_;
     std::vector<Route> routes_;
     std::vector<TradeEvent> trade_events_;
+    std::map<std::string, int> bandit_force_;  // by signpost id
+    std::deque<PendingEncounter> encounters_;  // first to be answered first
+    bool combat_enabled_ = true;               // a preference; not saved
+    bool encounter_shown_ = false;
     std::size_t human_ = 0;
     Home home_;
 

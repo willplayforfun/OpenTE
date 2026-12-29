@@ -67,7 +67,7 @@ names clips, so giving a cue a sound is one line there.
 | State | Cues |
 |---|---|
 | Raised, no clip | `ShortcutDown`/`Up` (in the game, keys bound to an action that stands in for a button; see `input::KeyBindings`), `DropdownRow`, `ListRow`, `MessageDismissed` |
-| Clip, nothing raises it yet | `CharacterEarned` (call `map_event`), `CombatWon`/`Bargained`/`RanAway`/`Lost`, `SliderMoved` |
+| Clip, nothing raises it yet | `CharacterEarned` (call `map_event`), `SliderMoved` |
 | Neither | `ViewZoom` |
 
 `play_victory_music()` exists; nothing calls it and no track is assigned.

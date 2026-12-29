@@ -61,8 +61,13 @@ GameplayScene::GameplayScene(SDL_Window* window,
       advances_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       merchants_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       routes_(renderer, registry, session, view_sprites_, ui_manager_, messages_, audio, keys),
-      windows_({registry, session, view_sprites_, messages_, audio}, ui_manager_)
+      windows_({registry, session, view_sprites_, messages_, audio}, ui_manager_),
+      combat_(registry, session, view_sprites_, audio)
 {
+    session_->set_combat_enabled(!g_disable_combat);
+    dev_tools_.on_ambush = [this](int merchant) {
+        return session_->force_encounter(merchant);
+    };
     dev_tools_.on_episode_selected = [this](const std::string& id) { dev_episode_ = id; };
     dev_tools_.on_region_selected = [this](int index) { activate_region(index); };
     dev_tools_.on_zoom_selected = [this](float zoom) { set_zoom_centered(zoom); };
@@ -217,7 +222,22 @@ void GameplayScene::announce_trade_events() {
             continue;
         }
         std::string text;
-        if (event.kind == sim::TradeEvent::Kind::Impatient) {
+        if (event.kind == sim::TradeEvent::Kind::Captured) {
+            text = event.route.empty()
+                       ? registry_->text("uist.mess.kidn",
+                                         "[1 character name] has returned to your "
+                                         "headquarters.")
+                       : registry_->text("uist.mess.kidr",
+                                         "[1 character name] has returned to your "
+                                         "headquarters (formerly on route "
+                                         "\"[2 route name]\").");
+            // The two strings word their first placeholder differently.
+            const std::size_t open = text.find("[1");
+            const std::size_t close = text.find(']', open);
+            if (close != std::string::npos)
+                text.replace(open, close - open + 1, merchant.name);
+            ui::replace_token(text, "[2 route name]", event.route);
+        } else if (event.kind == sim::TradeEvent::Kind::Impatient) {
             text = registry_->text("uist.mess.mimp", "[1 character] is waiting at [2 market].");
             ui::replace_token(text, "[1 character]", merchant.name);
             ui::replace_token(text, "[2 market]", event.market);
@@ -427,8 +447,10 @@ void GameplayScene::update_dialog_canvas() {
     int win_w = 0, win_h = 0;
     SDL_GetWindowSize(window_, &win_w, &win_h);
     // Rounded up, so the dimming reaches the window edges.
-    advances_.set_dialog_canvas(static_cast<int>(std::ceil(win_w / scale - 0.001f)),
-                                static_cast<int>(std::ceil(win_h / scale - 0.001f)));
+    const int width = static_cast<int>(std::ceil(win_w / scale - 0.001f));
+    const int height = static_cast<int>(std::ceil(win_h / scale - 0.001f));
+    advances_.set_dialog_canvas(width, height);
+    combat_.set_dialog_canvas(width, height);
 }
 
 SDL_Event GameplayScene::to_ui_coords(SDL_Event event) const {
@@ -482,7 +504,10 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                            event.type == SDL_MOUSEBUTTONDOWN ||
                            event.type == SDL_MOUSEBUTTONUP;
         if (!input) return false;
-        if (advances_.dialog_open()) {
+        if (combat_.dialog_open()) {
+            update_dialog_canvas();
+            combat_.handle_dialog_event(ui_event);
+        } else if (advances_.dialog_open()) {
             update_dialog_canvas();
             advances_.handle_dialog_event(ui_event);
         } else {
@@ -624,7 +649,9 @@ void GameplayScene::update(float dt) {
     windows_.update(dt);
     construction_.update(dt);
     update_audio(dt);
+    session_->set_combat_enabled(!g_disable_combat);
     if (!construction_.is_active()) session_->advance(dt * 1000.0);
+    if (!advances_.dialog_open() && !routes_.dialog_open()) combat_.update();
     announce_house_events();
     announce_events();
     messages_.update(dt);
@@ -750,6 +777,7 @@ void GameplayScene::render() {
     update_dialog_canvas();  // the window may have changed size
     advances_.render_dialog(renderer_, ui_manager_.fonts());
     routes_.render_dialog(renderer_, ui_manager_.fonts());
+    combat_.render_dialog(renderer_, ui_manager_.fonts());
     SDL_RenderSetScale(renderer_, 1.0f, 1.0f);
 
     dev_tools_.render(renderer_, ui_manager_.fonts(),
