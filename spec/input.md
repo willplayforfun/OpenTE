@@ -39,7 +39,8 @@ placement) only runs if no widget claimed the event. This is the standard
 - **Pan**: arrow keys (continuous, while held) and/or edge-scroll (cursor
   near viewport edge) and middle-mouse-drag. All adjust
   `Camera::world_pixel_offset` ([rendering.md](rendering.md)).
-- **Zoom**: mouse wheel adjusts `Camera::zoom`, clamped per config.
+- **Zoom**: mouse wheel adjusts `Camera::zoom`, clamped per config. The
+  terrain under the cursor stays under the cursor.
 
 ## Keyboard
 

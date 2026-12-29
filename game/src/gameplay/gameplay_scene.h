@@ -107,7 +107,10 @@ private:
     }
     /// Centres the terrain view's camera on a tile.
     void center_on(int tx, int ty);
-    /// Re-zooms the camera to `new_zoom`, keeping the viewport center fixed.
+    /// Re-zooms the camera to `new_zoom`, keeping the terrain under `anchor`
+    /// (window pixels) where it is on screen.
+    void set_zoom_at(float new_zoom, render::Vec2 anchor);
+    /// `set_zoom_at` the viewport center.
     void set_zoom_centered(float new_zoom);
     void stop_panning();
 

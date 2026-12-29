@@ -599,8 +599,9 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
 
         case SDL_MOUSEWHEEL:
             if (event.wheel.y != 0) {
-                set_zoom_centered(camera_.zoom +
-                                  (event.wheel.y > 0 ? kZoomStep : -kZoomStep));
+                set_zoom_at(camera_.zoom + (event.wheel.y > 0 ? kZoomStep : -kZoomStep),
+                            {static_cast<float>(event.wheel.mouseX),
+                             static_cast<float>(event.wheel.mouseY)});
             }
             return true;
 
@@ -836,16 +837,18 @@ void GameplayScene::render_market_radii() {
     render::render_area_overlays(renderer_, camera_, active_terrain_renderer(), overlays);
 }
 
-void GameplayScene::set_zoom_centered(float new_zoom) {
-    float old_zoom = camera_.zoom;
+void GameplayScene::set_zoom_at(float new_zoom, render::Vec2 anchor) {
+    const float old_zoom = camera_.zoom;
     camera_.set_zoom(new_zoom);
-    float new_zoom_clamped = camera_.zoom;
+    // camera_.zoom is now the clamped value, so nothing moves at either limit.
+    camera_.world_pixel_offset.x += anchor.x / old_zoom - anchor.x / camera_.zoom;
+    camera_.world_pixel_offset.y += anchor.y / old_zoom - anchor.y / camera_.zoom;
+}
+
+void GameplayScene::set_zoom_centered(float new_zoom) {
     int win_w = 0, win_h = 0;
     SDL_GetWindowSize(window_, &win_w, &win_h);
-    float cx = win_w / 2.0f;
-    float cy = win_h / 2.0f;
-    camera_.world_pixel_offset.x += cx / old_zoom - cx / new_zoom_clamped;
-    camera_.world_pixel_offset.y += cy / old_zoom - cy / new_zoom_clamped;
+    set_zoom_at(new_zoom, {win_w / 2.0f, win_h / 2.0f});
 }
 
 void GameplayScene::render_hud_overlay(int screen_right, int screen_bottom) {
