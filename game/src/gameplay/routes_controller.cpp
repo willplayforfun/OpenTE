@@ -514,7 +514,7 @@ void RoutesController::save() {
         return;
     }
     // Only a route saved before can have merchants to tell of the change.
-    const bool existing = !saved_name_.empty();
+    const bool existing = !saved_name_.empty() && saved_name_ == draft_.name;
     saved_name_ = draft_.name;
     audio_->play(audio::Cue::RouteSaved);
     if (existing) say("rout.labl.savn", "tips");

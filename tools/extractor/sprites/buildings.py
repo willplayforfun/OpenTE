@@ -57,11 +57,13 @@ def _find_pla0(building_dir: DirNode,
             layer_dir = find_dir(building_dir, rot, layer)
             if layer_dir is None:
                 continue
-            entries = [c for c in layer_dir.children if c.tag == "pla0"]
-            for c in entries:
+            # A repeated tag means its first entry: where a frame directory
+            # comes before a single image, the image is its frame 0.
+            for c in layer_dir.children:
+                if c.tag != "pla0":
+                    continue
                 if c.kind == "leaf" and c.size > 16:
                     return c
-            for c in entries:
                 if c.dir is None:
                     continue
                 for frame in c.dir.children:

@@ -160,7 +160,8 @@ public:
     /// Why a route cannot be saved in place of the one now called `replacing`
     /// (empty for a new one): a `rout.labl` code, or nullptr if it can.
     const char* check_route(const Route& route, const std::string& replacing) const;
-    /// Saves a route. Returns nullptr, or why not.
+    /// Saves a route, over the one of its own name or else as a new one: saving
+    /// `replacing` under another name keeps both. Returns nullptr, or why not.
     const char* save_route(Route route, const std::string& replacing);
     /// Merchants on the route finish their lap and then stop.
     void delete_route(const std::string& name);

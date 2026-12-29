@@ -219,6 +219,34 @@ PlacedBuilding make_placed(const std::string& id, const data::Building& type, in
     return {id, x, y, type.footprint.width, type.footprint.height, type.exclusion_shape_id};
 }
 
+int facing(const Region& region, const data::Building& type, int x, int y) {
+    if (!type.aqua) return 0;
+
+    // The two tiles looked at beyond each side of the 2x2 footprint: north,
+    // east, south, west. The northern pair sits one tile to the west of the
+    // footprint's own columns.
+    constexpr int kBeyond[4][2][2] = {{{-1, -1}, {0, -1}},
+                                      {{2, 0}, {2, 1}},
+                                      {{1, 2}, {0, 2}},
+                                      {{-1, 1}, {-1, 0}}};
+    const auto sea = [&](int side, int i) {
+        const int tx = x + kBeyond[side][i][0], ty = y + kBeyond[side][i][1];
+        return region.contains(tx, ty) && region.is_open_sea(tx, ty);
+    };
+    // A side with sea all along it wins over one with sea on part of it.
+    for (int side = 0; side < 4; ++side)
+        if (sea(side, 0) && sea(side, 1)) return side;
+    for (int side = 0; side < 4; ++side)
+        if (sea(side, 0) || sea(side, 1)) return side;
+
+    if (depot_kind(type) != "cana") return 0;
+    const CanalSides canal = canal_sides(region, x, y);
+    if (canal.west) return 3;
+    if (canal.east) return 1;
+    if (canal.north) return 0;
+    return canal.south ? 2 : 0;
+}
+
 const char* check_placement(const Region& region, const BuildingTable& table,
                             const data::Building& type, int x, int y, int money) {
     if (type.build_cost > money) return "mone";

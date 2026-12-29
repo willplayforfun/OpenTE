@@ -17,6 +17,11 @@ using BuildingTable = std::map<std::string, data::Building>;
 /// The tiles a building of `type` at `(x, y)` would take up.
 PlacedBuilding make_placed(const std::string& id, const data::Building& type, int x, int y);
 
+/// Which way a building of `type` at `(x, y)` faces, 0-3 for north, east, south
+/// and west: a building that stands in water turns to the sea beside it, or else
+/// to the canal. Everything else faces 0.
+int facing(const Region& region, const data::Building& type, int x, int y);
+
 /// Returns nullptr if `type` may be built at `(x, y)` with `money` in hand,
 /// else the `uist.mess.<code>` key of the first failing check.
 const char* check_placement(const Region& region, const BuildingTable& table,

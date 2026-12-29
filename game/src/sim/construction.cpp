@@ -70,6 +70,7 @@ bool build(GameSession& session, const data::DataRegistry& registry, int region_
         return false;
     world::PlacedBuilding placed = world::make_placed(building_id, type, x, y);
     placed.owner = owner;
+    placed.rotation = world::facing(region, type, x, y);
     if (placed.radius != 0)
         placed.name = session.market_names(region_index)
                           .next(region, placed, city_reach(registry, region, placed));
@@ -85,7 +86,9 @@ const char* spawn_resource(GameSession& session, const data::DataRegistry& regis
     const data::Building& type = it->second;
     world::Region& region = session.world().region(region_index);
     if (const char* why = world::check_spawn(region, registry.buildings(), type, x, y)) return why;
-    put_up(region, registry, type, world::make_placed(building_id, type, x, y));
+    world::PlacedBuilding placed = world::make_placed(building_id, type, x, y);
+    placed.rotation = world::facing(region, type, x, y);
+    put_up(region, registry, type, std::move(placed));
     return nullptr;
 }
 

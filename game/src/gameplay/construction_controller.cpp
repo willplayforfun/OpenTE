@@ -359,7 +359,10 @@ std::optional<world::PlacedBuilding> ConstructionController::pinned_building() c
     if (mode_.phase() != ConstructionPhase::BuildingPinned) return std::nullopt;
     const auto type = registry_->buildings().find(mode_.selected_id());
     if (type == registry_->buildings().end()) return std::nullopt;
-    return world::make_placed(type->first, type->second, mode_.pinned_tx(), mode_.pinned_ty());
+    world::PlacedBuilding placed =
+        world::make_placed(type->first, type->second, mode_.pinned_tx(), mode_.pinned_ty());
+    placed.rotation = world::facing(region(), type->second, placed.x, placed.y);
+    return placed;
 }
 
 void ConstructionController::render(const render::Camera& camera,

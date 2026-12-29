@@ -311,7 +311,8 @@ const char* GameSession::save_route(Route route, const std::string& replacing) {
     refresh_markets();
     if (const char* refusal = check_route(route, replacing)) return refusal;
     for (Route& saved : routes_) {
-        if (replacing.empty() || saved.name != replacing) continue;
+        // Under a new name it is another route, and `replacing` stays as it was.
+        if (saved.name != route.name) continue;
         saved = std::move(route);
         return nullptr;
     }

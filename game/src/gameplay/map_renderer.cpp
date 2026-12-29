@@ -127,6 +127,8 @@ void MapRenderer::render_buildings(const TerrainView& view,
         for (const sim::Merchant* m : before[i]) render_merchant(view, *m);
         const world::PlacedBuilding& b = draws[i];
         std::string id = still_sprite_id(b);
+        // Some buildings look the same whichever way they face.
+        if (b.rotation && !sprites_->get(id)) id = kBuildingPrefix + b.id;
         if (const int frame = animation_frame(view.region_index, b, id); frame > 0)
             id += ".f" + std::to_string(frame);
         if (const render::AnchoredSprite* sprite = sprites_->get(id))
