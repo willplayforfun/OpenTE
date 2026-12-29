@@ -4,9 +4,10 @@ Encounters for the player's merchants: signpost bandit forces, the encounter
 window, and the signpost events that change them. Computer families' merchants
 never meet bandits.
 
-**Status: built (stages 0 to 5).** Left: the owner's comparison of the window
-with the original. "Disable Combat" is a switch in the developer menu until
-there is a preferences screen.
+**Status: built (stages 0 to 5).** The owner has checked the encounter and
+signpost windows in game. Whether there is combat is a preference kept with each game
+(`sim/preferences.h`). The developer menu changes it until the New Game screens
+offer the choice.
 
 The behaviour comes from the research note `combat-re.md`. Its formulas, screen
 rectangles and message keys are not repeated here. Anything listed as **open**
@@ -14,21 +15,16 @@ must be settled before the step that needs it; do not fill it in by guessing.
 
 ## Shape
 
-| New | Job |
+| File | Job |
 |---|---|
-| `sim/combat.*` | signpost state, parties, odds, the battle, the four choices; no SDL, takes plain values and a `Random` |
-| `sim/game_session.*` | rolls for an encounter, holds it until answered, applies what came of it |
-| `gameplay/combat_controller.*`, `ui/combat_dialog.*` | the window, after the pattern of the advance pop-up |
-| `tests/combat_test.cpp` | the rules, without game data or a window |
+| `sim/combat.*` | parties, odds, the battle, bribes and loot; takes plain values and a `Random` |
+| `sim/encounters.*` | each signpost's force, the roll for an encounter, the pending ones, and what comes of the player's choice |
+| `sim/game_session.*` | says when a merchant sets out, and applies the result: coins, guards, capture |
+| `gameplay/combat_controller.*`, `ui/combat_dialog.*` | the window, one of the scene's pop-ups (`gameplay/popup.h`) |
+| `tests/combat_test.cpp` | the rules alone, then encounters in a running game |
 
 A merchant setting out on a crossing is where the roll happens. The clock is
 held while the window is up, so the crossing does not run on.
-
-## Before starting
-
-The events work in progress adds `peril`, `force` and each episode's `bandits`
-to the extractor. Start after it is committed and build on those fields; do not
-add them twice.
 
 ## Stage 0: settle the last rules (research)
 
@@ -94,14 +90,6 @@ Needs the event scheduler.
 - On expiry restore the base force **first**, then the chance, so a patrolled
   route does not stay safe for good (decided by the owner; the original does).
 
-## Also to update
-
-`spec/simulation.md` "Bandit encounters", `implementation/spec-deviations.md`
-item 12, `implementation/roadmap.md`, `spec/audio.md` (the four combat cues get a
-caller), and the source map, including the patrol fix.
-
 ## Open
 
-- Whether to add a "Disable Combat" setting now. OpenTE has no preferences
-  screen to put it on.
 - A screenshot of the original window, for stage 4.

@@ -378,19 +378,20 @@ A random region-scope event draws regions until one qualifies (none: no event):
 | `typh` | an active water building |
 | `fami` | no regional condition (a food good must be available) |
 | `shor` | a good to be short of: a random available good with inputs, one of which the region supplies |
-| `binv` | **Open** (needs two or more regions and a second, unidentified condition) |
+| `binv` | no regional condition (bandits must be about; see "Bandit encounters") |
 | others | nothing |
 
-A random signpost event draws signposts until one has bandits.
+A random signpost event draws signposts until one has bandits; if bandits are not
+about, there is none.
 
 ## Bandit encounters
 
 A merchant of the player's setting out from a signpost may meet bandits. The
 clock stops and the player chooses to fight, parley (pay a bribe), flee or
-abandon the cargo. The rules are in `sim/combat.*` and `sim/encounters.cpp`.
+abandon the cargo. The rules are in `sim/combat.*` and `sim/encounters.*`.
 
-- Bandits are about only with combat on, an episode that has land bandits and
-  more than one region.
+- Bandits are about only with combat on (one of the game's preferences), an
+  episode that has land bandits and more than one region.
 - Each signpost has a force, which starts at the episode's figure, grows with
   what the bandits take, drops with each one killed and drifts back a step at a
   time. The episode's chance figure, changed by patrols, raids and invasions,

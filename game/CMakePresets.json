@@ -71,5 +71,29 @@
       "name": "macos-ninja",
       "configurePreset": "macos-ninja"
     }
+  ],
+  "testPresets": [
+    {
+      "name": "test-base",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "jobs": 3 }
+    },
+    {
+      "name": "windows-x64-release",
+      "inherits": "test-base",
+      "configurePreset": "windows-x64",
+      "configuration": "RelWithDebInfo"
+    },
+    {
+      "name": "linux-ninja",
+      "inherits": "test-base",
+      "configurePreset": "linux-ninja"
+    },
+    {
+      "name": "macos-ninja",
+      "inherits": "test-base",
+      "configurePreset": "macos-ninja"
+    }
   ]
 }

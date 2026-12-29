@@ -43,7 +43,7 @@ advance's), not yet the panel's last fixes. Missing: the panel's hover hints,
 computer families as buyers. `ep02.twhe` never arrives (its prerequisite is not
 in the episode).
 
-**Stage 4** (economy simulation) is under way. Done: the data
+**Stage 4** (economy simulation) is built. Done: the data
 (`tables/config.json`, building `demand_units`, historical and random events,
 population thresholds, window text from `Ini/`, farm and mine animation frames
 and scripts), and markets (`sim/market.*`, `sim/economy.*`): membership, goods
@@ -51,15 +51,10 @@ following the advances, building demand, obsolete goods, prices, resource
 buildings, workshops, the buyers' and sellers' queues and population; market
 names with their map labels; and the market window with upgrades, the farm and
 mine window and animation, the workshop window with line controls and purchase,
-and the demand window (`gameplay/*_window.*`). The owner has tried the market,
-farm and demand windows; the simulation as a whole has not been checked in play.
-Not yet in:
-
-- `inferior_to` in the market: its demand cap and demand arrow should not count
-  such a good once the newer one is available (the demand window already does).
-- Accumulated demand (used by the Price Gouging ability).
-- Event effects, including strikes on workshops, and event icons.
-- Merchant effects (Stage 5).
+and the demand window (`gameplay/*_window.*`). Outdated goods, accumulated
+demand, the merchants' effects on a market and the events (`sim/events.*`, with
+messages and icons) are in too. The owner has tried the market, farm and demand
+windows; the simulation as a whole has not been checked in play.
 
 [simulation.md](../spec/simulation.md) has the rules; settle any point it marks
 **Open** before implementing that point.
@@ -82,13 +77,16 @@ Placement refuses any building on a signpost (`over`) and a market or depot
 beside one (`cbns`), and pathways only cross a signpost of their own network
 (`0x521650`, the same rule as depots). The destination's name is drawn over each
 signpost; Shift-S hides it. The owner has checked the names (position, zoom,
-hiding) in game; the window, Escape handling and the signpost placement and
-pathway rules are not yet confirmed. The window shows bandit presence and force.
+hiding) and the window; Escape handling and the signpost placement and pathway
+rules are not yet confirmed. The window shows bandit presence and force.
 
 **Bandit encounters** are in ([combat-plan.md](combat-plan.md)): signpost
-forces, the rules, the encounter window, patrols and raids, and a "Disable
-combat" switch in the developer menu. Checked by `tests/combat_test.cpp`; the
-window has not yet been looked at or compared with the original.
+forces, the rules, the encounter window, patrols and raids. Checked by
+`tests/combat_test.cpp`; the owner has checked the encounter window in game.
+
+**Preferences** (`sim/preferences.h`: combat, random events, historical events)
+belong to each game and are saved with it. The developer menu changes them in the
+game being played; the New Game screens do not offer them yet.
 
 **Stages 2 and 3** (building and pathway placement) are implemented:
 legality, confirm flow, spawning, ground change, costs and starting money.
@@ -106,6 +104,32 @@ Build and run: VS Code tasks in `.vscode/tasks.json` (Windows, Linux).
 They need the `VCPKG_ROOT` environment variable to point at vcpkg. From a
 terminal on Linux, use the `linux-ninja` preset
 (`cmake --build game/build/linux-ninja`).
+
+### Tests
+
+The tests run the simulation without a window. They are not part of a normal
+build, and need extracted game data. In `game/`, after configuring:
+
+```
+cmake --build --preset windows-x64-release --target tests
+ctest --preset windows-x64-release
+```
+
+On Linux and macOS use the `linux-ninja` and `macos-ninja` presets. They all run
+at once and take about a minute and a half in a release build.
+
+| Test | Checks |
+|---|---|
+| `save_test` | a loaded game carries on exactly like the one saved, in every episode; save upgrades; the save folder; gaining abilities |
+| `events_test` | every type of event starts, does its part and ends; events over 120 years; events turned off |
+| `combat_test` | the combat rules; encounters in a running game, with combat on and off |
+| `market_test` | outdated goods; the demand a good gathers over time |
+
+They look for the data in the `game_data` folder beside the built game. If it is
+elsewhere, configure with `-DOPENTE_TEST_DATA=<path>`.
+
+`tests/support.h` has what they share. A new test is one more `opente_test(...)`
+line in `CMakeLists.txt`.
 
 ## Status
 

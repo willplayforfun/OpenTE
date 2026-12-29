@@ -51,14 +51,26 @@ add_library(opente_sim STATIC
 target_include_directories(opente_sim PUBLIC src)
 target_link_libraries(opente_sim PUBLIC nlohmann_json::nlohmann_json)
 
-add_executable(save_test EXCLUDE_FROM_ALL tests/save_test.cpp)
-target_link_libraries(save_test PRIVATE opente_sim)
+# The tests, built by the `tests` target and run by CTest. They need extracted
+# game data.
+enable_testing()
+set(OPENTE_TEST_DATA "${CMAKE_BINARY_DIR}/bin/game_data" CACHE PATH
+    "The game_data folder the tests run on")
+add_custom_target(tests)
 
-add_executable(events_test EXCLUDE_FROM_ALL tests/events_test.cpp)
-target_link_libraries(events_test PRIVATE opente_sim)
+function(opente_test name)
+    add_executable(${name} EXCLUDE_FROM_ALL tests/${name}.cpp)
+    target_link_libraries(${name} PRIVATE opente_sim)
+    add_dependencies(tests ${name})
+    add_test(NAME ${name} COMMAND ${name} "${OPENTE_TEST_DATA}")
+    set_tests_properties(${name} PROPERTIES
+        REQUIRED_FILES "${OPENTE_TEST_DATA}/manifest.json")
+endfunction()
 
-add_executable(combat_test EXCLUDE_FROM_ALL tests/combat_test.cpp)
-target_link_libraries(combat_test PRIVATE opente_sim)
+opente_test(save_test)
+opente_test(events_test)
+opente_test(combat_test)
+opente_test(market_test)
 
 add_executable(opente
     src/main.cpp

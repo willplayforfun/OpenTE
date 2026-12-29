@@ -149,8 +149,11 @@ public:
     /// nothing on offer.
     double living_standard(const Market& market) const;
     bool dwellings_want(const std::string& commodity) const;
+    /// Whether the market has a good that leaves this one outdated: buildings no
+    /// longer count as asking for it, though they still pay for it.
+    bool outdated(const Market& market, const std::string& commodity) const;
     /// Whether some building of the market asks for the good, or needs it to
-    /// make another.
+    /// make another. An outdated good counts only if it is needed for that.
     bool demanded(const Market& market, const std::string& commodity) const;
     /// Whether some building of the market makes the good.
     bool produced(const Market& market, const std::string& commodity) const;

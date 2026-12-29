@@ -408,10 +408,19 @@ bool Economy::dwellings_want(const std::string& commodity) const {
     return wanted != episode_->demand.end() && wanted->second.count(commodity) != 0;
 }
 
+bool Economy::outdated(const Market& market, const std::string& commodity) const {
+    const auto entry = episode_->commodities.find(commodity);
+    // A market's goods are the available ones.
+    return entry != episode_->commodities.end() && !entry->second.inferior_to.empty() &&
+           market.goods.count(entry->second.inferior_to) != 0;
+}
+
 bool Economy::demanded(const Market& market, const std::string& commodity) const {
+    const bool old = outdated(market, commodity);
     for (const Member& member : market.members) {
         const auto wanted = episode_->demand.find(data::building_tag(member.id));
-        if (wanted != episode_->demand.end() && wanted->second.count(commodity)) return true;
+        if (!old && wanted != episode_->demand.end() && wanted->second.count(commodity))
+            return true;
         // Or a workshop needs it for something.
         for (const Line& line : member.lines)
             for (const data::RecipeInput& input :
@@ -845,7 +854,8 @@ void Economy::add_demand(Tick& tick, Member& member) {
             continue;
         }
         MarketGood& good = found->second;
-        good.demand_cap_units += units;
+        // Buildings still pay for an outdated good, but add no room to save up.
+        if (!outdated(tick.market, id)) good.demand_cap_units += units;
         int& countdown = member.countdowns.emplace(id, demand.interval).first->second;
         if (idle) continue;
         if (countdown <= 1) {
