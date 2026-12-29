@@ -39,6 +39,10 @@ std::optional<std::vector<Tile>> find_path(const Region& region, Network network
 bool reaches_any(const Region& region, Network network, Tile start,
                  const std::vector<Tile>& targets);
 
+/// Which of `targets` a traveller on `network` can get to from `start`.
+std::vector<bool> reached(const Region& region, Network network, Tile start,
+                          const std::vector<Tile>& targets);
+
 /// The points to head for, in order, along a path from `find_path`. The last is
 /// the middle of the goal tile.
 std::vector<Point> waypoints(const Region& region, Network network, Tile start,

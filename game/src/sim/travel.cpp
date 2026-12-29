@@ -41,12 +41,6 @@ int speed_on(const TravelMap& map, const Merchant& m, world::Tile from, world::T
 
 // --- Places -------------------------------------------------------------
 
-/// A signpost's building category, which says who can use it.
-std::string signpost_category(const TravelMap& map, const world::SpecialPoint& sign) {
-    const auto it = map.registry.buildings().find(sign.culture + "." + sign.kind);
-    return it == map.registry.buildings().end() ? std::string() : it->second.category;
-}
-
 /// The market, depot or signpost on a tile that takes in this network, if any.
 /// A headquarters is not one: merchants only start inside it.
 std::optional<Stay> place_at(const TravelMap& map, int region, world::Tile tile,
@@ -232,6 +226,11 @@ void enter_tile(const TravelMap& map, Merchant& m, world::Tile tile) {
 world::Network network_of(const TravelMap& map, const std::string& transporter) {
     const auto* stats = map.registry.transporter_stats(transporter, map.episode);
     return stats ? world::network_for(stats->path_type) : world::Network::Ground;
+}
+
+std::string signpost_category(const TravelMap& map, const world::SpecialPoint& sign) {
+    const auto it = map.registry.buildings().find(sign.culture + "." + sign.kind);
+    return it == map.registry.buildings().end() ? std::string() : it->second.category;
 }
 
 void halt(Merchant& merchant) {

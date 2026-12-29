@@ -22,6 +22,15 @@ struct Destination {
     world::Tile tile;
 };
 
+/// A place to call at on the way round by depots: a market, or a signpost.
+struct Hop {
+    std::optional<MarketRef> market;
+    std::string signpost;  // if it is not a market
+    bool operator==(const Hop& o) const {
+        return market == o.market && signpost == o.signpost;
+    }
+};
+
 /// The place a merchant is inside: its footprint, and the signpost's id if it
 /// is one.
 struct Stay {
@@ -40,6 +49,7 @@ struct Merchant {
     std::uint32_t abilities = 0;  // one bit per ability index
     std::string route;            // the route it follows; empty for none
     std::deque<Order> orders;     // what is left of this lap, next first
+    std::deque<Hop> via;          // to call at before the next order's market
     std::map<std::string, int> cargo;   // goods carried, not counting those on offer
     std::map<std::string, int> guards;  // guards with it, by kind
     int earnings = 0;             // gained less spent since last reset

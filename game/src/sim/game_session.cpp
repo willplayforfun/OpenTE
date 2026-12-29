@@ -268,7 +268,11 @@ MerchantTrade GameSession::trade() {
                          [this](int family, int coins) {
                              if (Player* player = find_player(family)) player->money += coins;
                          },
-                         trade_events_, tick_};
+                         trade_events_,
+                         [this](const data::Transporter& type) {
+                             return knows_transporter(type);
+                         },
+                         tick_};
     return MerchantTrade(std::move(context));
 }
 

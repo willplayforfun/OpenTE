@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "data/building_id.h"
+#include "sim/shuttle.h"
 
 namespace opente::sim {
 
@@ -24,9 +25,18 @@ const world::PlacedBuilding* building_of(const TravelMap& map, const Market& mar
     return nullptr;
 }
 
-/// The tile of a building a traveller on `network` can stand on and leave from.
+}  // namespace
+
 world::Tile standing_tile(const world::Region& region, world::Network network,
                           const world::PlacedBuilding& b) {
+    if (network == world::Network::Deep || network == world::Network::Canal) {
+        for (int x = b.x; x < b.x + b.width; ++x)
+            for (int y = b.y; y < b.y + b.height; ++y)
+                if (region.is_open_sea(x, y)) return {x, y};
+        for (int x = b.x; x < b.x + b.width; ++x)
+            for (int y = b.y; y < b.y + b.height; ++y)
+                if (region.is_water(x, y) && region.sea_beside(x, y)) return {x, y};
+    }
     for (int y = b.y; y < b.y + b.height; ++y) {
         for (int x = b.x; x < b.x + b.width; ++x) {
             for (int dy = -1; dy <= 1; ++dy) {
@@ -41,8 +51,6 @@ world::Tile standing_tile(const world::Region& region, world::Network network,
     }
     return {b.x, b.y};
 }
-
-}  // namespace
 
 std::string market_name(const world::World& world, const data::DataRegistry& registry,
                         const Economy& economy, const MarketRef& market) {
@@ -133,7 +141,9 @@ int MerchantTrade::family_of(int number) const {
 }
 
 Order* MerchantTrade::order_at(Merchant& merchant, const Market& market) {
-    if (merchant.orders.empty() || market_of(c_.economy, merchant) != &market) return nullptr;
+    if (merchant.orders.empty() || !merchant.via.empty() ||
+        market_of(c_.economy, merchant) != &market)
+        return nullptr;
     Order& order = merchant.orders.front();
     const MarketRef here{market.region, market.x, market.y};
     return order.stop.market && *order.stop.market == here ? &order : nullptr;
@@ -157,8 +167,13 @@ void MerchantTrade::change_transporter(Merchant& merchant, const Market& market,
     if (stop.transporter.empty() || stop.transporter == merchant.transporter ||
         !has_depot(c_.map.registry, c_.map.episode, market, stop.transporter))
         return;
+    trade_in(merchant, market, stop.transporter);
+}
+
+void MerchantTrade::trade_in(Merchant& merchant, const Market& market,
+                             const std::string& transporter) {
     const data::DataRegistry& registry = c_.map.registry;
-    const auto* next = registry.transporter_stats(stop.transporter, c_.map.episode);
+    const auto* next = registry.transporter_stats(transporter, c_.map.episode);
     const auto* last = registry.transporter_stats(merchant.transporter, c_.map.episode);
     if (!next) return;
     // The old one is traded in for a little less than it cost.
@@ -170,7 +185,7 @@ void MerchantTrade::change_transporter(Merchant& merchant, const Market& market,
         c_.events.push_back({TradeEvent::Kind::Spent,
                              static_cast<int>(&merchant - c_.merchants.data()), {}, {}});
     }
-    merchant.transporter = stop.transporter;
+    merchant.transporter = transporter;
     halt(merchant);
     merchant.speed = 0;
 
@@ -385,8 +400,62 @@ void MerchantTrade::finish(Merchant& merchant) {
 void MerchantTrade::clear_orders(Merchant& merchant, bool staying) {
     take_back(merchant, staying);
     merchant.orders.clear();
+    merchant.via.clear();
     merchant.route.clear();
     halt(merchant);
+}
+
+void MerchantTrade::abandon(Merchant& merchant, const MarketRef& target) {
+    c_.events.push_back({TradeEvent::Kind::Abandoned,
+                         static_cast<int>(&merchant - c_.merchants.data()),
+                         market_name(c_.map.world, c_.map.registry, c_.economy, target),
+                         merchant.route});
+    clear_orders(merchant);
+}
+
+bool MerchantTrade::go_on(Merchant& merchant, const MarketRef& target) {
+    // Past the places it has got to.
+    while (!merchant.via.empty()) {
+        const Hop& hop = merchant.via.front();
+        const Market* here = market_of(c_.economy, merchant);
+        const bool there =
+            hop.market ? here && MarketRef{here->region, here->x, here->y} == *hop.market
+                       : merchant.inside && merchant.inside->signpost == hop.signpost;
+        if (!there) break;
+        merchant.via.pop_front();
+    }
+    const Hop next = merchant.via.empty() ? Hop{target, {}} : merchant.via.front();
+
+    if (const Market* here = market_of(c_.economy, merchant)) {
+        const std::string pick = pick_transporter(c_.map, c_.economy, c_.knows, *here, next,
+                                                  next.market ? *next.market : target);
+        if (!pick.empty() && pick != merchant.transporter) trade_in(merchant, *here, pick);
+    }
+
+    const world::Network network = network_of(c_.map, merchant.transporter);
+    int region = 0;
+    world::Tile tile;
+    const world::PlacedBuilding* place = nullptr;
+    if (next.market) {
+        place = stopping_place(c_.map, c_.economy, *next.market, merchant.transporter);
+        if (!place) return false;
+        region = next.market->region;
+        tile = standing_tile(c_.map.world.region(region), network, *place);
+    } else {
+        const auto sign = c_.map.world.find_signpost(next.signpost);
+        if (!sign) return false;
+        region = sign->region;
+        tile = world::tile_of(sign->point->x, sign->point->y);
+    }
+    if (merchant.region == region && merchant.tile == tile) {
+        merchant.inside = place ? Stay{place->x, place->y, place->width, place->height, {}}
+                                : Stay{tile.x, tile.y, 1, 1, next.signpost};
+        return true;
+    }
+    if (!can_travel(c_.map, network, merchant.region, merchant.tile, region, tile))
+        return false;
+    send_to(merchant, region, tile);
+    return true;
 }
 
 void MerchantTrade::follow_orders(Merchant& merchant) {
@@ -410,12 +479,17 @@ void MerchantTrade::follow_orders(Merchant& merchant) {
         const Market* here = market_of(c_.economy, merchant);
         if (here && here->region == target.region && here->x == target.x &&
             here->y == target.y) {
+            merchant.via.clear();
             if (!order.active || !complete(merchant, order)) return;
             finish(merchant);
             continue;
         }
         order.active = false;
         if (merchant.destination || !merchant.crossing.empty()) return;
+        if (!merchant.via.empty()) {
+            if (!go_on(merchant, target)) abandon(merchant, target);
+            return;
+        }
 
         const world::PlacedBuilding* place =
             stopping_place(c_.map, c_.economy, target, merchant.transporter);
@@ -429,12 +503,10 @@ void MerchantTrade::follow_orders(Merchant& merchant) {
         }
         if (!tile || !can_travel(c_.map, network, merchant.region, merchant.tile,
                                  target.region, *tile)) {
-            c_.events.push_back(
-                {TradeEvent::Kind::Abandoned,
-                 static_cast<int>(&merchant - c_.merchants.data()),
-                 market_name(c_.map.world, c_.map.registry, c_.economy, target),
-                 merchant.route});
-            clear_orders(merchant);
+            // Round by the depots, if there is a way.
+            auto hops = find_depot_route(c_.map, c_.economy, merchant, target);
+            if (hops) merchant.via = std::move(*hops);
+            if (!hops || !go_on(merchant, target)) abandon(merchant, target);
             return;
         }
         send_to(merchant, target.region, *tile);

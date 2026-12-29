@@ -115,6 +115,14 @@ the transporter, and the order's transporter and guards are in place or cannot
 be had. A merchant of the local player that has waited more than 2000 ticks
 (`game.mimp`) raises an "impatient" message, and the count starts again.
 
+**Depot search.** A merchant whose transporter cannot reach the next order's
+market goes round through markets with depots and signposts, by the shortest
+such chain over any kind of network. Leaving each market it changes to the
+fastest transporter for the best network linking it to the next place (rail,
+deep sea, canal, road, trail, open ground, in that order), among those the
+family can use whose depot is at the far end. It is not served at the markets it
+passes through.
+
 **Leaving.** The merchant takes its unsold units with it. A new route given by
 the player starts at once, cargo aboard.
 

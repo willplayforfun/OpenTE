@@ -105,18 +105,23 @@ This makes the feature playable.
 
 Done when a game can be played from hire to profit with no developer command.
 
-## Stage 6: transporters, depots and guards
+## Stage 6: transporters, depots and guards (built, checked by the owner)
 
 - Only transporters whose technology is known and whose depot is in the market.
 - Changing costs `new - (old - trunc(old * 0.10))`; the merchant moves to the
   depot building.
 - When the current transporter cannot reach the next market, go through depots,
   changing at each to the fastest usable transporter for that leg.
-- Hiring and dropping guards to match the order. The research notes show each
-  costing twice the listed price; **open** until seen in the game.
-- **Open:** how the depot search compares alternative chains.
+- Hiring and dropping guards to match the order, each costing twice the listed
+  cost.
+- The chain chosen is the shortest by distance, over every kind of network.
+  Where no transporter to be had can make one of its legs, the merchant gives
+  up the route.
 
-Done when a route across water works with a land transporter at both ends.
+The route editor offers only markets the stop's transporter reaches directly, so
+a water leg of a route is still a ship's. The depot search is for a merchant who
+is somewhere its transporter cannot get out of, for example one sent on foot to
+a route that starts overseas.
 
 ## Later
 

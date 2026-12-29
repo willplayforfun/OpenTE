@@ -34,6 +34,7 @@ add_library(opente_sim STATIC
     src/sim/market_names.cpp
     src/sim/merchant.cpp
     src/sim/save_game.cpp
+    src/sim/shuttle.cpp
     src/sim/starting_buildings.cpp
     src/sim/trading.cpp
     src/sim/travel.cpp

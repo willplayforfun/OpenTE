@@ -153,8 +153,17 @@ static void from_json(const nlohmann::json& j, Stay& s) {
     j.at("signpost").get_to(s.signpost);
 }
 
+static void to_json(nlohmann::json& j, const Hop& h) {
+    j = {{"market", optional_json(h.market)}, {"signpost", h.signpost}};
+}
+static void from_json(const nlohmann::json& j, Hop& h) {
+    h.market = optional_of<MarketRef>(j.at("market"));
+    j.at("signpost").get_to(h.signpost);
+}
+
 static void to_json(nlohmann::json& j, const Merchant& m) {
-    j = {{"name", m.name},
+    j = {{"via", m.via},
+         {"name", m.name},
          {"owner", m.owner},
          {"roster_index", m.roster_index},
          {"transporter", m.transporter},
@@ -189,6 +198,7 @@ static void from_json(const nlohmann::json& j, Merchant& m) {
     j.at("abilities").get_to(m.abilities);
     j.at("route").get_to(m.route);
     j.at("orders").get_to(m.orders);
+    j.at("via").get_to(m.via);
     j.at("cargo").get_to(m.cargo);
     j.at("guards").get_to(m.guards);
     j.at("earnings").get_to(m.earnings);
@@ -565,9 +575,14 @@ struct SaveCodec {
 };
 
 const std::vector<SaveUpgrade>& save_upgrades() {
-    // None yet: version 1 is the first. A later entry reads, for example,
-    //   {1, [](nlohmann::json& d) { d["state"]["new_field"] = 0; }},
-    static const std::vector<SaveUpgrade> upgrades;
+    static const std::vector<SaveUpgrade> upgrades = {
+        // 2: merchants travelling round by depots.
+        {1,
+         [](nlohmann::json& d) {
+             for (auto& merchant : d["state"]["merchants"])
+                 merchant["via"] = nlohmann::json::array();
+         }},
+    };
     return upgrades;
 }
 

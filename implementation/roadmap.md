@@ -9,9 +9,10 @@ to the RE-side roadmap for context).
 
 ## Handoff (2026-12-28)
 
-**Next:** merchants, stage 6 ([merchants-plan.md](merchants-plan.md)): depot
-search, so a route can cross water. Trading and the route editor (stages 4 and
-5) are built; the owner has not yet checked them in the game.
+**Merchants:** stages 1 to 6 of [merchants-plan.md](merchants-plan.md) are
+built, and the owner has checked trading, the route editor and the depot search
+in the game. What remains is in that plan's "Later"; the next step is not yet
+chosen.
 
 **Game data:** when the game reports a `format_version` mismatch, run the
 extractor again.

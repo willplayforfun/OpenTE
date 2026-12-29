@@ -35,6 +35,11 @@ struct TradeEvent {
 std::string market_name(const world::World& world, const data::DataRegistry& registry,
                         const Economy& economy, const MarketRef& market);
 
+/// The tile of a building a traveller on `network` stands on: for ships a sea
+/// tile, or failing that water beside the sea; otherwise one it can leave from.
+world::Tile standing_tile(const world::Region& region, world::Network network,
+                          const world::PlacedBuilding& building);
+
 /// Whether a market has the depot a transporter needs.
 bool has_depot(const data::DataRegistry& registry, const std::string& episode,
                const Market& market, const std::string& transporter);
@@ -66,6 +71,8 @@ struct TradeContext {
     /// Gives a family money, or takes it if `coins` is negative.
     std::function<void(int family, int coins)> money;
     std::vector<TradeEvent>& events;
+    /// Whether the human family can use a transporter.
+    std::function<bool(const data::Transporter&)> knows;
     long long now = 0;  // the game's tick
 };
 
@@ -101,6 +108,14 @@ private:
     void finish(Merchant& merchant);
     void take_back(Merchant& merchant, bool staying = false);
     void change_transporter(Merchant& merchant, const Market& market, const Stop& stop);
+    /// Trades the merchant's transporter in for another and moves it to where
+    /// that one waits.
+    void trade_in(Merchant& merchant, const Market& market, const std::string& transporter);
+    /// Sets a merchant off towards the next place on its way to `target`,
+    /// changing transporter if it is at a market. False if it cannot get there.
+    bool go_on(Merchant& merchant, const MarketRef& target);
+    /// Gives up the route because `target` is out of reach.
+    void abandon(Merchant& merchant, const MarketRef& target);
     void change_guards(Merchant& merchant, const Market& market, const Stop& stop);
 
     TradeContext c_;

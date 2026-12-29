@@ -206,6 +206,35 @@ bool reaches_any(const Region& region, Network network, Tile start,
     return false;
 }
 
+std::vector<bool> reached(const Region& region, Network network, Tile start,
+                          const std::vector<Tile>& targets) {
+    const int width = region.width();
+    std::vector<bool> found(targets.size());
+    for (std::size_t t = 0; t < targets.size(); ++t) found[t] = targets[t] == start;
+    std::vector<bool> seen(static_cast<std::size_t>(width) * region.height());
+    std::vector<Tile> frontier{start};
+    seen[static_cast<std::size_t>(start.y * width + start.x)] = true;
+    while (!frontier.empty()) {
+        const Tile at = frontier.back();
+        frontier.pop_back();
+        for (int dir = 0; dir < 8; ++dir) {
+            const Tile next{at.x + kDx[dir], at.y + kDy[dir]};
+            if (!region.contains(next.x, next.y)) continue;
+            // A goal may be stepped onto where the way does not go on.
+            for (std::size_t t = 0; t < targets.size(); ++t)
+                if (!found[t] && targets[t] == next &&
+                    can_step(region, network, at, next, dir, at == start, true))
+                    found[t] = true;
+            const std::size_t i = static_cast<std::size_t>(next.y * width + next.x);
+            if (seen[i] || !can_step(region, network, at, next, dir, at == start, false))
+                continue;
+            seen[i] = true;
+            frontier.push_back(next);
+        }
+    }
+    return found;
+}
+
 std::vector<Point> waypoints(const Region& region, Network network, Tile start,
                              const std::vector<Tile>& path) {
     std::vector<Point> points;  // goal first
