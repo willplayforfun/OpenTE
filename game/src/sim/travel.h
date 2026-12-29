@@ -24,6 +24,9 @@ world::Network network_of(const TravelMap& map, const std::string& transporter);
 /// A signpost's building category, which says who can use it.
 std::string signpost_category(const TravelMap& map, const world::SpecialPoint& sign);
 
+/// Roughly how far apart two tiles are, going straight and diagonally.
+double distance_between(world::Tile a, world::Tile b);
+
 /// Sends a merchant to a tile of any region, dropping where it was going. It
 /// sets off on the next tick.
 void send_to(Merchant& merchant, int region, world::Tile tile);

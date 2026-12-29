@@ -15,16 +15,17 @@
 #include "core/scene.h"
 #include "data/registry.h"
 #include "gameplay/advances_controller.h"
-#include "gameplay/construction_controller.h"
 #include "gameplay/combat_controller.h"
-#include "gameplay/graduation_controller.h"
+#include "gameplay/construction_controller.h"
 #include "gameplay/dev_tools.h"
 #include "gameplay/episode_map_view.h"
+#include "gameplay/graduation_controller.h"
 #include "gameplay/map_labels.h"
 #include "gameplay/map_renderer.h"
 #include "gameplay/map_windows.h"
 #include "gameplay/merchants_controller.h"
 #include "gameplay/message_stack.h"
+#include "gameplay/popup.h"
 #include "gameplay/region_map_view.h"
 #include "gameplay/routes_controller.h"
 #include "gameplay/side_panel.h"
@@ -108,6 +109,10 @@ private:
     TerrainView terrain_view() const {
         return {active_region(), active_region_index_, active_terrain_renderer(), camera_};
     }
+    SDL_Point window_size() const;
+    /// The point of the world in the middle of the window.
+    render::Vec2 camera_center() const;
+    void set_camera_center(render::Vec2 at);
     /// Centres the terrain view's camera on a tile.
     void center_on(int tx, int ty);
     /// Re-zooms the camera to `new_zoom`, keeping the terrain under `anchor`
@@ -124,7 +129,7 @@ private:
 
     void update_ui_layout();                       // follows the window size
     float view_scale() const;                      // of the current view's canvas
-    void update_dialog_canvas();                   // tells the pop-up that canvas's size
+    SDL_Point canvas_size(float scale) const;      // of a canvas that covers the window
     SDL_Event to_ui_coords(SDL_Event event) const;  // mouse positions onto the canvas
     /// Where a tile is drawn on the UI canvas, in the terrain view.
     SDL_Point canvas_position(int tx, int ty) const;
@@ -138,11 +143,10 @@ private:
     void show_side_panel(std::string mode);
     /// The right edge of whichever side panel is open, 0 if none.
     int panel_right() const;
-    /// Whether a question is up, which holds everything else.
-    bool question_open() const {
-        return advances_.dialog_open() || routes_.dialog_open() || combat_.dialog_open() ||
-               graduation_.dialog_open();
-    }
+    /// The pop-up that is open, or null. While there is one it holds everything
+    /// else.
+    Popup* open_popup() const;
+    bool question_open() const { return open_popup() != nullptr; }
     /// Opens the window of the signpost drawn at a screen position, if any.
     bool open_signpost_window_at(SDL_Point screen);
     /// Opens the window of the building drawn at a screen position, if any.
@@ -182,8 +186,8 @@ private:
     void play_region_music();
     /// The radius of the hovered market, and the one an upgrade button offers.
     void render_market_radii();
-    /// The large "Paused" notice at the bottom right, shown while the game is
-    /// paused, a pop-up holds it or something is being placed. Placed from the bottom right corner
+    /// The large "Paused" notice, shown while the game is paused, a pop-up holds
+    /// it or something is being placed. It is placed from the bottom right corner
     /// of the view's screen, in canvas coordinates.
     void render_hud_overlay(int screen_right, int screen_bottom);
 
@@ -229,6 +233,8 @@ private:
                                                  {"rout", &routes_},
                                                  {"cons", &construction_},
                                                  {"tech", &advances_}}};
+    /// The first that has something to ask is opened.
+    const std::array<Popup*, 4> popups_{&combat_, &graduation_, &advances_, &routes_};
 
     bool pan_left_  = false;
     bool pan_right_ = false;

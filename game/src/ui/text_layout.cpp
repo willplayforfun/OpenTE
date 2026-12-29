@@ -103,4 +103,23 @@ void replace_token(std::string& text, const std::string& token,
     if (at != std::string::npos) text.replace(at, token.size(), value);
 }
 
+std::string fill_placeholders(const std::string& text, const std::vector<std::string>& values) {
+    std::string out;
+    std::size_t from = 0;
+    while (true) {
+        const std::size_t open = text.find('[', from);
+        const std::size_t close =
+            open == std::string::npos ? std::string::npos : text.find(']', open);
+        if (close == std::string::npos) break;
+        out.append(text, from, open - from);
+        const int number = text[open + 1] - '0';
+        if (number >= 1 && number <= static_cast<int>(values.size()))
+            out += values[static_cast<std::size_t>(number - 1)];
+        else
+            out.append(text, open, close - open + 1);
+        from = close + 1;
+    }
+    return out.append(text, from, std::string::npos);
+}
+
 }  // namespace opente::ui

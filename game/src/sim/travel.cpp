@@ -7,16 +7,11 @@
 #include <set>
 #include <vector>
 
+#include "sim/abilities.h"
+
 namespace opente::sim {
 
 namespace {
-
-// Indices into the abilities table.
-constexpr int kPathfinding = 0;
-constexpr int kSeamanship = 1;
-constexpr int kAnimalHusbandry = 2;
-constexpr int kPioneering = 3;
-constexpr int kRiverPilot = 4;
 
 /// How far one movement step goes at a speed of 100, in tiles.
 constexpr double kFullSpeedStep = 0.375;
@@ -30,7 +25,7 @@ int speed_on(const TravelMap& map, const Merchant& m, world::Tile from, world::T
     const data::TransporterEpisodeStats* stats = type.in_episode(map.episode);
     if (!stats) return 0;
     const auto bonus = [&](int ability) {
-        return (m.abilities & (1u << ability)) ? map.registry.ability(ability).bonus : 0;
+        return ability_bonus(map.registry, m, ability);
     };
     const world::SpeedBonuses bonuses{bonus(kPathfinding), bonus(kPioneering),
                                       bonus(kRiverPilot), bonus(kSeamanship),
@@ -56,8 +51,7 @@ std::optional<Stay> place_at(const TravelMap& map, int region, world::Tile tile,
         if (type == map.registry.buildings().end()) continue;
         const data::Building& building = type->second;
         const bool market = building.type == "mark" && network == world::Network::Ground;
-        const bool depot = building.type == "bdep" && building.category != "none" &&
-                           world::accepts(building.category, network);
+        const bool depot = building.is_depot() && world::accepts(building.category, network);
         if (market || depot) return Stay{b.x, b.y, b.width, b.height, {}};
     }
     return std::nullopt;
@@ -133,12 +127,6 @@ int crossings_needed(const TravelMap& map, const Crossing& first, int target,
         }
     }
     return -1;
-}
-
-/// Roughly how far apart two tiles are, going straight and diagonally.
-double distance_between(world::Tile a, world::Tile b) {
-    const int dx = std::abs(a.x - b.x), dy = std::abs(a.y - b.y);
-    return std::max(dx, dy) + 0.414 * std::min(dx, dy);
 }
 
 /// The signpost to head for on the way to another region.
@@ -222,6 +210,11 @@ void enter_tile(const TravelMap& map, Merchant& m, world::Tile tile) {
 }
 
 }  // namespace
+
+double distance_between(world::Tile a, world::Tile b) {
+    const int dx = std::abs(a.x - b.x), dy = std::abs(a.y - b.y);
+    return std::max(dx, dy) + 0.414 * std::min(dx, dy);
+}
 
 world::Network network_of(const TravelMap& map, const std::string& transporter) {
     const auto* stats = map.registry.transporter_stats(transporter, map.episode);

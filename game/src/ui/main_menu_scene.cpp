@@ -3,14 +3,11 @@
 #include <string>
 
 #include "render/font.h"
+#include "ui/palette.h"
 #include "ui/scaling.h"
 
 namespace opente::ui {
 
-// Normal text: golden amber.
-static constexpr SDL_Color kGold   = {252, 189,  47, 255};
-// Hover/pressed text: plain white.
-static constexpr SDL_Color kWhite  = {255, 255, 255, 255};
 // Drop shadow behind all button text.
 static constexpr SDL_Color kShadow = {  0,   0,   0, 255};
 const MainMenuScene::Button MainMenuScene::kButtons[] = {
@@ -129,7 +126,7 @@ void MainMenuScene::render_buttons() {
         if (!font) continue;
 
         // Hover/press → white; normal → gold.
-        const SDL_Color color = is_hovered || is_pressed ? kWhite : kGold;
+        const SDL_Color color = is_hovered || is_pressed ? kWhite : kMenuGold;
 
         // Labels are left-aligned, so large and small buttons share one edge.
         int text_x    = btn.rect.x;

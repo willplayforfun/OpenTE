@@ -1,25 +1,17 @@
 #include "gameplay/combat_controller.h"
 
-#include <initializer_list>
-
 #include "ui/number_format.h"
 #include "ui/sprite_draw.h"
+#include "ui/text_layout.h"
 
 namespace opente::gameplay {
 
 namespace {
 
-/// Fills the placeholders "[1 ...]", "[2 ...]" and so on of a string with the
-/// values in that order, and turns its written-out line breaks into real ones.
-std::string fill(std::string text, std::initializer_list<std::string> values) {
-    int number = 1;
-    for (const std::string& value : values) {
-        const std::size_t open = text.find("[" + std::to_string(number++));
-        if (open == std::string::npos) continue;
-        const std::size_t close = text.find(']', open);
-        if (close == std::string::npos) continue;
-        text.replace(open, close - open + 1, value);
-    }
+using ui::fill_placeholders;
+
+/// Turns the line breaks written out in a string as `\n` into real ones.
+std::string with_line_breaks(std::string text) {
     for (std::size_t at = text.find("\\n"); at != std::string::npos; at = text.find("\\n"))
         text.replace(at, 2, "\n");
     return text;
@@ -33,6 +25,19 @@ const char* odds_word(int odds) {
     return "comb.labl.odd4";
 }
 
+/// The choice a button of the window makes; nothing for one that is no choice.
+std::optional<sim::CombatChoice> choice_of(ui::CombatDialog::Click click) {
+    switch (click) {
+    case ui::CombatDialog::Click::Fight:   return sim::CombatChoice::Fight;
+    case ui::CombatDialog::Click::Parley:  return sim::CombatChoice::Parley;
+    case ui::CombatDialog::Click::Flee:    return sim::CombatChoice::Flee;
+    case ui::CombatDialog::Click::Abandon: return sim::CombatChoice::Abandon;
+    case ui::CombatDialog::Click::Close:
+    case ui::CombatDialog::Click::None:    break;
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 CombatController::CombatController(const data::DataRegistry& registry,
@@ -44,13 +49,10 @@ CombatController::CombatController(const data::DataRegistry& registry,
       audio_(&audio),
       dialog_(sprites, audio) {}
 
-void CombatController::update() {
-    if (dialog_.is_open()) return;
+void CombatController::open_if_waiting() {
     const std::optional<sim::EncounterView> view = session_->encounter();
     if (!view) return;
     dialog_.open(describe(*view));
-    // The clock stays stopped until the window is closed, not just answered.
-    session_->hold_for_encounter(true);
     audio_->play(audio::Cue::CombatMet);
 }
 
@@ -64,11 +66,11 @@ ui::CombatDialog::Content CombatController::describe(
     content.title = r.text("comb.labl.titl", "E  N  C  O  U  N  T  E  R  !");
     const std::string size =
         r.text("comb.labl.siz" + std::to_string(view.group.size), "band");
-    content.met = fill(r.text("comb.labl.enca", "[1] encountered a [2] of [3]"),
-                       {merchant.name, size, r.bandit(view.group.type).name});
-    content.where = fill(r.text("comb.labl.loca",
-                                "while crossing from [1] to [2] by way of the [3]"),
-                         {view.from_region, view.to_region, view.signpost_name});
+    content.met = fill_placeholders(r.text("comb.labl.enca", "[1] encountered a [2] of [3]"),
+                                    {merchant.name, size, r.bandit(view.group.type).name});
+    content.where = fill_placeholders(
+        r.text("comb.labl.loca", "while crossing from [1] to [2] by way of the [3]"),
+        {view.from_region, view.to_region, view.signpost_name});
     content.cargo_label = r.text("comb.labl.carl", "Current Cargo:");
     content.guards_label = r.text("comb.labl.defl", "Guards");
     content.bandits_label = r.text("comb.labl.attl", "Bandits");
@@ -83,8 +85,8 @@ ui::CombatDialog::Content CombatController::describe(
     const auto option = [&](const char* key, const char* fallback, int odds) {
         ui::CombatDialog::Option made;
         made.label = r.text(key, fallback);
-        made.odds = fill(r.text("comb.labl.odds", "Odds: [1]"),
-                         {r.text(odds_word(odds))}) +
+        made.odds = fill_placeholders(r.text("comb.labl.odds", "Odds: [1]"),
+                                      {r.text(odds_word(odds))}) +
                     "   {" + std::to_string(odds) + "}";
         return made;
     };
@@ -93,49 +95,42 @@ ui::CombatDialog::Content CombatController::describe(
                        option("comb.labl.rbut", "Flee", view.flee_odds),
                        option("comb.labl.abut", "Abandon Cargo", view.abandon_odds)};
     content.options[1].label +=
-        "   " + fill(r.text("comb.labl.amou", "Bribe: [1]"),
-                     {ui::format_number(view.bribe)});
+        "   " + fill_placeholders(r.text("comb.labl.amou", "Bribe: [1]"),
+                                  {ui::format_number(view.bribe)});
     content.options[1].offered = view.can_parley;
     content.options[3].offered = view.can_abandon;
     return content;
 }
 
 std::string CombatController::result_text(const sim::CombatReport& report) const {
-    const data::DataRegistry& r = *registry_;
-    const std::string bandits = r.bandit(report.bandits).name;
+    const std::string bandits = registry_->bandit(report.bandits).name;
     const std::string coins = ui::format_number(report.coins);
     const std::string bribe = ui::format_number(report.bribe);
     const std::string ransom = ui::format_number(report.ransom);
+    const auto message = [&](const char* key, const std::vector<std::string>& values) {
+        return fill_placeholders(with_line_breaks(registry_->text(key)), values);
+    };
     switch (report.outcome) {
-    case sim::CombatOutcome::Won:
-        return fill(r.text("comb.mess.winf"), {bandits, coins});
+    case sim::CombatOutcome::Won:         return message("comb.mess.winf", {bandits, coins});
     case sim::CombatOutcome::Lost:
-        return fill(r.text("comb.mess.lose"), {bandits, report.merchant, ransom});
-    case sim::CombatOutcome::Bribed:
-        return fill(r.text("comb.mess.barg"), {bandits, bribe});
-    case sim::CombatOutcome::RefusedWon:
-        return fill(r.text("comb.mess.nob2"), {bandits, coins});
+        return message("comb.mess.lose", {bandits, report.merchant, ransom});
+    case sim::CombatOutcome::Bribed:      return message("comb.mess.barg", {bandits, bribe});
+    case sim::CombatOutcome::RefusedWon:  return message("comb.mess.nob2", {bandits, coins});
     case sim::CombatOutcome::RefusedLost:
-        return fill(r.text("comb.mess.noba"), {bandits, bribe, report.merchant, ransom});
-    case sim::CombatOutcome::GotAway:
-        return r.text("comb.mess.rana");
+        return message("comb.mess.noba", {bandits, bribe, report.merchant, ransom});
+    case sim::CombatOutcome::GotAway:     return message("comb.mess.rana", {});
     case sim::CombatOutcome::Caught:
-        return fill(r.text("comb.mess.capt"), {ransom, report.merchant});
+        return message("comb.mess.capt", {ransom, report.merchant});
     }
     return "";
 }
 
 void CombatController::handle_dialog_event(const SDL_Event& ui_event) {
-    using Click = ui::CombatDialog::Click;
-    const Click click = dialog_.handle_event(ui_event);
-    if (click == Click::None) return;
-    if (click == Click::Close) {
-        dialog_.close();
-        session_->hold_for_encounter(false);
-        return;
-    }
-    const std::optional<sim::CombatReport> report =
-        session_->resolve_encounter(static_cast<sim::CombatChoice>(click));
+    const ui::CombatDialog::Click click = dialog_.handle_event(ui_event);
+    if (click == ui::CombatDialog::Click::Close) dialog_.close();
+    const std::optional<sim::CombatChoice> choice = choice_of(click);
+    if (!choice) return;
+    const std::optional<sim::CombatReport> report = session_->resolve_encounter(*choice);
     if (!report) return;
     switch (report->outcome) {
     case sim::CombatOutcome::Won:     audio_->play(audio::Cue::CombatWon); break;

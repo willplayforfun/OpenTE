@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <map>
 #include <optional>
-#include <random>
 #include <utility>
 
 #include "sim/construction.h"
@@ -33,10 +32,6 @@ bool allowed(const data::DataRegistry& registry, const std::set<std::string>& te
         const std::vector<std::string>& unlocked = registry.technology(id).unlocks.buildings;
         return std::find(unlocked.begin(), unlocked.end(), spec) != unlocked.end();
     });
-}
-
-int random_below(Random& random, int bound) {
-    return std::uniform_int_distribution<int>(0, bound - 1)(random);
 }
 
 void erect(world::Region& region, const data::DataRegistry& registry,
@@ -84,7 +79,7 @@ void populate(world::Region& region, const data::DataRegistry& registry,
         std::vector<bool> keep(sites.size(), true);
         for (int excess = count - quota_of(quotas, group); excess > 0; --excess) {
             // Drop one at random, or the next one still kept.
-            int i = random_below(random, count);
+            int i = random.below(count);
             while (!keep[i]) i = (i + 1) % count;
             keep[i] = false;
         }
@@ -113,9 +108,7 @@ void unlock_sites(world::Region& region, const data::DataRegistry& registry,
         int wanted = std::min(quota_of(quotas, group), static_cast<int>(candidates.size()));
         std::vector<std::size_t> blocked;
         while (wanted > 0 && !candidates.empty()) {
-            const int pick = random_below(random, static_cast<int>(candidates.size()));
-            const std::size_t i = candidates[pick];
-            candidates.erase(candidates.begin() + pick);
+            const std::size_t i = random.draw(candidates);
             const data::Building& type = *type_of(registry, sites[i]);
             const int x = static_cast<int>(sites[i].x), y = static_cast<int>(sites[i].y);
             if (!world::site_clear(region, type, x, y)) {

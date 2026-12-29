@@ -11,19 +11,10 @@
 #include "render/font_cache.h"
 #include "render/terrain_renderer.h"
 #include "sim/merchant.h"
+#include "sim/preferences.h"
 #include "world/world.h"
 
 namespace opente::gameplay {
-
-/// The "Disable Combat" preference, set from the developer windows. It holds
-/// for every game until the program ends.
-inline bool g_disable_combat = false;
-
-/// The "Turn off random events" and "Turn off historical events" preferences,
-/// set from the developer windows. A game takes them as they are when it is
-/// started, and keeps them.
-inline bool g_disable_random_events = false;
-inline bool g_disable_historical_events = false;
 
 /// The developer windows: episode and region switching, terrain and lighting
 /// controls, UI scale, zoom readout and a font test. Edits rendering settings
@@ -43,6 +34,7 @@ public:
         float ui_scale;
         const std::vector<std::string>& advances;  // ids, the episode's order
         const std::vector<sim::Merchant>& merchants;
+        const sim::GamePreferences& preferences;
     };
 
     DevTools();
@@ -52,10 +44,12 @@ public:
     std::function<void(float zoom)> on_zoom_selected;
     std::function<void(const std::string& building_id)> on_spawn_selected;
     std::function<void(const std::string& advance_id)> on_advance_preview;
+    /// Changes the preferences of the game being played.
+    std::function<void(const sim::GamePreferences&)> on_preferences_changed;
 
     std::function<void(int merchant, const std::string& transporter)> on_merchant_transporter;
     /// Returns false if an event of the type can happen nowhere.
-    std::function<bool(const std::string& type)> on_event_forced;
+    std::function<bool(const std::string& type)> on_event_picked;
 
     /// Offers a merchant a new ability. Returns false if it can learn no more.
     std::function<bool(int merchant)> on_ability_offered;
@@ -77,6 +71,7 @@ public:
 private:
     void render_main(const State& state);
     void render_episode_section(const State& state);
+    void render_preferences(const State& state);
     void render_spawn(const State& state);
     void render_advance(const State& state);
     void render_send(const State& state);

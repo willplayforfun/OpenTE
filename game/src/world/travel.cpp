@@ -81,6 +81,33 @@ int step_cost(const Region& r, Network network, Tile from, int arrived, int dir)
     return 0;
 }
 
+/// Goes over every tile a traveller can get to from `start`. A goal may be
+/// stepped onto where the way does not go on, so each tile for which `is_goal`
+/// holds is given to `arrive` if it can be; `arrive` returns whether to stop.
+template <class IsGoal, class Arrive>
+void flood(const Region& region, Network network, Tile start, IsGoal is_goal, Arrive arrive) {
+    const int width = region.width();
+    const auto index = [width](Tile t) { return static_cast<std::size_t>(t.y * width + t.x); };
+    std::vector<bool> seen(static_cast<std::size_t>(width) * region.height());
+    std::vector<Tile> frontier{start};
+    seen[index(start)] = true;
+    while (!frontier.empty()) {
+        const Tile at = frontier.back();
+        frontier.pop_back();
+        for (int dir = 0; dir < 8; ++dir) {
+            const Tile next{at.x + kDx[dir], at.y + kDy[dir]};
+            if (!region.contains(next.x, next.y)) continue;
+            const auto can_enter = [&](bool as_goal) {
+                return can_step(region, network, at, next, dir, at == start, as_goal);
+            };
+            if (is_goal(next) && can_enter(true) && arrive(next)) return;
+            if (seen[index(next)] || !can_enter(false)) continue;
+            seen[index(next)] = true;
+            frontier.push_back(next);
+        }
+    }
+}
+
 }  // namespace
 
 Network network_for(const std::string& path_type) {
@@ -183,55 +210,33 @@ std::optional<std::vector<Tile>> find_path(const Region& region, Network network
 
 bool reaches_any(const Region& region, Network network, Tile start,
                  const std::vector<Tile>& targets) {
-    const int width = region.width();
-    std::vector<bool> seen(static_cast<std::size_t>(width) * region.height());
-    std::vector<Tile> frontier{start};
-    seen[static_cast<std::size_t>(start.y * width + start.x)] = true;
-    while (!frontier.empty()) {
-        const Tile at = frontier.back();
-        frontier.pop_back();
-        for (int dir = 0; dir < 8; ++dir) {
-            const Tile next{at.x + kDx[dir], at.y + kDy[dir]};
-            if (!region.contains(next.x, next.y)) continue;
-            const bool target =
-                std::find(targets.begin(), targets.end(), next) != targets.end();
-            if (!can_step(region, network, at, next, dir, at == start, target)) continue;
-            if (target) return true;
-            const std::size_t i = static_cast<std::size_t>(next.y * width + next.x);
-            if (seen[i]) continue;
-            seen[i] = true;
-            frontier.push_back(next);
-        }
-    }
-    return false;
+    bool found = false;
+    flood(
+        region, network, start,
+        [&](Tile tile) {
+            return std::find(targets.begin(), targets.end(), tile) != targets.end();
+        },
+        [&](Tile) { return found = true; });
+    return found;
 }
 
 std::vector<bool> reached(const Region& region, Network network, Tile start,
                           const std::vector<Tile>& targets) {
-    const int width = region.width();
     std::vector<bool> found(targets.size());
-    for (std::size_t t = 0; t < targets.size(); ++t) found[t] = targets[t] == start;
-    std::vector<bool> seen(static_cast<std::size_t>(width) * region.height());
-    std::vector<Tile> frontier{start};
-    seen[static_cast<std::size_t>(start.y * width + start.x)] = true;
-    while (!frontier.empty()) {
-        const Tile at = frontier.back();
-        frontier.pop_back();
-        for (int dir = 0; dir < 8; ++dir) {
-            const Tile next{at.x + kDx[dir], at.y + kDy[dir]};
-            if (!region.contains(next.x, next.y)) continue;
-            // A goal may be stepped onto where the way does not go on.
+    const auto mark = [&](Tile tile) {
+        for (std::size_t t = 0; t < targets.size(); ++t)
+            if (targets[t] == tile) found[t] = true;
+        return false;
+    };
+    mark(start);
+    flood(
+        region, network, start,
+        [&](Tile tile) {
             for (std::size_t t = 0; t < targets.size(); ++t)
-                if (!found[t] && targets[t] == next &&
-                    can_step(region, network, at, next, dir, at == start, true))
-                    found[t] = true;
-            const std::size_t i = static_cast<std::size_t>(next.y * width + next.x);
-            if (seen[i] || !can_step(region, network, at, next, dir, at == start, false))
-                continue;
-            seen[i] = true;
-            frontier.push_back(next);
-        }
-    }
+                if (!found[t] && targets[t] == tile) return true;
+            return false;
+        },
+        mark);
     return found;
 }
 

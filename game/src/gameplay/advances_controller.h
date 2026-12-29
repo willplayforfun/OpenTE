@@ -12,6 +12,7 @@
 #include "audio/audio_system.h"
 #include "data/registry.h"
 #include "gameplay/message_stack.h"
+#include "gameplay/popup.h"
 #include "gameplay/side_panel.h"
 #include "render/sprite_cache.h"
 #include "ui/advance_dialog.h"
@@ -22,7 +23,7 @@ namespace opente::sim { class GameSession; }
 
 namespace opente::gameplay {
 
-class AdvancesController : public SidePanel {
+class AdvancesController : public SidePanel, public Popup {
 public:
     AdvancesController(const data::DataRegistry& registry, sim::GameSession& session,
                        render::SpriteCache& sprites, ui::UIManager& ui_manager,
@@ -40,17 +41,17 @@ public:
     /// The region whose culture names the buildings in descriptions.
     void set_region(int region_index);
 
-    /// While the pop-up is open, the scene gives it every event.
-    bool dialog_open() const { return dialog_.is_open(); }
-    void handle_dialog_event(const SDL_Event& ui_event);
-    /// The size of the UI canvas, which the pop-up is centred on.
-    void set_dialog_canvas(int width, int height) { dialog_.set_canvas(width, height); }
-    /// Shows the pop-up for any advance to try it out: neither button does
-    /// anything but close it. Ignored while a pop-up is open.
-    void preview_dialog(const std::string& id);
-    void render_dialog(SDL_Renderer* renderer, render::FontCache& fonts) const {
+    bool dialog_open() const override { return dialog_.is_open(); }
+    void handle_dialog_event(const SDL_Event& ui_event) override;
+    void set_dialog_canvas(int width, int height) override { dialog_.set_canvas(width, height); }
+    void render_dialog(SDL_Renderer* renderer, render::FontCache& fonts) const override {
         dialog_.render(renderer, fonts);
     }
+    /// Asks about the next advance newly on sale that the family can pay for.
+    void open_if_waiting() override;
+    /// Shows the pop-up for any advance to try it out: neither button does
+    /// anything but close it. Call only while no pop-up is open.
+    void preview_dialog(const std::string& id);
 
     /// Passes on what has happened to advances and keeps the panel current.
     /// Call once a frame.
@@ -64,7 +65,6 @@ private:
                                const char* fallback) const;
     void refresh();
     void purchase(const std::string& id);
-    void ask_next();
     void show_dialog(const std::string& id);
     void announce(const std::string& id);
 

@@ -15,6 +15,7 @@
 #include "data/registry.h"
 #include "sim/market.h"
 #include "sim/random.h"
+#include "sim/route.h"
 #include "world/world.h"
 
 namespace opente::sim {
@@ -55,6 +56,8 @@ struct Member {
 };
 
 struct Market {
+    MarketRef ref() const { return {region, x, y}; }
+
     int region = 0;  // index in the world
     int x = 0;       // the market building's tile
     int y = 0;
@@ -80,7 +83,7 @@ struct HouseEvent {
     int x = 0;       // the market building's tile
     int y = 0;
     int owner = 0;   // the market's family, 0 if none
-    bool sounds = true;  // whether it is heard
+    bool sounds = true;  // whether it is heard; civil war is silent
 };
 
 /// The buyers and sellers in a market that are not buildings. Their numbers are
@@ -128,6 +131,9 @@ public:
     const Market* market_at(int region, int x, int y) const;
     /// The market whose own building is at a tile; null if there is none.
     const Market* market_hub(int region, int x, int y) const;
+    const Market* market_hub(const MarketRef& at) const {
+        return market_hub(at.region, at.x, at.y);
+    }
     /// Every market, for traders taking their goods back.
     std::vector<Market>& trading_markets() { return markets_; }
     /// What a market shows as the price of a guard; nothing if it has none to

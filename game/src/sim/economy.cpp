@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <optional>
-#include <random>
 
 #include "data/building_id.h"
 #include "sim/construction.h"
@@ -33,7 +32,7 @@ Market* market_for(std::vector<Market>& markets, const world::Region& region, in
 int rounded_by_chance(float amount, Random& random) {
     const int whole = static_cast<int>(amount);
     const float rest = amount - static_cast<float>(whole);
-    return whole + (static_cast<float>(random() % 10000) / 10000.0f < rest ? 1 : 0);
+    return whole + (random.fraction() < rest ? 1 : 0);
 }
 
 /// The line that makes `commodity` no longer waits for its inputs.
@@ -462,12 +461,10 @@ void Economy::civil_war(world::World& world, int region, float share, Random& ra
     }
     int lost = rounded_by_chance(share * static_cast<float>(outside.size()), random);
     while (lost-- > 0 && !outside.empty()) {
-        const auto at =
-            outside.begin() + static_cast<std::ptrdiff_t>(random() % outside.size());
-        map.remove_building(std::get<1>(*at), std::get<2>(*at));
-        seen_.erase(*at);
-        demands_.erase(*at);
-        outside.erase(at);
+        const Key house = random.draw(outside);
+        map.remove_building(std::get<1>(house), std::get<2>(house));
+        seen_.erase(house);
+        demands_.erase(house);
     }
 }
 
@@ -534,8 +531,7 @@ void Economy::run(Tick& tick) {
 
     const data::EconomyConfig& config = registry_->economy();
     for (auto& [id, good] : market.goods)
-        update_price(good, config, market.dwellings, tick.largest,
-                     static_cast<int>(tick.random() % 701));
+        update_price(good, config, market.dwellings, tick.largest, tick.random.below(701));
     for (auto& [id, good] : market.goods) {
         gather_demand(good, config.demand_reset_ticks);
         close_tick(good, config);
@@ -648,21 +644,18 @@ void Economy::add_house(Tick& tick) {
     std::vector<world::Tile> tiles = world::radius_tiles(*hub);
     std::optional<world::Tile> site, fallback;
     while (!site && !tiles.empty()) {
-        const auto picked =
-            tiles.begin() + static_cast<std::ptrdiff_t>(tick.random() % tiles.size());
-        const world::Tile nearer{drawn_in(picked->x, middle.x), drawn_in(picked->y, middle.y)};
-        if (world::in_radius(*hub, nearer) && clear(nearer)) {
+        const world::Tile drawn = tick.random.draw(tiles);
+        const world::Tile nearer{drawn_in(drawn.x, middle.x), drawn_in(drawn.y, middle.y)};
+        if (world::in_radius(*hub, nearer) && clear(nearer))
             site = nearer;
-        } else {
-            if (!fallback && clear(*picked)) fallback = *picked;
-            tiles.erase(picked);
-        }
+        else if (!fallback && clear(drawn))
+            fallback = drawn;
     }
     if (!site) site = fallback;
     if (!site) return;
 
     world::PlacedBuilding house = world::make_placed(id, type->second, site->x, site->y);
-    house.rotation = static_cast<int>(tick.random() % 4);
+    house.rotation = tick.random.below(4);
     const Member member = new_member(house);
     const Key key{market.region, house.x, house.y, house.id};
     put_up(tick.region, *registry_, type->second, std::move(house));
@@ -674,7 +667,7 @@ void Economy::add_house(Tick& tick) {
 
 void Economy::remove_house(Market& market, world::Region& region, Random& random) {
     if (market.dwellings <= 0) return;
-    int skip = static_cast<int>(random() % static_cast<unsigned>(market.dwellings));
+    int skip = random.below(market.dwellings);
     for (auto it = market.members.begin(); it != market.members.end(); ++it) {
         if (data::building_tag(it->id) != "dwel" || skip-- > 0) continue;
         const Key key{market.region, it->x, it->y, it->id};
@@ -736,9 +729,7 @@ bool Economy::profitable(Tick& tick, const std::string& commodity, float margin)
     int spent = cost(tick, commodity);
     for (const data::RecipeInput& input : episode_->commodities.at(commodity).inputs)
         spent += input.amount * price_of(tick.market, input.commodity);
-    const float r = margin > 0
-                        ? std::uniform_real_distribution<float>(0.0f, margin)(tick.random)
-                        : 0.0f;
+    const float r = margin > 0 ? tick.random.fraction() * margin : 0.0f;
     return price_of(tick.market, commodity) >
            spent + static_cast<int>(static_cast<float>(spent) * r);
 }

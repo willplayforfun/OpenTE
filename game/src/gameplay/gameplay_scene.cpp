@@ -65,7 +65,9 @@ GameplayScene::GameplayScene(SDL_Window* window,
       combat_(registry, session, view_sprites_, audio),
       graduation_(registry, session, view_sprites_, audio)
 {
-    session_->set_combat_enabled(!g_disable_combat);
+    dev_tools_.on_preferences_changed = [this](const sim::GamePreferences& preferences) {
+        session_->set_preferences(preferences);
+    };
     dev_tools_.on_ability_offered = [this](int merchant) {
         return session_->offer_ability(merchant);
     };
@@ -76,7 +78,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
     dev_tools_.on_region_selected = [this](int index) { activate_region(index); };
     dev_tools_.on_zoom_selected = [this](float zoom) { set_zoom_centered(zoom); };
     dev_tools_.on_advance_preview = [this](const std::string& id) {
-        advances_.preview_dialog(id);
+        if (!question_open()) advances_.preview_dialog(id);
     };
     dev_tools_.on_spawn_selected = [this](const std::string& id) {
         set_view(View::Terrain);
@@ -86,8 +88,8 @@ GameplayScene::GameplayScene(SDL_Window* window,
     dev_tools_.on_merchant_transporter = [this](int merchant, const std::string& id) {
         session_->equip_merchant(merchant, id);
     };
-    dev_tools_.on_event_forced = [this](const std::string& type) {
-        return session_->force_event(type);
+    dev_tools_.on_event_picked = [this](const std::string& type) {
+        return session_->start_event(type);
     };
 
     windows_.on_travel = [this](int region, int tx, int ty) {
@@ -156,11 +158,10 @@ void GameplayScene::stop_panning() {
 // same place in a window of another size.
 
 nlohmann::json GameplayScene::view_state() const {
-    int win_w = 0, win_h = 0;
-    SDL_GetWindowSize(window_, &win_w, &win_h);
+    const render::Vec2 center = camera_center();
     return {{"region", active_region_index_},
-            {"x", camera_.world_pixel_offset.x + win_w / (2.0f * camera_.zoom)},
-            {"y", camera_.world_pixel_offset.y + win_h / (2.0f * camera_.zoom)},
+            {"x", center.x},
+            {"y", center.y},
             {"zoom", camera_.zoom},
             {"told_of_leavers", told_of_leavers_},
             {"shown_tips", construction_.shown_tips()}};
@@ -173,15 +174,10 @@ void GameplayScene::restore_view(const nlohmann::json& view) {
 
         const int region = view.at("region").get<int>();
         if (region < 0 || region >= world_->region_count()) return;
-        const float x = view.at("x").get<float>();
-        const float y = view.at("y").get<float>();
+        const render::Vec2 center{view.at("x").get<float>(), view.at("y").get<float>()};
         camera_.set_zoom(view.at("zoom").get<float>());
         activate_region(region);
-
-        int win_w = 0, win_h = 0;
-        SDL_GetWindowSize(window_, &win_w, &win_h);
-        camera_.world_pixel_offset = {x - win_w / (2.0f * camera_.zoom),
-                                      y - win_h / (2.0f * camera_.zoom)};
+        set_camera_center(center);
     } catch (const nlohmann::json::exception& e) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "The saved view was not used: %s", e.what());
     }
@@ -225,43 +221,14 @@ void GameplayScene::announce_trade_events() {
                               true);
             continue;
         }
-        std::string text;
-        if (event.kind == sim::TradeEvent::Kind::Graduated) {
-            text = registry_->text("uist.mess.grad",
-                                   "[1 character name] has gained an Ability: "
-                                   "[2 ability name]!");
-            ui::replace_token(text, "[1 character name]", merchant.name);
-            ui::replace_token(text, "[2 ability name]",
-                              registry_->ability(event.ability).name);
-        } else if (event.kind == sim::TradeEvent::Kind::Captured) {
-            text = event.route.empty()
-                       ? registry_->text("uist.mess.kidn",
-                                         "[1 character name] has returned to your "
-                                         "headquarters.")
-                       : registry_->text("uist.mess.kidr",
-                                         "[1 character name] has returned to your "
-                                         "headquarters (formerly on route "
-                                         "\"[2 route name]\").");
-            // The two strings word their first placeholder differently.
-            const std::size_t open = text.find("[1");
-            const std::size_t close = text.find(']', open);
-            if (close != std::string::npos)
-                text.replace(open, close - open + 1, merchant.name);
-            ui::replace_token(text, "[2 route name]", event.route);
-        } else if (event.kind == sim::TradeEvent::Kind::Impatient) {
-            text = registry_->text("uist.mess.mimp", "[1 character] is waiting at [2 market].");
-            ui::replace_token(text, "[1 character]", merchant.name);
-            ui::replace_token(text, "[2 market]", event.market);
-        } else {
-            text = registry_->text("uist.mess.aban",
-                                   "[1 character name] has abandoned [2 route name]: "
-                                   "[3 market name] cannot be reached.");
-            ui::replace_token(text, "[1 character name]", merchant.name);
-            ui::replace_token(text, "[2 route name]", event.route);
-            ui::replace_token(text, "[3 market name]", event.market);
-        }
-        messages_.show_text(text, "tips");
+        messages_.show_text(trade_event_message(*registry_, merchant, event), "tips");
     }
+}
+
+Popup* GameplayScene::open_popup() const {
+    const auto open = std::find_if(popups_.begin(), popups_.end(),
+                                   [](const Popup* popup) { return popup->dialog_open(); });
+    return open != popups_.end() ? *open : nullptr;
 }
 
 int GameplayScene::panel_right() const {
@@ -290,13 +257,28 @@ ui::Rect GameplayScene::region_map_area() const {
             ui_h_ - ui::HudBars::kTopBarH - ui::HudBars::kBottomBarH + kOverlap};
 }
 
+SDL_Point GameplayScene::window_size() const {
+    SDL_Point size{};
+    SDL_GetWindowSize(window_, &size.x, &size.y);
+    return size;
+}
+
+render::Vec2 GameplayScene::camera_center() const {
+    const SDL_Point window = window_size();
+    return {camera_.world_pixel_offset.x + window.x / (2.0f * camera_.zoom),
+            camera_.world_pixel_offset.y + window.y / (2.0f * camera_.zoom)};
+}
+
+void GameplayScene::set_camera_center(render::Vec2 at) {
+    const SDL_Point window = window_size();
+    camera_.world_pixel_offset = {at.x - window.x / (2.0f * camera_.zoom),
+                                  at.y - window.y / (2.0f * camera_.zoom)};
+}
+
 void GameplayScene::center_on(int tx, int ty) {
     render::Vec2 at = render::tile_to_world(tx + 0.5f, ty + 0.5f);
     at.y -= active_terrain_renderer().sample_height(tx, ty) * render::kPixelsPerAltiUnit;
-    int win_w = 0, win_h = 0;
-    SDL_GetWindowSize(window_, &win_w, &win_h);
-    camera_.world_pixel_offset = {at.x - win_w / (2.0f * camera_.zoom),
-                                  at.y - win_h / (2.0f * camera_.zoom)};
+    set_camera_center(at);
 }
 
 bool GameplayScene::handle_map_view_event(const SDL_Event& event, const SDL_Event& ui_event) {
@@ -431,38 +413,31 @@ GameplayScene::~GameplayScene() {
 // ---------------------------------------------------------------------------
 
 void GameplayScene::update_ui_layout() {
-    int win_w = 0, win_h = 0;
-    SDL_GetWindowSize(window_, &win_w, &win_h);
-    const float scale = ui::fitted_ui_scale(win_w, win_h);
-    // Rounded up, so the bars always reach the window edges. The margin keeps
-    // float error from adding a pixel to an exact fit.
-    const int w = static_cast<int>(std::ceil(win_w / scale - 0.001f));
-    const int h = static_cast<int>(std::ceil(win_h / scale - 0.001f));
-    if (scale == ui_scale_ && w == ui_w_ && h == ui_h_) return;
+    const SDL_Point window = window_size();
+    const float scale = ui::fitted_ui_scale(window.x, window.y);
+    const SDL_Point canvas = canvas_size(scale);
+    if (scale == ui_scale_ && canvas.x == ui_w_ && canvas.y == ui_h_) return;
     ui_scale_ = scale;
-    ui_w_ = w;
-    ui_h_ = h;
+    ui_w_ = canvas.x;
+    ui_h_ = canvas.y;
     ui_manager_.resize(ui_w_, ui_h_);
 }
 
 float GameplayScene::view_scale() const {
     if (view_ != View::Episode) return ui_scale_;
-    int win_w = 0, win_h = 0;
-    SDL_GetWindowSize(window_, &win_w, &win_h);
-    return std::min(static_cast<float>(win_w) / ui::kBaseW,
-                    static_cast<float>(win_h) / ui::kBaseH);
+    const SDL_Point window = window_size();
+    return std::min(static_cast<float>(window.x) / ui::kBaseW,
+                    static_cast<float>(window.y) / ui::kBaseH);
 }
 
-void GameplayScene::update_dialog_canvas() {
-    const float scale = view_scale();
-    int win_w = 0, win_h = 0;
-    SDL_GetWindowSize(window_, &win_w, &win_h);
-    // Rounded up, so the dimming reaches the window edges.
-    const int width = static_cast<int>(std::ceil(win_w / scale - 0.001f));
-    const int height = static_cast<int>(std::ceil(win_h / scale - 0.001f));
-    advances_.set_dialog_canvas(width, height);
-    combat_.set_dialog_canvas(width, height);
-    graduation_.set_dialog_canvas(width, height);
+SDL_Point GameplayScene::canvas_size(float scale) const {
+    // Rounded up, so that what is laid out on it always reaches the window
+    // edges. The margin keeps float error from adding a pixel to an exact fit.
+    const auto covering = [scale](int pixels) {
+        return static_cast<int>(std::ceil(pixels / scale - 0.001f));
+    };
+    const SDL_Point window = window_size();
+    return {covering(window.x), covering(window.y)};
 }
 
 SDL_Event GameplayScene::to_ui_coords(SDL_Event event) const {
@@ -510,24 +485,15 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
         return false;
 
     // A question holds everything else up.
-    if (question_open()) {
+    if (Popup* popup = open_popup()) {
         const bool input = event.type == SDL_KEYDOWN || event.type == SDL_KEYUP ||
                            event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEWHEEL ||
                            event.type == SDL_MOUSEBUTTONDOWN ||
                            event.type == SDL_MOUSEBUTTONUP;
         if (!input) return false;
-        if (combat_.dialog_open()) {
-            update_dialog_canvas();
-            combat_.handle_dialog_event(ui_event);
-        } else if (graduation_.dialog_open()) {
-            update_dialog_canvas();
-            graduation_.handle_dialog_event(ui_event);
-        } else if (advances_.dialog_open()) {
-            update_dialog_canvas();
-            advances_.handle_dialog_event(ui_event);
-        } else {
-            routes_.handle_dialog_event(ui_event);
-        }
+        const SDL_Point canvas = canvas_size(view_scale());
+        popup->set_dialog_canvas(canvas.x, canvas.y);
+        popup->handle_dialog_event(ui_event);
         return true;
     }
     // While a route's name is typed, the keys are its letters and not shortcuts.
@@ -664,18 +630,16 @@ void GameplayScene::update(float dt) {
     windows_.update(dt);
     construction_.update(dt);
     update_audio(dt);
-    session_->set_combat_enabled(!g_disable_combat);
+    session_->hold_clock(question_open());
     if (!construction_.is_active()) session_->advance(dt * 1000.0);
-    if (!advances_.dialog_open() && !routes_.dialog_open() && !graduation_.dialog_open())
-        combat_.update();
-    if (!advances_.dialog_open() && !routes_.dialog_open() && !combat_.dialog_open())
-        graduation_.update();
     announce_house_events();
     announce_events();
     messages_.update(dt);
     advances_.update(dt);
     merchants_.update(dt);
     routes_.update(dt);
+    for (Popup* popup : popups_)
+        if (!question_open()) popup->open_if_waiting();
     announce_trade_events();
     update_hud_state();
     update_hint();
@@ -716,8 +680,7 @@ const sim::ActiveEvent* GameplayScene::event_under(int ux, int uy) const {
 
 void GameplayScene::update_audio(float dt) {
     if (view_ == View::Terrain) {
-        SDL_Point window{};
-        SDL_GetWindowSize(window_, &window.x, &window.y);
+        const SDL_Point window = window_size();
         const world::Tile centre = terrain_view().tile_at({window.x / 2, window.y / 2});
         audio_->set_listener(active_region_index_, static_cast<float>(centre.x),
                              static_cast<float>(centre.y));
@@ -750,9 +713,7 @@ void GameplayScene::render() {
 
     if (view_ == View::Terrain) {
         active_terrain_renderer().render(camera_);
-        SDL_Point window_size{};
-        SDL_GetWindowSize(window_, &window_size.x, &window_size.y);
-        construction_.render(camera_, active_terrain_renderer(), window_size);
+        construction_.render(camera_, active_terrain_renderer(), window_size());
         render_market_radii();
         map_renderer_.render(terrain_view(), construction_.planned_tiles(),
                              construction_.pinned_building());
@@ -782,27 +743,27 @@ void GameplayScene::render() {
             messages_.render(renderer_, ui_manager_.fonts(), panel_right(), ui_w_);
             break;
         case View::Episode: {  // the HUD bars are hidden
-            int win_w = 0, win_h = 0;
-            SDL_GetWindowSize(window_, &win_w, &win_h);
-            const int canvas_w = static_cast<int>(std::lround(win_w / scale));
-            const int canvas_h = static_cast<int>(std::lround(win_h / scale));
+            const SDL_Point window = window_size();
+            const int canvas_w = static_cast<int>(std::lround(window.x / scale));
+            const int canvas_h = static_cast<int>(std::lround(window.y / scale));
             episode_view_.render(renderer_, ui_manager_.fonts(), canvas_w, canvas_h);
             // At the corner of the Episode Map's screen, centred on the canvas.
             render_hud_overlay((canvas_w + ui::kBaseW) / 2, (canvas_h + ui::kBaseH) / 2);
             break;
         }
     }
-    update_dialog_canvas();  // the window may have changed size
-    advances_.render_dialog(renderer_, ui_manager_.fonts());
-    routes_.render_dialog(renderer_, ui_manager_.fonts());
-    graduation_.render_dialog(renderer_, ui_manager_.fonts());
-    combat_.render_dialog(renderer_, ui_manager_.fonts());
+    if (Popup* popup = open_popup()) {
+        const SDL_Point canvas = canvas_size(scale);
+        popup->set_dialog_canvas(canvas.x, canvas.y);
+        popup->render_dialog(renderer_, ui_manager_.fonts());
+    }
     SDL_RenderSetScale(renderer_, 1.0f, 1.0f);
 
     dev_tools_.render(renderer_, ui_manager_.fonts(),
                       {*registry_, *world_, session_->episode_id(), active_region_index_,
                        active_terrain_renderer(), camera_.zoom, ui_w_, ui_h_, ui_scale_,
-                       session_->advances().ids(), session_->merchants()});
+                       session_->advances().ids(), session_->merchants(),
+                       session_->preferences()});
 }
 
 SDL_Point GameplayScene::canvas_position(int tx, int ty) const {
@@ -874,14 +835,14 @@ void GameplayScene::update_hint() {
     const float scale = view_scale();
     const int ux = static_cast<int>(mouse.x / scale), uy = static_cast<int>(mouse.y / scale);
 
-    // Whatever is on top of the map speaks first: a window, then the map's keys or
-    // the side panel.
+    // Whatever is on top of the map speaks first: a pop-up, then a window, then
+    // the map's keys or the side panel.
+    const Popup* popup = open_popup();
+    const std::optional<std::string> popup_hint = popup ? popup->dialog_hint() : std::nullopt;
     std::string hint;
-    if (graduation_.dialog_open()) {
-        hud_ptr_->set_tooltip(graduation_.hint());
-        return;
-    }
-    if (windows_.covers(ux, uy)) {
+    if (popup_hint) {
+        hint = *popup_hint;
+    } else if (windows_.covers(ux, uy)) {
         hint = windows_.hint(ux, uy);
     } else if (const sim::ActiveEvent* event = event_under(ux, uy)) {
         hint = event_description(*registry_, *event);
@@ -926,17 +887,14 @@ void GameplayScene::set_zoom_at(float new_zoom, render::Vec2 anchor) {
 }
 
 void GameplayScene::set_zoom_centered(float new_zoom) {
-    int win_w = 0, win_h = 0;
-    SDL_GetWindowSize(window_, &win_w, &win_h);
-    set_zoom_at(new_zoom, {win_w / 2.0f, win_h / 2.0f});
+    const SDL_Point window = window_size();
+    set_zoom_at(new_zoom, {window.x / 2.0f, window.y / 2.0f});
 }
 
 void GameplayScene::render_hud_overlay(int screen_right, int screen_bottom) {
     const bool building = construction_.is_active();
-    // The pop-ups that stop the clock say so too.
-    const bool popup = advances_.dialog_open() || combat_.dialog_open() ||
-                       graduation_.dialog_open();
-    if (!building && !popup && !session_->paused()) return;
+    const Popup* popup = open_popup();
+    if (!building && !(popup && popup->shows_paused()) && !session_->paused()) return;
     render::BitmapFont* font = ui_manager_.fonts().get("sans", 24);
     if (!font) return;
 

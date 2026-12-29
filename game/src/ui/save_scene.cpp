@@ -1,9 +1,10 @@
 #include "ui/save_scene.h"
 
 #include <algorithm>
-#include <cstdlib>
 
 #include "render/font.h"
+#include "ui/number_format.h"
+#include "ui/palette.h"
 #include "ui/scaling.h"
 #include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
@@ -11,8 +12,6 @@
 namespace opente::ui {
 
 namespace {
-constexpr SDL_Color kGold = {252, 189, 47, 255};
-constexpr SDL_Color kWhite = {255, 255, 255, 255};
 constexpr SDL_Color kFieldText = {255, 212, 103, 255};
 constexpr SDL_Color kFieldEdge = {194, 154, 43, 255};
 
@@ -283,10 +282,7 @@ std::string SaveScene::description(const core::SaveLibrary::Entry& entry) const 
     const std::string title = episode != registry_->episodes().end()
                                   ? episode->second.name
                                   : entry.info.episode_id;
-    std::string year = entry.info.year < 0 ? registry_->text("uist.misc.dat0", "[1] BC")
-                                           : registry_->text("uist.misc.dat1", "[1] AD");
-    replace_token(year, "[1]", std::to_string(std::abs(entry.info.year)));
-    return title + "  " + year;
+    return title + "  " + format_year(*registry_, entry.info.year);
 }
 
 void SaveScene::render_list() {
@@ -299,7 +295,7 @@ void SaveScene::render_list() {
             const SDL_Rect row{list.x, y, list.w, kRowH};
             SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
             SDL_RenderFillRect(renderer_, &row);
-            SDL_SetRenderDrawColor(renderer_, kGold.r, kGold.g, kGold.b, 255);
+            SDL_SetRenderDrawColor(renderer_, kMenuGold.r, kMenuGold.g, kMenuGold.b, 255);
             for (int inset = 0; inset < 2; ++inset) {
                 const SDL_Rect edge{row.x + inset, row.y + inset, row.w - 2 * inset,
                                     row.h - 2 * inset};
@@ -307,11 +303,11 @@ void SaveScene::render_list() {
             }
         }
         draw_clipped_line(renderer_, fonts_.get("seri", 14), entry.info.name,
-                          {list.x + 15, y + 9, 337, 20}, kGold, true, 2);
+                          {list.x + 15, y + 9, 337, 20}, kMenuGold, true, 2);
         draw_clipped_line(renderer_, fonts_.get("sans", 10), entry.info.family,
-                          {list.x + 15, y + 30, 337, 20}, kGold, true, 2);
+                          {list.x + 15, y + 30, 337, 20}, kMenuGold, true, 2);
         draw_clipped_line(renderer_, fonts_.get("sans", 10), description(entry),
-                          {list.x + 15, y + 51, 337, 20}, kGold, true, 2);
+                          {list.x + 15, y + 51, 337, 20}, kMenuGold, true, 2);
     }
 
     if (shown(Part::Up))
@@ -345,7 +341,7 @@ void SaveScene::render_button(const std::string& label, Part part, Align align) 
         ++line.y;
     }
     const bool lit = hovered_.part == part || pressed_.part == part;
-    draw_line(renderer_, font, label, line, lit ? kWhite : kGold, false, 2);
+    draw_line(renderer_, font, label, line, lit ? kWhite : kMenuGold, false, 2);
 }
 
 void SaveScene::render() {

@@ -41,7 +41,34 @@ struct Stay {
     std::string signpost;
 };
 
+/// The abilities by their place in the abilities table.
+enum AbilityIndex : int {
+    kPathfinding,
+    kSeamanship,
+    kAnimalHusbandry,
+    kPioneering,
+    kRiverPilot,
+    kMilitaryKickbacks,
+    kFamineRelief,
+    kPriceGouging,
+    kMarketeering,
+    kHonestReputation,
+    kLeadership,
+    kPersuasion,
+    kEscapeArtist,
+};
+
 struct Merchant {
+    bool has_ability(int ability) const { return (abilities & (1u << ability)) != 0; }
+    void learn(int ability) { abilities |= 1u << ability; }
+    /// The indices of the abilities it has, lowest first.
+    std::vector<int> held_abilities() const;
+    /// Counts coins it has gained, or spent if negative.
+    void earn(int coins) {
+        earnings += coins;
+        lifetime_earnings += coins;
+    }
+
     std::string name;
     int owner = 0;              // the family's `play` record number
     int roster_index = 0;       // place in the episode's list of merchants

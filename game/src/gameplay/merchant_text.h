@@ -21,4 +21,9 @@ std::string merchant_action(const data::DataRegistry& registry, const sim::GameS
 std::string merchant_hint(const data::DataRegistry& registry, const sim::GameSession& session,
                           const sim::Merchant& merchant);
 
+/// The message that tells the family what has happened to its merchant; empty if
+/// it is not told in words.
+std::string trade_event_message(const data::DataRegistry& registry,
+                                const sim::Merchant& merchant, const sim::TradeEvent& event);
+
 }  // namespace opente::gameplay

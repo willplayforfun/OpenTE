@@ -31,12 +31,12 @@ const char* cue_clip(Cue cue) {
     case Cue::AdvanceOffered:   return "soun.inte.abil";
     case Cue::AbilityOffered:   return "soun.inte.abil";
     case Cue::LicenceOffered:   return "soun.inte.lice";
-    case Cue::CharacterPaid:  return "soun.evnt.spnd";
+    case Cue::CharacterPaid:    return "soun.evnt.spnd";
     case Cue::CharacterEarned:  return "soun.evnt.recv";
     case Cue::HouseBuilt:       return "soun.evnt.houn";
     case Cue::HouseLost:        return "soun.evnt.houg";
     case Cue::CombatMet:        return "soun.inte.enco";
-    case Cue::CombatWon:       return "soun.inte.winf";
+    case Cue::CombatWon:        return "soun.inte.winf";
     case Cue::CombatBargained:  return "soun.inte.winp";
     case Cue::CombatRanAway:    return "soun.inte.wine";
     case Cue::CombatLost:       return "soun.inte.loss";

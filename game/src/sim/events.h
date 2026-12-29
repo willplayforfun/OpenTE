@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "data/registry.h"
+#include "sim/preferences.h"
 #include "sim/random.h"
 #include "sim/route.h"
 #include "world/world.h"
@@ -51,26 +52,25 @@ struct EventContext {
     Economy& economy;
     const std::set<std::string>& technologies;
     Random& random;
+    const GamePreferences& preferences;
     int ticks_per_year = 1;
-    bool combat = true;  // without it, no event is about bandits
+    bool bandits = false;  // merchants can meet them; if not, no event is about them
 };
 
 class Events {
 public:
     Events() = default;
-    /// The events of one episode. `registry` must outlive this. A game can do
-    /// without the random events, the episode's set ones or both.
-    Events(const data::DataRegistry& registry, const std::string& episode_id,
-           bool random_events = true, bool historical_events = true);
+    /// The events of one episode. `registry` must outlive this.
+    Events(const data::DataRegistry& registry, const std::string& episode_id);
 
     /// Starts the events of a new year: those the episode has set for it, and
     /// if there are none, maybe one at random.
     void new_year(EventContext& context, int year);
     /// Counts every running event down a tick and ends those that are over.
     void tick();
-    /// Starts an event of this type wherever one can happen, whatever the
-    /// calendar says. False if it can happen nowhere. For the developer tools.
-    bool force(EventContext& context, const std::string& type);
+    /// Starts an event of this type at random wherever one can happen. False if
+    /// it can happen nowhere.
+    bool start_anywhere(EventContext& context, const std::string& type);
 
     /// The running events, oldest first.
     const std::vector<ActiveEvent>& active() const { return active_; }
@@ -148,8 +148,6 @@ private:
     int chance_ = 0;        // percent, of a random event this year
     std::string last_type_;  // of the event started last
     int serial_ = 0;
-    bool random_on_ = true;
-    bool historical_on_ = true;
 };
 
 }  // namespace opente::sim

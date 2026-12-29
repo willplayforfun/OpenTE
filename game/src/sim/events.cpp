@@ -11,21 +11,6 @@ namespace opente::sim {
 
 namespace {
 
-/// A random place in a list that is not empty.
-template <class T>
-std::size_t any_of_list(const std::vector<T>& list, Random& random) {
-    return static_cast<std::size_t>(random() % list.size());
-}
-
-/// Takes one entry out of the list at random.
-template <class T>
-T draw(std::vector<T>& list, Random& random) {
-    const auto at = list.begin() + static_cast<std::ptrdiff_t>(any_of_list(list, random));
-    T drawn = std::move(*at);
-    list.erase(at);
-    return drawn;
-}
-
 bool in_category(const data::Commodity& good, const std::string& category) {
     if (category == "food") return good.food;
     if (category == "luxu") return good.luxury;
@@ -50,21 +35,19 @@ bool changes_demand(const data::EventType& type, const std::string& id) {
            type.medicine != 0 || type.military != 0;
 }
 
-bool has_land_bandits(const data::DataRegistry& registry, const data::Episode& episode) {
-    return std::any_of(
-        episode.bandits.begin(), episode.bandits.end(),
-        [&](const std::string& id) { return !registry.bandit(id).amphibious; });
+/// Whether a type of event keeps a kind of resource building from working.
+bool stops_work(const std::string& type, const data::Building& building) {
+    return building.type == "bres" && ((type == "blig" && building.category == "farm") ||
+                                       (type == "quak" && building.category == "mine") ||
+                                       (type == "typh" && building.aqua));
 }
 
 }  // namespace
 
-Events::Events(const data::DataRegistry& registry, const std::string& episode_id,
-               bool random_events, bool historical_events)
+Events::Events(const data::DataRegistry& registry, const std::string& episode_id)
     : registry_(&registry),
       episode_(&registry.episode(episode_id)),
-      chance_(registry.economy().event_chance),
-      random_on_(random_events),
-      historical_on_(historical_events) {}
+      chance_(registry.economy().event_chance) {}
 
 // --- The calendar ----------------------------------------------------------------
 
@@ -72,7 +55,7 @@ void Events::new_year(EventContext& context, int year) {
     const data::EconomyConfig& config = registry_->economy();
     bool started = false;
     for (const data::HistoricalEvent& record : episode_->historical_events) {
-        if (!historical_on_ || record.year != year) continue;
+        if (!context.preferences.historical_events || record.year != year) continue;
         if (!possible(context, registry_->event(record.type))) continue;
         if (const std::optional<Aim> aim = aim_historical(context, record)) {
             start(context, record.type, *aim, &record);
@@ -81,14 +64,12 @@ void Events::new_year(EventContext& context, int year) {
         }
     }
 
-    if (!started && random_on_ && !episode_->random_events.empty() &&
-        static_cast<int>(context.random() % 100) < chance_) {
+    if (!started && context.preferences.random_events && !episode_->random_events.empty() &&
+        context.random.percent(chance_)) {
         std::vector<std::string> candidates = episode_->random_events;
         std::erase(candidates, last_type_);
-        while (!candidates.empty()) {
-            const std::string type = draw(candidates, context.random);
-            if (force(context, type)) break;
-        }
+        while (!candidates.empty())
+            if (start_anywhere(context, context.random.draw(candidates))) break;
         chance_ = config.event_chance;
         return;
     }
@@ -107,7 +88,7 @@ void Events::tick() {
     }
 }
 
-bool Events::force(EventContext& context, const std::string& type) {
+bool Events::start_anywhere(EventContext& context, const std::string& type) {
     if (!possible(context, registry_->event(type))) return false;
     const std::optional<Aim> aim = aim_at_random(context, type);
     if (!aim) return false;
@@ -131,7 +112,7 @@ void Events::start(EventContext& context, const std::string& type, const Aim& ai
     const double least = record ? record->min_years : kind.min_years;
     const double most = record ? record->max_years : kind.max_years;
     if (record) event.record = record->id;
-    const double roll = static_cast<double>(context.random() % 10000 + 1) / 10000.0;
+    const double roll = (context.random.below(10000) + 1) / 10000.0;
     event.ticks_left =
         static_cast<int>((least + roll * (most - least)) * context.ticks_per_year);
 
@@ -203,7 +184,7 @@ bool Events::pick_shortage(EventContext& context, int region, Aim& aim) const {
         if (asked) goods.push_back(id);
     }
     if (goods.empty()) return false;
-    aim.good = goods[any_of_list(goods, context.random)];
+    aim.good = context.random.pick(goods);
     return true;
 }
 
@@ -218,21 +199,12 @@ bool Events::region_qualifies(EventContext& context, const std::string& type, in
                                       wanted(registry_->building(b.id));
                            });
     };
-    if (type == "blig" || type == "quak") {
-        const char* category = type == "blig" ? "farm" : "mine";
-        return has_in_market([&](const data::Building& b) {
-            return b.type == "bres" && b.category == category;
-        });
-    }
-    if (type == "typh")
-        return has_in_market(
-            [](const data::Building& b) { return b.type == "bres" && b.aqua; });
+    if (type == "blig" || type == "quak" || type == "typh")
+        return has_in_market([&](const data::Building& b) { return stops_work(type, b); });
     if (type == "icon")
         return has_in_market([](const data::Building& b) { return b.religion; });
     if (type == "fami") return good_available(context, "food");
-    if (type == "binv")
-        return context.combat && context.world.region_count() > 1 &&
-               has_land_bandits(*registry_, *episode_);
+    if (type == "binv") return context.bandits;
     if (type == "shor") return pick_shortage(context, region, aim);
     return true;
 }
@@ -249,7 +221,7 @@ std::optional<Events::Aim> Events::aim_at_market(EventContext& context, const st
     const Market* best = nullptr;
     int best_size = 0;
     while (!markets.empty()) {
-        const Market* market = draw(markets, context.random);
+        const Market* market = context.random.draw(markets);
         const int size = type == "amba"   ? market->dwellings
                          : type == "stri" ? workshops_in(*registry_, *market)
                                           : 0;
@@ -264,7 +236,7 @@ std::optional<Events::Aim> Events::aim_at_market(EventContext& context, const st
     }
     if (!best) return std::nullopt;
     Aim aim;
-    aim.market = MarketRef{best->region, best->x, best->y};
+    aim.market = best->ref();
     return aim;
 }
 
@@ -277,20 +249,18 @@ std::optional<Events::Aim> Events::aim_at_random(EventContext& context,
         for (int i = 0; i < context.world.region_count(); ++i) regions.push_back(i);
         while (!regions.empty()) {
             Aim aim;
-            aim.region = draw(regions, context.random);
+            aim.region = context.random.draw(regions);
             if (region_qualifies(context, type, aim.region, aim)) return aim;
         }
         return std::nullopt;
     }
 
-    if (!context.combat || context.world.region_count() <= 1 ||
-        !has_land_bandits(*registry_, *episode_))
-        return std::nullopt;
+    if (!context.bandits) return std::nullopt;
     std::vector<std::string> signs;
     for (const auto& [id, sign] : episode_->signs) signs.push_back(id);
     while (!signs.empty()) {
         Aim aim;
-        aim.signpost = draw(signs, context.random);
+        aim.signpost = context.random.draw(signs);
         const data::Signpost& sign = episode_->signs.at(aim.signpost);
         // How strong the bandits there are now, after what else is going on.
         int force = sign.force;
@@ -325,8 +295,7 @@ std::optional<Events::Aim> Events::aim_historical(EventContext& context,
 // --- What the running events change -------------------------------------------------
 
 bool Events::affects(const ActiveEvent& event, const Market& market) const {
-    if (event.market)
-        return *event.market == MarketRef{market.region, market.x, market.y};
+    if (event.market) return *event.market == market.ref();
     return event.region == market.region;
 }
 
@@ -362,12 +331,8 @@ bool Events::temples_idle(const Market& market) const {
 }
 
 bool Events::halted(const Market& market, const data::Building& building) const {
-    if (building.type != "bres") return false;
     return std::any_of(active_.begin(), active_.end(), [&](const ActiveEvent& e) {
-        const bool stops = (e.type == "blig" && building.category == "farm") ||
-                           (e.type == "quak" && building.category == "mine") ||
-                           (e.type == "typh" && building.aqua);
-        return stops && affects(e, market);
+        return stops_work(e.type, building) && affects(e, market);
     });
 }
 
@@ -411,9 +376,7 @@ std::vector<const ActiveEvent*> Events::on_building(const Market& market,
                 for (const auto& [id, demand] : wanted->second)
                     touches |= market.goods.count(id) != 0 && multiplier(event, id) != 0;
         } else if (building.type == "bres") {
-            touches = (event.type == "blig" && building.category == "farm") ||
-                      (event.type == "quak" && building.category == "mine") ||
-                      (event.type == "typh" && building.aqua);
+            touches = stops_work(event.type, building);
             if (event.type == "fami" && !building.aqua)
                 for (const Line& line : member.lines)
                     touches |= registry_->commodity(line.commodity).food;

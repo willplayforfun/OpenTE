@@ -56,21 +56,13 @@ std::optional<SignpostWindow::Content> SignpostWindow::describe(
                       type != registry.buildings().end() ? type->second.name : "");
     ui::replace_token(content.desc, "[2:region name]", here.name());
     ui::replace_token(content.desc, "[3:region name]", destination);
-    const sim::GameSession& session = context.session;
-    if (session.bandits_about()) {
-        const sim::Events& events = session.events();
-        const int force = events.bandit_force(region, sign.id);
-        int total = 0;
-        for (const std::string& id : episode->second.bandits)
-            total += registry.bandit(id).force;
-        const int mean = total / static_cast<int>(episode->second.bandits.size());
-        const int presence = force < 1 ? 0 : entry->second.peril;
+    if (context.session.bandits_about()) {
+        const sim::BanditOutlook outlook = context.session.bandit_outlook(region, sign.id);
+        const std::string words = "comb.qual.";
         content.combat = registry.text("sign.labl.peri", "Bandit Presence: ") +
-                         registry.text(std::string("comb.qual.") +
-                                       sim::combat::presence_word(presence));
+                         registry.text(words + outlook.presence);
         content.force = registry.text("sign.labl.forc", "Bandit Force: ") +
-                        registry.text(std::string("comb.qual.") +
-                                      sim::combat::force_word(force, mean));
+                        registry.text(words + outlook.force);
     } else {
         content.combat = registry.text("sign.labl.disa", "(Combat disabled)");
     }
@@ -105,13 +97,10 @@ void SignpostWindow::render(SDL_Renderer* renderer, ui::FontCache& fonts) const 
 
     if (render::BitmapFont* font = fonts.get("sans", 9)) {
         const ui::Rect box = at(7, 45, 249, 44);
-        const std::vector<std::string> lines = ui::wrap_text(*font, content_.desc, box.w);
-        const int cell = ui::cell_height(*font);
-        int y = box.y + (box.h - cell * static_cast<int>(lines.size())) / 2;
-        for (const std::string& line : lines) {
-            draw_centered(renderer, font, line, {box.x, y, box.w, cell}, kWhite, kDarkShadow);
-            y += cell;
-        }
+        ui::stack_lines(*font, ui::wrap_text(*font, content_.desc, box.w), box, true,
+                        [&](const std::string& line, const ui::Rect& r) {
+                            draw_centered(renderer, font, line, r, kWhite, kDarkShadow);
+                        });
         draw_centered(renderer, font, content_.combat, at(17, 96, 221, 19), kGold,
                       kDarkShadow);
         draw_centered(renderer, font, content_.force, at(17, 118, 221, 19), kGold,

@@ -9,12 +9,9 @@ namespace opente::sim::combat {
 
 namespace {
 
-bool percent(Random& random, int chance) {
-    return static_cast<int>(random() % 100) < chance;
-}
-
-/// A fight in progress. The two fronts are as far as either side has come.
-struct Line {
+/// A fight in progress, along a line. The two fronts are as far as either side
+/// has come.
+struct Battle {
     std::vector<Fighter> guards;
     std::vector<Fighter> bandits;
     int guard_front = 0;
@@ -63,7 +60,7 @@ struct Line {
             const int threshold = 1 + (total > 0 ? 100 * self.attack / total : 0);
             int hits = 0;
             for (int i = 0; i < self.strength; ++i)
-                if (percent(random, threshold)) ++hits;
+                if (random.percent(threshold)) ++hits;
             target.strength -= hits;
             return;
         }
@@ -121,7 +118,7 @@ std::vector<std::string> muster_bandits(int force, const std::vector<BanditKind>
     if (kinds.empty()) return party;
     int budget = force - static_cast<int>(force * 0.2 + 0.5);
     while (budget > 0 && static_cast<int>(party.size()) < kMostBandits) {
-        const BanditKind& kind = kinds[random() % kinds.size()];
+        const BanditKind& kind = random.pick(kinds);
         party.push_back(kind.type);
         budget -= kind.force;
     }
@@ -173,32 +170,33 @@ int fight_odds(const std::vector<Fighter>& guards, const std::vector<Fighter>& b
 
 FightResult fight(std::vector<Fighter> guards, std::vector<Fighter> bandits,
                   Random& random) {
-    Line line{std::move(guards), std::move(bandits)};
-    for (const Fighter& f : line.guards) line.guard_front = std::max(line.guard_front, f.range);
-    for (const Fighter& f : line.bandits) line.guard_front = std::max(line.guard_front, f.range);
-    for (Fighter& f : line.guards) f.position = line.guard_front;
+    Battle battle{std::move(guards), std::move(bandits)};
+    for (const std::vector<Fighter>* side : {&battle.guards, &battle.bandits})
+        for (const Fighter& f : *side)
+            battle.guard_front = std::max(battle.guard_front, f.range);
+    for (Fighter& f : battle.guards) f.position = battle.guard_front;
 
     const auto any_guard = [&] {
-        return std::any_of(line.guards.begin(), line.guards.end(), standing);
+        return std::any_of(battle.guards.begin(), battle.guards.end(), standing);
     };
-    bool bandits_acted = !line.bandits.empty();
+    bool bandits_acted = !battle.bandits.empty();
     while (bandits_acted && any_guard()) {
-        for (std::size_t i = 0; i < line.guards.size(); ++i)
-            if (standing(line.guards[i])) line.act(i, false, random);
+        for (std::size_t i = 0; i < battle.guards.size(); ++i)
+            if (standing(battle.guards[i])) battle.act(i, false, random);
         bandits_acted = false;
-        for (std::size_t i = 0; i < line.bandits.size(); ++i) {
-            if (!standing(line.bandits[i])) continue;
+        for (std::size_t i = 0; i < battle.bandits.size(); ++i) {
+            if (!standing(battle.bandits[i])) continue;
             bandits_acted = true;
-            line.act(i, true, random);
+            battle.act(i, true, random);
         }
     }
 
     FightResult result;
     result.bandits_killed = static_cast<int>(
-        std::count_if(line.bandits.begin(), line.bandits.end(),
+        std::count_if(battle.bandits.begin(), battle.bandits.end(),
                       [](const Fighter& f) { return !standing(f); }));
     result.won = any_guard();
-    for (const Fighter& f : line.guards) result.guard_fell.push_back(!standing(f));
+    for (const Fighter& f : battle.guards) result.guard_fell.push_back(!standing(f));
     return result;
 }
 
@@ -236,7 +234,7 @@ int loot_strength(const std::vector<Cargo>& cargo, int coins, float share_kept,
 }
 
 int winnings(int bandits, int force_left, Random& random) {
-    return static_cast<int>(random() % 100) + 10 * (bandits + force_left);
+    return random.below(100) + 10 * (bandits + force_left);
 }
 
 const char* presence_word(int presence) {

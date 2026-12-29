@@ -187,7 +187,7 @@ void AdvancesController::announce(const std::string& id) {
                          "ptec");
 }
 
-void AdvancesController::ask_next() {
+void AdvancesController::open_if_waiting() {
     while (!dialog_.is_open() && !to_ask_.empty()) {
         asking_ = std::move(to_ask_.front());
         to_ask_.pop_front();
@@ -198,7 +198,6 @@ void AdvancesController::ask_next() {
         }
         show_dialog(asking_);
     }
-    session_->hold_clock(dialog_.is_open());
 }
 
 void AdvancesController::show_dialog(const std::string& id) {
@@ -208,10 +207,8 @@ void AdvancesController::show_dialog(const std::string& id) {
 }
 
 void AdvancesController::preview_dialog(const std::string& id) {
-    if (dialog_.is_open()) return;
     previewing_ = true;
     show_dialog(id);
-    session_->hold_clock(true);
 }
 
 void AdvancesController::handle_dialog_event(const SDL_Event& ui_event) {
@@ -223,7 +220,6 @@ void AdvancesController::handle_dialog_event(const SDL_Event& ui_event) {
         purchase(asking_);
     else
         announce(asking_);
-    ask_next();
 }
 
 void AdvancesController::update(float dt) {
@@ -258,7 +254,6 @@ void AdvancesController::update(float dt) {
             break;
         }
     }
-    ask_next();
     dialog_.update(dt);
     if (panel_) {
         panel_->update(dt);

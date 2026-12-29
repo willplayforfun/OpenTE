@@ -9,6 +9,7 @@
 #include "audio/audio_system.h"
 #include "data/registry.h"
 #include "gameplay/message_stack.h"
+#include "gameplay/popup.h"
 #include "gameplay/side_panel.h"
 #include "input/key_bindings.h"
 #include "render/sprite_cache.h"
@@ -21,7 +22,7 @@ namespace opente::sim { class GameSession; }
 
 namespace opente::gameplay {
 
-class RoutesController : public SidePanel {
+class RoutesController : public SidePanel, public Popup {
 public:
     RoutesController(SDL_Renderer* renderer, const data::DataRegistry& registry,
                      sim::GameSession& session, render::SpriteCache& sprites,
@@ -41,12 +42,12 @@ public:
     /// Whether the route's name is being typed.
     bool typing() const { return panel_ && panel_->typing(); }
 
-    /// Whether a question is up, which holds everything else.
-    bool dialog_open() const { return dialog_.is_open(); }
-    void handle_dialog_event(const SDL_Event& ui_event);
-    void render_dialog(SDL_Renderer* renderer, ui::FontCache& fonts) const {
+    bool dialog_open() const override { return dialog_.is_open(); }
+    void handle_dialog_event(const SDL_Event& ui_event) override;
+    void render_dialog(SDL_Renderer* renderer, render::FontCache& fonts) const override {
         dialog_.render(renderer, fonts);
     }
+    bool shows_paused() const override { return false; }
 
     /// Scrolls the map to a tile of a region.
     std::function<void(int region, int tx, int ty)> on_center;

@@ -34,7 +34,7 @@ void AdvanceDialog::open(std::string heading, std::string summary, std::string b
     summary_ = std::move(summary);
     body_ = std::move(body);
     open_ = true;
-    pressed_ = Choice::None;
+    press_.reset();
     body_area_ = {};
 }
 
@@ -52,20 +52,10 @@ AdvanceDialog::Choice AdvanceDialog::hit(int mx, int my) const {
 
 AdvanceDialog::Choice AdvanceDialog::handle_event(const SDL_Event& event) {
     if (body_area_.handle_event(event, *audio_)) return Choice::None;
-    if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
-        pressed_ = hit(event.button.x, event.button.y);
-        if (pressed_ != Choice::None) audio_->button_down();
-    } else if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
-        const Choice choice = hit(event.button.x, event.button.y);
-        const bool clicked = choice != Choice::None && choice == pressed_;
-        pressed_ = Choice::None;
-        if (clicked) {
-            audio_->button_up();
-            open_ = false;
-            return choice;
-        }
-    }
-    return Choice::None;
+    const Choice choice =
+        press_.handle_event(event, *audio_, [this](int x, int y) { return hit(x, y); });
+    if (choice != Choice::None) open_ = false;
+    return choice;
 }
 
 void AdvanceDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) const {
@@ -82,7 +72,7 @@ void AdvanceDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) con
     draw_line(renderer, head, heading_, at(kHeading), kTan, true, 1);
 
     const auto draw_button = [&](Choice choice, const Rect& box, const char* key) {
-        const bool down = pressed_ == choice;
+        const bool down = press_.held(choice);
         blit_frame(renderer, *sprites_, "ui.a_ui.adva.butt", down, box);
         draw_line(renderer, head, registry_->text(key, key), shifted(box, 0, down), kTan, true,
                   1);

@@ -33,12 +33,12 @@ void ConfirmDialog::open(std::string title, std::string body) {
     title_ = std::move(title);
     body_ = std::move(body);
     open_ = true;
-    pressed_ = Choice::None;
+    press_.reset();
 }
 
 void ConfirmDialog::close() {
     open_ = false;
-    pressed_ = Choice::None;
+    press_.reset();
 }
 
 ConfirmDialog::Choice ConfirmDialog::hit(int mx, int my) {
@@ -54,20 +54,9 @@ ConfirmDialog::Choice ConfirmDialog::handle_event(const SDL_Event& event) {
         close();
         return Choice::Cancel;
     }
-    if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
-        pressed_ = hit(event.button.x, event.button.y);
-        if (pressed_ != Choice::None) audio_->button_down();
-    } else if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
-        const Choice choice = hit(event.button.x, event.button.y);
-        const bool clicked = choice != Choice::None && choice == pressed_;
-        pressed_ = Choice::None;
-        if (clicked) {
-            audio_->button_up();
-            close();
-            return choice;
-        }
-    }
-    return Choice::None;
+    const Choice choice = press_.handle_event(event, *audio_, hit);
+    if (choice != Choice::None) close();
+    return choice;
 }
 
 void ConfirmDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) const {
@@ -82,7 +71,7 @@ void ConfirmDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) con
                                  kText, kShadow);
     };
     const auto button = [&](Choice choice, const SDL_Rect& box, const std::string& label) {
-        const bool down = pressed_ == choice;
+        const bool down = press_.held(choice);
         // The art holds the normal and pressed frames side by side.
         const SDL_Rect src{down ? box.w : 0, 0, box.w, box.h};
         if (button_.valid()) SDL_RenderCopy(renderer, button_.handle(), &src, &box);

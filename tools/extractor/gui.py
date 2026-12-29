@@ -10,9 +10,9 @@ shown with buttons to back it up to a zip archive or to replace it from one.
 
 The window is light or dark to match the desktop.
 
-The extraction, export and import run on a worker thread; it talks to the window only through
-a queue that the window polls, because Tk widgets must be touched from the
-main thread alone.
+The extraction, export and import run on a worker thread; it talks to the
+window only through a queue that the window polls, because Tk widgets must be
+touched from the main thread alone.
 """
 from __future__ import annotations
 
@@ -26,13 +26,15 @@ import struct
 import sys
 import threading
 import traceback
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from .archive import (ArchiveError, archive_version, data_version, export_archive,
                       import_archive)
-from .game_directory import find_game_directory
+from .game_directory import GameDirectory, find_game_directory
 from .main import STEP_COUNT, ExtractionCancelled, run
-from .manifest import FORMAT_VERSION
+from .manifest import DATA_DIR_NAME, FORMAT_VERSION, MANIFEST_NAME
 from .theme import apply_theme
 from .widgets import IconButton
 
@@ -41,65 +43,18 @@ class GuiUnavailable(Exception):
     """Tk is not installed, or no display could be opened."""
 
 
+_TITLE = "OpenTE Extractor"
 _POLL_MS = 50
-_DEFAULT_OUTPUT = "game_data"
 
-
-class _QueueWriter:
-    """File-like object that forwards output to a queue.
-
-    A complete line becomes a ("log", text) event. Text ended by a carriage
-    return is an in-place status update (the extractor prints these for its
-    long loops), so it becomes a ("detail", text) event instead of filling
-    the log with hundreds of overwritten lines.
-    """
-
-    def __init__(self, sink: "queue.Queue[tuple]", cancel: threading.Event | None = None) -> None:
-        self._sink = sink
-        self._cancel = cancel
-        self._line = ""
-
-    def write(self, text: str) -> int:
-        if self._cancel is not None and self._cancel.is_set():
-            raise ExtractionCancelled()
-        for token in re.split(r"(\r|\n)", text):
-            if token == "\n":
-                self._sink.put(("log", self._line))
-                self._line = ""
-            elif token == "\r":
-                if self._line.strip():
-                    self._sink.put(("detail", self._line.strip()))
-                self._line = ""
-            else:
-                self._line += token
-        return len(text)
-
-    def flush(self) -> None:
-        # Text without a line ending yet stays buffered until it is finished.
-        pass
-
-    def finish(self) -> None:
-        if self._line.strip():
-            self._sink.put(("log", self._line))
-        self._line = ""
-
-
-def _import_tk():
-    try:
-        import tkinter as tk
-        from tkinter import filedialog, messagebox, ttk
-    except ImportError as e:  # Tk is an optional part of some Python installs
-        raise GuiUnavailable("tkinter is not installed") from e
-    return tk, filedialog, messagebox, ttk
-
-
-_OUTPUT_DIR_NAME = "game_data"
-# File names of the game executable; the game looks for `game_data` next to
+# File names of the game executable; the game looks for its data folder next to
 # its executable or one level above the folder holding it.
 _GAME_BINARIES = ("opente", "opente.exe")
 
 _ICON_NAME = "OpenTE.ico"
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+# --- The window's icon ---
 
 
 def _icon_path() -> Path | None:
@@ -116,7 +71,8 @@ def _icon_png(ico: bytes) -> bytes | None:
         return None
     best, best_size = None, -1
     for i in range(count):
-        width, _h, _c, _r, _planes, _bpp, size, offset = struct.unpack_from("<BBBBHHII", ico, 6 + 16 * i)
+        width, _h, _c, _r, _planes, _bpp, size, offset = struct.unpack_from(
+            "<BBBBHHII", ico, 6 + 16 * i)
         image = ico[offset:offset + size]
         if image.startswith(_PNG_SIGNATURE) and (width or 256) > best_size:
             best, best_size = image, width or 256
@@ -139,6 +95,9 @@ def _set_window_icon(root, tk) -> None:
             root._icon_image = image  # keep a reference so Tk doesn't drop it
     except (tk.TclError, OSError, struct.error):
         pass
+
+
+# --- Remembering the folders ---
 
 
 def _settings_path() -> Path:
@@ -174,16 +133,20 @@ def _save_settings(game_dir: str, output_dir: str) -> None:
         pass
 
 
+# --- Checking the folders ---
+
+
 def _clean(text: str) -> Path:
+    """The path typed into a field, which may be quoted or start with `~`."""
     return Path(text.strip().strip('"')).expanduser()
 
 
-def _check_game_dir(text: str) -> bool:
-    """True if `text` is (or contains) a Trade Empires installation."""
+def _game_directory(text: str) -> GameDirectory | None:
+    """The Trade Empires installation that `text` is or contains, if any."""
     if not text.strip():
-        return False
+        return None
     path = _clean(text)
-    return path.is_dir() and find_game_directory(path) is not None
+    return find_game_directory(path) if path.is_dir() else None
 
 
 def _has_game_binary(directory: Path) -> bool:
@@ -191,7 +154,7 @@ def _has_game_binary(directory: Path) -> bool:
 
 
 def _beside_game(output: Path) -> bool:
-    """True if the game would find `output` as its `game_data` folder.
+    """True if the game would find `output` as its data folder.
 
     That holds when the game executable sits next to the folder, or in a
     subfolder of the folder's parent (e.g. `bin/` beside `game_data/`).
@@ -216,312 +179,445 @@ def _check_output_dir(text: str) -> tuple[str | None, str | None, str | None]:
     path = _clean(text).resolve()
     if path.exists() and not path.is_dir():
         return "That path is a file, not a folder.", None, None
-    if path.name != _OUTPUT_DIR_NAME:
-        return f'The output folder must be named "{_OUTPUT_DIR_NAME}" so OpenTE can find it.', None, None
+    if path.name != DATA_DIR_NAME:
+        error = f'The output folder must be named "{DATA_DIR_NAME}" so OpenTE can find it.'
+        return error, None, None
     warning = None
     if not _beside_game(path):
-        warning = (f"{_OUTPUT_DIR_NAME} will not be placed properly relative to an OpenTE "
+        warning = (f"{DATA_DIR_NAME} will not be placed properly relative to an OpenTE "
                    "installation.")
     note = None if path.exists() else "Folder will be created."
     return None, warning, note
 
 
-def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
-    """Opens the extractor window and blocks until it is closed."""
-    tk, filedialog, messagebox, ttk = _import_tk()
+# --- Work on the worker thread ---
 
+
+@dataclass(frozen=True)
+class _Task:
+    """Something the window does on its worker thread."""
+
+    name: str
+    status: str  # shown until the first progress report
+    # Whether stopping it part way leaves a half-written output folder. If not,
+    # it has to clean up after itself and must not be killed by closing the window.
+    leaves_partial_output: bool
+
+
+_EXTRACTION = _Task("Extraction", "Starting...", leaves_partial_output=True)
+_EXPORT = _Task("Export", "Exporting...", leaves_partial_output=False)
+_IMPORT = _Task("Import", "Importing...", leaves_partial_output=False)
+
+
+class _Reporter:
+    """The worker thread's line to the window: puts events in its queue, and
+    stops the work when the user has cancelled it.
+
+    The events are tuples whose first item names the window's handler.
+    """
+
+    def __init__(self, events: "queue.Queue[tuple]", cancelled: threading.Event) -> None:
+        self._events = events
+        self._cancelled = cancelled
+        self._percent = -1
+
+    def check_cancelled(self) -> None:
+        if self._cancelled.is_set():
+            raise ExtractionCancelled()
+
+    def put(self, *event) -> None:
+        self._events.put(event)
+
+    def step(self, step: int, total: int, label: str, fraction: float) -> None:
+        """Progress of the extraction, for `run()`."""
+        self.check_cancelled()
+        self.put("step", step, total, label, fraction)
+
+    def files(self, done: int, total: int) -> None:
+        """Progress of an export or import."""
+        self.check_cancelled()
+        percent = done * 100 // total
+        if percent != self._percent:  # tens of thousands of files; don't flood the queue
+            self._percent = percent
+            self.put("percent", percent)
+
+
+class _LogWriter:
+    """File-like object that sends what is printed to the window.
+
+    A complete line becomes a ("log", text) event. Text ended by a carriage
+    return is an in-place status update (the extractor prints these for its
+    long loops), so it becomes a ("detail", text) event instead of filling
+    the log with hundreds of overwritten lines.
+    """
+
+    def __init__(self, reporter: _Reporter) -> None:
+        self._reporter = reporter
+        self._line = ""
+
+    def write(self, text: str) -> int:
+        self._reporter.check_cancelled()
+        for token in re.split(r"(\r|\n)", text):
+            if token == "\n":
+                self._reporter.put("log", self._line)
+                self._line = ""
+            elif token == "\r":
+                if self._line.strip():
+                    self._reporter.put("detail", self._line.strip())
+                self._line = ""
+            else:
+                self._line += token
+        return len(text)
+
+    def flush(self) -> None:
+        # Text without a line ending yet stays buffered until it is finished.
+        pass
+
+    def finish(self) -> None:
+        if self._line.strip():
+            self._reporter.put("log", self._line)
+        self._line = ""
+
+
+def _extract(game: GameDirectory, output_dir: Path, reporter: _Reporter) -> str:
+    """Runs the extractor with its output sent to the log."""
+    writer = _LogWriter(reporter)
     try:
-        root = tk.Tk()
-    except tk.TclError as e:
-        raise GuiUnavailable(str(e)) from e
+        with contextlib.redirect_stdout(writer), contextlib.redirect_stderr(writer):
+            run(game, output_dir, progress=reporter.step)
+    finally:
+        writer.finish()
+    return f"Data written to {output_dir}"
 
-    root.title("OpenTE Extractor")
-    _set_window_icon(root, tk)
-    root.minsize(560, 420)
-    palette = apply_theme(root, ttk)
-    # Side of the square export/import buttons, scaled with the display.
-    icon_size = round(24 * max(1.0, root.winfo_fpixels("1i") / 96))
 
-    # Folders given on the command line win over the ones remembered from last time.
-    saved = _load_settings()
-    game_var = tk.StringVar(value=game_dir or saved.get("game_dir", ""))
-    out_var = tk.StringVar(value=output or saved.get("output_dir")
-                           or str(Path(_DEFAULT_OUTPUT).resolve()))
-    out_problem = tk.StringVar()
-    out_note = tk.StringVar()
-    step_var = tk.StringVar(value="Ready.")
-    data_var = tk.StringVar()
+def _run_worker(work: Callable[[_Reporter], str], reporter: _Reporter) -> None:
+    """Does the work and reports how it ended. `work` returns what to say of it."""
+    try:
+        reporter.put("finished", work(reporter))
+    except ExtractionCancelled:
+        reporter.put("cancelled")
+    except ArchiveError as e:
+        reporter.put("log", str(e))
+        reporter.put("failed", str(e))
+    except Exception as e:  # report anything, so the window never just hangs
+        for line in traceback.format_exc().rstrip().split("\n"):
+            reporter.put("log", line)
+        reporter.put("failed", f"{type(e).__name__}: {e}")
 
-    events: "queue.Queue[tuple]" = queue.Queue()
-    state = {"running": False, "finished": False, "cancelling": False, "game_ok": False, "out_ok": False,
-             "step": "", "detail": "", "task": "Extraction", "data_version": None}
-    # The last data folder looked at, so typing elsewhere doesn't re-read its manifest.
-    data_cache: dict[str, object] = {"key": None, "version": None}
 
-    frame = ttk.Frame(root, padding=12)
-    frame.pack(fill="both", expand=True)
-    frame.columnconfigure(1, weight=1)
-    frame.rowconfigure(10, weight=1)
-    # Kept tall enough for the existing-data line even when it is hidden.
-    frame.rowconfigure(3, minsize=icon_size + 4)
+# --- The window ---
 
-    def browse(var: "tk.StringVar", title: str) -> None:
-        start = var.get().strip() or str(Path.home())
-        if not Path(start).is_dir():
+
+def _import_tk():
+    try:
+        import tkinter as tk
+        from tkinter import filedialog, messagebox, ttk
+    except ImportError as e:  # Tk is an optional part of some Python installs
+        raise GuiUnavailable("tkinter is not installed") from e
+    return tk, filedialog, messagebox, ttk
+
+
+class _ExtractorWindow:
+    """The window: its widgets, what the two folders hold and the task running."""
+
+    def __init__(self, game_dir: str | None, output: str | None) -> None:
+        self._tk, self._filedialog, self._messagebox, self._ttk = _import_tk()
+        try:
+            self._root = self._tk.Tk()
+        except self._tk.TclError as e:
+            raise GuiUnavailable(str(e)) from e
+        self._root.title(_TITLE)
+        _set_window_icon(self._root, self._tk)
+        self._root.minsize(560, 420)
+        self._palette = apply_theme(self._root, self._ttk)
+
+        self._game: GameDirectory | None = None
+        self._output_ok = False
+        self._data_version: int | None = None
+        # The state of the manifest `_data_version` was read from, so that typing
+        # elsewhere doesn't read it again.
+        self._data_key: tuple | None = None
+
+        self._task: _Task | None = None  # while one is running
+        self._finished = False  # the last task ran to its end
+        self._cancelled = threading.Event()  # of the running task
+        self._events: "queue.Queue[tuple]" = queue.Queue()
+        self._step = ""  # the extraction step under way
+
+        # Folders given on the command line win over the ones remembered from last time.
+        saved = _load_settings()
+        self._game_var = self._tk.StringVar(value=game_dir or saved.get("game_dir", ""))
+        self._output_var = self._tk.StringVar(
+            value=output or saved.get("output_dir") or str(Path(DATA_DIR_NAME).resolve()))
+
+        self._build()
+        self._game_var.trace_add("write", lambda *_: self._revalidate())
+        self._output_var.trace_add("write", lambda *_: self._revalidate())
+        self._root.protocol("WM_DELETE_WINDOW", self._close)
+        self._revalidate()
+
+    def show(self) -> None:
+        """Blocks until the window is closed."""
+        self._poll()
+        self._root.mainloop()
+
+    # --- Layout ---
+
+    def _build(self) -> None:
+        # Side of the square export/import buttons, scaled with the display.
+        icon_size = round(24 * max(1.0, self._root.winfo_fpixels("1i") / 96))
+        frame = self._ttk.Frame(self._root, padding=12)
+        frame.pack(fill="both", expand=True)
+        frame.columnconfigure(1, weight=1)
+        frame.rowconfigure(10, weight=1)
+        # Kept tall enough for the existing-data line even when it is hidden.
+        frame.rowconfigure(3, minsize=icon_size + 4)
+
+        self._build_folders(frame)
+        self._build_data_line(frame, icon_size)
+        # The dark theme's separator is a bright bevel, so draw a plain line there.
+        separator = (self._tk.Frame(frame, height=1, background=self._palette.border)
+                     if self._palette.dark else self._ttk.Separator(frame, orient="horizontal"))
+        separator.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(0, 8))
+        self._build_buttons(frame)
+        self._build_progress(frame)
+
+    def _build_folders(self, frame) -> None:
+        """Rows 0 to 2, and the messages about the output folder in 4 and 5."""
+        self._game_inputs = self._folder_row(
+            frame, 0, "Trade Empires folder", self._game_var, "Select your Trade Empires folder")
+        self._game_status = self._ttk.Label(frame)
+        self._game_status.grid(row=1, column=1, columnspan=2, sticky="w", padx=6, pady=(0, 8))
+        self._output_inputs = self._folder_row(
+            frame, 2, "Output folder", self._output_var, "Select the output folder")
+        # Two fixed rows (rather than showing/hiding labels) so the layout
+        # doesn't jump as messages come and go.
+        self._output_problem = self._ttk.Label(frame, wraplength=520)
+        self._output_problem.grid(row=4, column=1, columnspan=2, sticky="w", padx=6)
+        self._output_note = self._ttk.Label(frame, wraplength=520,
+                                            foreground=self._palette.muted)
+        self._output_note.grid(row=5, column=1, columnspan=2, sticky="w", padx=6, pady=(0, 8))
+
+    def _folder_row(self, frame, row: int, label: str, var, title: str) -> tuple:
+        """A labelled path field with a Browse button; returns the two widgets."""
+        self._ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w")
+        entry = self._ttk.Entry(frame, textvariable=var)
+        entry.grid(row=row, column=1, sticky="ew", padx=6)
+        button = self._ttk.Button(frame, text="Browse...",
+                                  command=lambda: self._browse(var, title))
+        button.grid(row=row, column=2)
+        return entry, button
+
+    def _build_data_line(self, frame, icon_size: int) -> None:
+        """Row 3, shown when the output folder is usable. The version and the
+        export button appear only if it holds extracted data."""
+        self._data_line = self._ttk.Frame(frame)
+        self._data_line.grid(row=3, column=1, columnspan=2, sticky="w", padx=6, pady=(2, 2))
+        self._data_label = self._ttk.Label(self._data_line, foreground=self._palette.muted)
+        self._data_label.grid(row=0, column=0, padx=(0, 8))
+        self._export_button = IconButton(self._tk, self._data_line, self._palette, icon_size,
+                                         "export", "Export this data to an archive",
+                                         self._export_data)
+        self._export_button.widget.grid(row=0, column=1, padx=(0, 4))
+        self._import_button = IconButton(self._tk, self._data_line, self._palette, icon_size,
+                                         "import", "", self._import_data)
+        self._import_button.widget.grid(row=0, column=2)
+
+    def _build_buttons(self, frame) -> None:
+        """Row 7, with the extractor's own format version at the left edge."""
+        buttons = self._ttk.Frame(frame)
+        buttons.grid(row=7, column=0, columnspan=3, sticky="e", pady=(0, 8))
+        # A classic Tk button, because themed buttons ignore background colours
+        # on some platforms.
+        self._extract_button = self._tk.Button(buttons, text="Extract", relief="flat",
+                                               borderwidth=0, padx=16, pady=4, cursor="hand2",
+                                               command=self._start_extraction)
+        self._extract_button.pack(side="left", padx=(0, 6))
+        self._cancel_button = self._ttk.Button(buttons, text="Cancel", command=self._cancel)
+        self._cancel_button.pack(side="left", padx=(0, 6))
+        self._close_button = self._ttk.Button(buttons, text="Close", command=self._close)
+        self._close_button.pack(side="left")
+        self._ttk.Label(frame, text=f"Data Format v{FORMAT_VERSION}",
+                        foreground=self._palette.muted).grid(
+            row=7, column=0, columnspan=3, sticky="w", pady=(0, 8))
+
+    def _build_progress(self, frame) -> None:
+        """Rows 8 to 10: the progress bar, the status line and the log."""
+        self._progress = self._ttk.Progressbar(frame, maximum=STEP_COUNT, mode="determinate")
+        self._progress.grid(row=8, column=0, columnspan=3, sticky="ew")
+        self._status = self._ttk.Label(frame, text="Ready.")
+        self._status.grid(row=9, column=0, columnspan=3, sticky="w", pady=(4, 8))
+
+        log_frame = self._ttk.Frame(frame)
+        log_frame.grid(row=10, column=0, columnspan=3, sticky="nsew")
+        # Not ScrolledText: its classic scrollbar can't be recoloured on Windows.
+        self._log = self._tk.Text(log_frame, height=12, state="disabled", wrap="none",
+                                  font="TkFixedFont", background=self._palette.field,
+                                  foreground=self._palette.foreground)
+        scrollbar = self._ttk.Scrollbar(log_frame, orient="vertical", command=self._log.yview)
+        self._log.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        self._log.pack(side="left", fill="both", expand=True)
+
+    # --- Keeping the widgets current ---
+
+    def _revalidate(self, reread: bool = False) -> None:
+        """Checks both folders again. `reread` looks into the output folder even
+        if its manifest seems unchanged."""
+        p = self._palette
+        self._game = _game_directory(self._game_var.get())
+        if self._game is not None:
+            self._game_status.configure(text="\u2713", foreground=p.ok,
+                                        font=("TkDefaultFont", 12, "bold"))
+        else:
+            self._game_status.configure(text="No Trade Empires installation found.",
+                                        foreground=p.error, font="TkDefaultFont")
+        error, warning, note = _check_output_dir(self._output_var.get())
+        self._output_ok = error is None
+        self._output_problem.configure(text=error or warning or "",
+                                       foreground=p.error if error else p.warning)
+        self._output_note.configure(text=note or "")
+        self._read_data_version(reread)
+        self._refresh_data_line()
+        self._refresh_controls()
+
+    def _read_data_version(self, reread: bool) -> None:
+        key = None
+        if self._output_ok:
+            path = _clean(self._output_var.get())
+            try:
+                stat = (path / MANIFEST_NAME).stat()
+                key = (str(path), stat.st_mtime_ns, stat.st_size)
+            except OSError:
+                pass
+        if reread or key != self._data_key:
+            self._data_key = key
+            self._data_version = data_version(path) if key else None
+
+    def _refresh_data_line(self) -> None:
+        if not self._output_ok:
+            self._data_line.grid_remove()
+            return
+        self._data_line.grid()
+        version = self._data_version
+        if version is None:
+            self._data_label.grid_remove()
+            self._export_button.widget.grid_remove()
+            self._import_button.tooltip = "Import an archive into this folder"
+            return
+        outdated = "" if version == FORMAT_VERSION else " (differs from this extractor)"
+        self._data_label.configure(text=f"Found: Data Format v{version}{outdated}")
+        self._data_label.grid()
+        self._export_button.widget.grid()
+        self._import_button.tooltip = "Import an archive, replacing this data"
+
+    def _refresh_controls(self) -> None:
+        p = self._palette
+        running = self._task is not None
+        for widget in (*self._game_inputs, *self._output_inputs):
+            widget.configure(state="disabled" if running else "normal")
+        for button in (self._export_button, self._import_button):
+            button.set_enabled(not running)
+        if self._game is not None and self._output_ok and not running:
+            self._extract_button.configure(state="normal", background=p.accent,
+                                           foreground="white", activebackground=p.accent_active,
+                                           activeforeground="white")
+        else:
+            self._extract_button.configure(state="disabled", background=p.disabled_button,
+                                           disabledforeground=p.disabled_text)
+        can_cancel = running and not self._cancelled.is_set()
+        self._cancel_button.configure(state="normal" if can_cancel else "disabled")
+        self._close_button.configure(state="normal" if self._finished else "disabled")
+
+    def _set_status(self, text: str) -> None:
+        self._status.configure(text=text)
+
+    def _append_log(self, line: str) -> None:
+        self._log.configure(state="normal")
+        self._log.insert("end", line + "\n")
+        self._log.see("end")
+        self._log.configure(state="disabled")
+
+    def _clear_log(self) -> None:
+        self._log.configure(state="normal")
+        self._log.delete("1.0", "end")
+        self._log.configure(state="disabled")
+
+    # --- What the buttons do ---
+
+    def _browse(self, var, title: str) -> None:
+        start = var.get().strip()
+        if not start or not Path(start).is_dir():
             start = str(Path.home())
-        chosen = filedialog.askdirectory(title=title, initialdir=start, parent=root)
+        chosen = self._filedialog.askdirectory(title=title, initialdir=start, parent=self._root)
         if chosen:
             var.set(chosen)
 
-    ttk.Label(frame, text="Trade Empires folder").grid(row=0, column=0, sticky="w")
-    game_entry = ttk.Entry(frame, textvariable=game_var)
-    game_entry.grid(row=0, column=1, sticky="ew", padx=6)
-    game_browse = ttk.Button(frame, text="Browse...",
-                             command=lambda: browse(game_var, "Select your Trade Empires folder"))
-    game_browse.grid(row=0, column=2)
-    game_status = ttk.Label(frame)
-    game_status.grid(row=1, column=1, columnspan=2, sticky="w", padx=6, pady=(0, 8))
+    def _start(self, task: _Task, work: Callable[[_Reporter], str]) -> None:
+        """Puts the window into its busy state and does `work` on a worker thread."""
+        self._task = task
+        self._finished = False
+        self._cancelled = threading.Event()
+        self._step = ""
+        self._progress.configure(value=0)
+        self._set_status(task.status)
+        self._clear_log()
+        self._refresh_controls()
+        reporter = _Reporter(self._events, self._cancelled)
+        threading.Thread(target=_run_worker, args=(work, reporter), daemon=True).start()
 
-    ttk.Label(frame, text="Output folder").grid(row=2, column=0, sticky="w")
-    out_entry = ttk.Entry(frame, textvariable=out_var)
-    out_entry.grid(row=2, column=1, sticky="ew", padx=6)
-    out_browse = ttk.Button(frame, text="Browse...",
-                            command=lambda: browse(out_var, "Select the output folder"))
-    out_browse.grid(row=2, column=2)
-    # Shown when the output folder is usable. The version and the export button
-    # appear only if it holds extracted data.
-    data_line = ttk.Frame(frame)
-    data_line.grid(row=3, column=1, columnspan=2, sticky="w", padx=6, pady=(2, 2))
-    data_label = ttk.Label(data_line, textvariable=data_var, foreground=palette.muted)
-    data_label.grid(row=0, column=0, padx=(0, 8))
-    export_button = IconButton(tk, data_line, palette, icon_size, "export",
-                               "Export this data to an archive", lambda: export_data())
-    export_button.widget.grid(row=0, column=1, padx=(0, 4))
-    import_button = IconButton(tk, data_line, palette, icon_size, "import",
-                               "", lambda: import_data())
-    import_button.widget.grid(row=0, column=2)
-    # Two fixed rows (rather than showing/hiding labels) so the layout
-    # doesn't jump as messages come and go.
-    out_problem_label = ttk.Label(frame, textvariable=out_problem, wraplength=520)
-    out_problem_label.grid(row=4, column=1, columnspan=2, sticky="w", padx=6)
-    ttk.Label(frame, textvariable=out_note, wraplength=520, foreground=palette.muted).grid(
-        row=5, column=1, columnspan=2, sticky="w", padx=6, pady=(0, 8))
-
-    # The dark theme's separator is a bright bevel, so draw a plain line there.
-    separator = (tk.Frame(frame, height=1, background=palette.border) if palette.dark
-                 else ttk.Separator(frame, orient="horizontal"))
-    separator.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(0, 8))
-
-    buttons = ttk.Frame(frame)
-    buttons.grid(row=7, column=0, columnspan=3, sticky="e", pady=(0, 8))
-    # A classic Tk button, because themed buttons ignore background colours
-    # on some platforms.
-    extract_button = tk.Button(buttons, text="Extract", relief="flat", borderwidth=0,
-                               padx=16, pady=4, cursor="hand2")
-    extract_button.pack(side="left", padx=(0, 6))
-    cancel_button = ttk.Button(buttons, text="Cancel", command=lambda: cancel())
-    cancel_button.pack(side="left", padx=(0, 6))
-    close_button = ttk.Button(buttons, text="Close", command=lambda: on_close())
-    close_button.pack(side="left")
-    # Shares the buttons' row, at the left edge.
-    ttk.Label(frame, text=f"Data Format v{FORMAT_VERSION}", foreground=palette.muted).grid(
-        row=7, column=0, columnspan=3, sticky="w", pady=(0, 8))
-
-    progress = ttk.Progressbar(frame, maximum=STEP_COUNT, mode="determinate")
-    progress.grid(row=8, column=0, columnspan=3, sticky="ew")
-    ttk.Label(frame, textvariable=step_var).grid(row=9, column=0, columnspan=3,
-                                                 sticky="w", pady=(4, 8))
-
-    log_frame = ttk.Frame(frame)
-    log_frame.grid(row=10, column=0, columnspan=3, sticky="nsew")
-    # Not ScrolledText: its classic scrollbar can't be recoloured on Windows.
-    log = tk.Text(log_frame, height=12, state="disabled", wrap="none", font="TkFixedFont",
-                  background=palette.field, foreground=palette.foreground)
-    scrollbar = ttk.Scrollbar(log_frame, orient="vertical", command=log.yview)
-    log.configure(yscrollcommand=scrollbar.set)
-    scrollbar.pack(side="right", fill="y")
-    log.pack(side="left", fill="both", expand=True)
-
-    def append_log(line: str) -> None:
-        log.configure(state="normal")
-        log.insert("end", line + "\n")
-        log.see("end")
-        log.configure(state="disabled")
-
-    def refresh_controls() -> None:
-        running = state["running"]
-        entry_state = "disabled" if running else "normal"
-        for widget in (game_entry, out_entry):
-            widget.configure(state=entry_state)
-        for widget in (game_browse, out_browse):
-            widget.configure(state="disabled" if running else "normal")
-        for button in (export_button, import_button):
-            button.set_enabled(not running)
-        can_start = state["game_ok"] and state["out_ok"] and not running
-        if can_start:
-            extract_button.configure(state="normal", background=palette.accent, foreground="white",
-                                     activebackground=palette.accent_active,
-                                     activeforeground="white")
-        else:
-            extract_button.configure(state="disabled", background=palette.disabled_button,
-                                     disabledforeground=palette.disabled_text)
-        cancel_button.configure(
-            state="normal" if running and not state["cancelling"] else "disabled")
-        close_button.configure(state="normal" if state["finished"] else "disabled")
-
-    def output_path() -> Path:
-        return _clean(out_var.get())
-
-    def refresh_data_line(reread: bool) -> None:
-        version = None
-        if state["out_ok"]:
-            path = output_path()
-            try:
-                stat = (path / "manifest.json").stat()
-                key = (str(path), stat.st_mtime_ns, stat.st_size)
-            except OSError:
-                key = None
-            if reread or key != data_cache["key"]:
-                data_cache["key"] = key
-                data_cache["version"] = data_version(path) if key else None
-            version = data_cache["version"] if key else None
-        state["data_version"] = version
-        if not state["out_ok"]:
-            data_line.grid_remove()
+    def _start_extraction(self) -> None:
+        game = _game_directory(self._game_var.get())
+        if game is None or not self._output_ok:
             return
-        data_line.grid()
-        if version is None:
-            data_label.grid_remove()
-            export_button.widget.grid_remove()
-            import_button.tooltip = "Import an archive into this folder"
+        output_dir = _clean(self._output_var.get())
+        _save_settings(str(game.path), str(output_dir))
+        self._start(_EXTRACTION, lambda reporter: _extract(game, output_dir, reporter))
+
+    def _export_data(self) -> None:
+        if self._task is not None or self._data_version is None:
             return
-        outdated = "" if version == FORMAT_VERSION else " (differs from this extractor)"
-        data_var.set(f"Found: Data Format v{version}{outdated}")
-        data_label.grid()
-        export_button.widget.grid()
-        import_button.tooltip = "Import an archive, replacing this data"
-
-    def revalidate(*_args, reread: bool = False) -> None:
-        state["game_ok"] = _check_game_dir(game_var.get())
-        if state["game_ok"]:
-            game_status.configure(text="\u2713", foreground=palette.ok,
-                                  font=("TkDefaultFont", 12, "bold"))
-        else:
-            game_status.configure(text="No Trade Empires installation found.",
-                                  foreground=palette.error, font="TkDefaultFont")
-        error, warning, note = _check_output_dir(out_var.get())
-        state["out_ok"] = error is None
-        out_problem.set(error or warning or "")
-        out_problem_label.configure(foreground=palette.error if error else palette.warning)
-        out_note.set(note or "")
-        refresh_data_line(reread)
-        refresh_controls()
-
-    game_var.trace_add("write", revalidate)
-    out_var.trace_add("write", revalidate)
-
-    cancel_flag = {"event": threading.Event()}
-
-    def worker(found, output_dir: Path, cancel_event: threading.Event) -> None:
-        writer = _QueueWriter(events, cancel_event)
-
-        def report(step: int, total: int, label: str, fraction: float) -> None:
-            if cancel_event.is_set():
-                raise ExtractionCancelled()
-            events.put(("step", step, total, label, fraction))
-
-        try:
-            with contextlib.redirect_stdout(writer), contextlib.redirect_stderr(writer):
-                run(found, output_dir, progress=report)
-            writer.finish()
-            events.put(("done", output_dir))
-        except ExtractionCancelled:
-            events.put(("cancelled", output_dir))
-        except Exception as e:  # report anything, so the window never just hangs
-            writer.finish()
-            for line in traceback.format_exc().rstrip().split("\n"):
-                events.put(("log", line))
-            events.put(("failed", f"{type(e).__name__}: {e}"))
-
-    def start() -> None:
-        found = find_game_directory(Path(game_var.get().strip().strip('"')).expanduser())
-        if found is None or not state["out_ok"]:
-            return
-        output_dir = Path(out_var.get().strip().strip('"')).expanduser()
-        _save_settings(str(found.path), str(output_dir))
-        begin("Extraction", "Starting...")
-        threading.Thread(target=worker, args=(found, output_dir, cancel_flag["event"]),
-                         daemon=True).start()
-
-    def begin(task: str, status: str) -> None:
-        """Puts the window into its busy state, ready for a worker thread."""
-        state.update(task=task, running=True, finished=False, cancelling=False,
-                     step="", detail="")
-        progress.configure(value=0)
-        step_var.set(status)
-        log.configure(state="normal")
-        log.delete("1.0", "end")
-        log.configure(state="disabled")
-        refresh_controls()
-        cancel_flag["event"] = threading.Event()
-
-    def archive_worker(work, label: str, summary, cancel_event: threading.Event) -> None:
-        last_percent = [-1]
-
-        def report(done: int, total: int) -> None:
-            if cancel_event.is_set():
-                raise ExtractionCancelled()
-            percent = done * 100 // total
-            if percent != last_percent[0]:  # tens of thousands of files; don't flood the queue
-                last_percent[0] = percent
-                events.put(("progress", f"{label}... {percent}%", done / total))
-
-        try:
-            events.put(("archived", summary(work(report))))
-        except ExtractionCancelled:
-            events.put(("cancelled", None))
-        except Exception as e:  # report anything, so the window never just hangs
-            events.put(("log", f"{type(e).__name__}: {e}"))
-            events.put(("failed", str(e)))
-
-    def run_archive(task: str, label: str, summary, work) -> None:
-        begin(task, f"{label}...")
-        threading.Thread(target=archive_worker,
-                         args=(work, label, summary, cancel_flag["event"]),
-                         daemon=True).start()
-
-    def export_data() -> None:
-        version = state["data_version"]
-        if state["running"] or version is None:
-            return
-        data_dir = output_path().resolve()
-        chosen = filedialog.asksaveasfilename(
-            title="Export game data", parent=root, initialdir=str(data_dir.parent),
-            initialfile=f"opente_game_data_v{version}.zip", defaultextension=".zip",
+        data_dir = _clean(self._output_var.get()).resolve()
+        chosen = self._filedialog.asksaveasfilename(
+            title="Export game data", parent=self._root, initialdir=str(data_dir.parent),
+            initialfile=f"opente_game_data_v{self._data_version}.zip", defaultextension=".zip",
             filetypes=[("Zip archive", "*.zip")])
         if not chosen:
             return
         archive = Path(chosen)
-        run_archive("Export", "Exporting", lambda count: f"Exported {count} files to {archive}",
-                    lambda report: export_archive(data_dir, archive, report))
 
-    def import_data() -> None:
-        if state["running"] or not state["out_ok"]:
+        def work(reporter: _Reporter) -> str:
+            count = export_archive(data_dir, archive, reporter.files)
+            return f"Exported {count} files to {archive}"
+
+        self._start(_EXPORT, work)
+
+    def _import_data(self) -> None:
+        if self._task is not None or not self._output_ok:
             return
-        data_dir = output_path().resolve()
+        data_dir = _clean(self._output_var.get()).resolve()
         start = data_dir.parent if data_dir.parent.is_dir() else Path.home()
-        chosen = filedialog.askopenfilename(
-            title="Import game data", parent=root, initialdir=str(start),
+        chosen = self._filedialog.askopenfilename(
+            title="Import game data", parent=self._root, initialdir=str(start),
             filetypes=[("Zip archive", "*.zip"), ("All files", "*.*")])
-        if not chosen:
+        if not chosen or not self._confirm_import(Path(chosen), data_dir):
             return
         archive = Path(chosen)
+
+        def work(reporter: _Reporter) -> str:
+            count = import_archive(archive, data_dir, reporter.files)
+            return f"Imported {count} files into {data_dir}"
+
+        self._start(_IMPORT, work)
+
+    def _confirm_import(self, archive: Path, data_dir: Path) -> bool:
+        """Checks the archive and asks whether to go ahead with it."""
         try:
             version = archive_version(archive)
         except (ArchiveError, OSError) as e:
-            messagebox.showerror("OpenTE Extractor", f"Can't import {archive.name}.\n\n{e}",
-                                 parent=root)
-            return
+            self._messagebox.showerror(_TITLE, f"Can't import {archive.name}.\n\n{e}",
+                                       parent=self._root)
+            return False
         if data_dir.is_dir() and any(data_dir.iterdir()):
             question = (f"Replace everything in {data_dir} with the data in {archive.name} "
                         f"(format v{version})?")
@@ -530,101 +626,99 @@ def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
         if version != FORMAT_VERSION:
             question += (f"\n\nThis extractor writes format v{FORMAT_VERSION}, so the game "
                          "that goes with it won't load the imported data.")
-        if not messagebox.askyesno("OpenTE Extractor", question, icon="warning", default="no",
-                                   parent=root):
-            return
-        run_archive("Import", "Importing",
-                    lambda count: f"Imported {count} files into {data_dir}",
-                    lambda report: import_archive(archive, data_dir, report))
+        return self._messagebox.askyesno(_TITLE, question, icon="warning", default="no",
+                                         parent=self._root)
 
-    def cancel() -> None:
-        if state["running"] and not state["cancelling"]:
-            state["cancelling"] = True
-            cancel_flag["event"].set()
-            step_var.set("Cancelling...")
-            refresh_controls()
+    def _cancel(self) -> None:
+        if self._task is not None and not self._cancelled.is_set():
+            self._cancelled.set()
+            self._set_status("Cancelling...")
+            self._refresh_controls()
 
-    extract_button.configure(command=start)
-
-    def poll() -> None:
-        try:
-            while True:
-                event = events.get_nowait()
-                kind = event[0]
-                if kind == "log":
-                    append_log(event[1])
-                elif kind in ("step", "detail") and state["cancelling"]:
-                    pass  # progress still queued from before the cancel was noticed
-                elif kind == "step":
-                    _, step, total, label, fraction = event
-                    progress.configure(value=step if label == "Done" else step - 1 + fraction)
-                    text = "Done." if label == "Done" else f"Step {step} of {total}: {label}"
-                    if text != state["step"]:  # a new step, not progress within one
-                        state["step"] = text
-                        state["detail"] = ""
-                        step_var.set(text)
-                elif kind == "detail":
-                    state["detail"] = event[1]
-                    step_var.set(f"{state['step']}  -  {event[1]}")
-                elif kind == "done":
-                    state["running"] = False
-                    state["finished"] = True
-                    progress.configure(value=STEP_COUNT)
-                    step_var.set(f"Finished. Data written to {event[1]}")
-                    revalidate(reread=True)
-                elif kind == "progress":
-                    if not state["cancelling"]:
-                        step_var.set(event[1])
-                        progress.configure(value=event[2] * STEP_COUNT)
-                elif kind == "archived":
-                    state["running"] = False
-                    state["finished"] = True
-                    progress.configure(value=STEP_COUNT)
-                    append_log(event[1])
-                    step_var.set(f"Finished. {event[1]}")
-                    revalidate(reread=True)
-                elif kind == "cancelled":
-                    state["running"] = False
-                    state["cancelling"] = False
-                    append_log(f"{state['task']} cancelled.")
-                    step_var.set("Cancelled. The output folder may be incomplete."
-                                 if state["task"] == "Extraction"
-                                 else "Cancelled. Nothing was changed.")
-                    revalidate(reread=True)
-                elif kind == "failed":
-                    state["running"] = False
-                    step_var.set(f"{state['task']} failed.")
-                    revalidate(reread=True)
-                    messagebox.showerror("OpenTE Extractor",
-                                         f"{state['task']} failed.\n\n{event[1]}\n\n"
-                                         "See the log for details.",
-                                         parent=root)
-        except queue.Empty:
-            pass
-        root.after(_POLL_MS, poll)
-
-    def on_close() -> None:
-        if state["running"]:
-            if state["task"] != "Extraction":
+    def _close(self) -> None:
+        if self._task is not None:
+            if not self._task.leaves_partial_output:
                 # Quitting mid-copy would leave temporary files behind.
-                messagebox.showinfo(
-                    "OpenTE Extractor",
-                    f"{state['task']} is still running. Wait for it, or press Cancel first.",
-                    parent=root)
+                self._messagebox.showinfo(
+                    _TITLE,
+                    f"{self._task.name} is still running. Wait for it, or press Cancel first.",
+                    parent=self._root)
                 return
-            if not messagebox.askyesno(
-                    "OpenTE Extractor",
-                    "Extraction is still running. Quit anyway? The output folder will be incomplete.",
-                    parent=root):
+            if not self._messagebox.askyesno(
+                    _TITLE,
+                    f"{self._task.name} is still running. Quit anyway? The output folder will "
+                    "be incomplete.",
+                    parent=self._root):
                 return
-            cancel_flag["event"].set()
-        root.destroy()
+            self._cancelled.set()
+        self._root.destroy()
 
-    root.protocol("WM_DELETE_WINDOW", on_close)
+    # --- Events from the worker thread ---
 
-    revalidate()
-    poll()
-    root.mainloop()
+    def _poll(self) -> None:
+        handlers = {
+            "log": self._append_log,
+            "step": self._on_step,
+            "detail": self._on_detail,
+            "percent": self._on_percent,
+            "finished": self._on_finished,
+            "cancelled": self._on_cancelled,
+            "failed": self._on_failed,
+        }
+        # Progress still queued from before a cancel was noticed is dropped.
+        progress = ("step", "detail", "percent")
+        with contextlib.suppress(queue.Empty):
+            while True:
+                kind, *values = self._events.get_nowait()
+                if not (kind in progress and self._cancelled.is_set()):
+                    handlers[kind](*values)
+        self._root.after(_POLL_MS, self._poll)
+
+    def _on_step(self, step: int, total: int, label: str, fraction: float) -> None:
+        done = label == "Done"
+        self._progress.configure(value=step if done else step - 1 + fraction)
+        text = "Done." if done else f"Step {step} of {total}: {label}"
+        if text != self._step:  # a new step, not progress within one
+            self._step = text
+            self._set_status(text)
+
+    def _on_detail(self, text: str) -> None:
+        self._set_status(f"{self._step}  -  {text}")
+
+    def _on_percent(self, percent: int) -> None:
+        self._set_status(f"{self._task.status} {percent}%")
+        self._progress.configure(value=percent / 100 * STEP_COUNT)
+
+    def _end_task(self) -> _Task:
+        """Takes the window out of its busy state; returns the task that was running."""
+        task, self._task = self._task, None
+        self._revalidate(reread=True)
+        return task
+
+    def _on_finished(self, message: str) -> None:
+        self._finished = True
+        self._end_task()
+        self._progress.configure(value=STEP_COUNT)
+        self._append_log(message)
+        self._set_status(f"Finished. {message}")
+
+    def _on_cancelled(self) -> None:
+        task = self._end_task()
+        self._append_log(f"{task.name} cancelled.")
+        self._set_status("Cancelled. The output folder may be incomplete."
+                         if task.leaves_partial_output else "Cancelled. Nothing was changed.")
+
+    def _on_failed(self, message: str) -> None:
+        task = self._end_task()
+        self._set_status(f"{task.name} failed.")
+        self._messagebox.showerror(
+            _TITLE, f"{task.name} failed.\n\n{message}\n\nSee the log for details.",
+            parent=self._root)
+
+
+def run_gui(game_dir: str | None = None, output: str | None = None) -> int:
+    """Opens the extractor window and blocks until it is closed."""
+    _ExtractorWindow(game_dir, output).show()
     return 0
 
 

@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
-_MANIFEST = "manifest.json"
+from .manifest import DATA_DIR_NAME, MANIFEST_NAME
 
 # Called as `progress(done, total)` in files. It may raise to stop the work,
 # which then leaves nothing behind.
@@ -45,7 +45,7 @@ def data_version(data_dir: Path) -> int | None:
     that this is cheap enough to run while the user types.
     """
     try:
-        parsed = _parse_manifest((data_dir / _MANIFEST).read_bytes())
+        parsed = _parse_manifest((data_dir / MANIFEST_NAME).read_bytes())
         if parsed is None:
             return None
         version, files = parsed
@@ -85,15 +85,15 @@ def _members(zf: zipfile.ZipFile) -> tuple[int, list[tuple[zipfile.ZipInfo, Pure
     their paths relative to the data folder."""
     names = set(zf.namelist())
     # Also accept a zip made by compressing the folder itself.
-    for prefix in ("", "game_data/"):
-        if prefix + _MANIFEST in names:
+    for prefix in ("", f"{DATA_DIR_NAME}/"):
+        if prefix + MANIFEST_NAME in names:
             break
     else:
-        raise ArchiveError("This isn't an archive of extracted data (no manifest.json).")
+        raise ArchiveError(f"This isn't an archive of extracted data (no {MANIFEST_NAME}).")
 
-    parsed = _parse_manifest(zf.read(prefix + _MANIFEST))
+    parsed = _parse_manifest(zf.read(prefix + MANIFEST_NAME))
     if parsed is None:
-        raise ArchiveError("The archive's manifest.json can't be read.")
+        raise ArchiveError(f"The archive's {MANIFEST_NAME} can't be read.")
     version, required = parsed
     missing = [f for f in required if prefix + f not in names]
     if missing:

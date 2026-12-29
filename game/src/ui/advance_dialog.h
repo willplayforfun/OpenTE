@@ -12,6 +12,7 @@
 #include "data/registry.h"
 #include "render/font_cache.h"
 #include "render/sprite_cache.h"
+#include "ui/button_press.h"
 #include "ui/scroll_area.h"
 
 namespace opente::ui {
@@ -46,7 +47,7 @@ private:
     std::string summary_;
     std::string body_;
     bool open_ = false;
-    Choice pressed_ = Choice::None;
+    ButtonPress<Choice, Choice::None> press_;
     SDL_Point canvas_{};  // size
     mutable ScrollArea body_area_;  // its height is known once the text is wrapped
 };

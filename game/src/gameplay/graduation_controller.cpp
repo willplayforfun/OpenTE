@@ -1,7 +1,5 @@
 #include "gameplay/graduation_controller.h"
 
-#include <optional>
-
 #include "gameplay/merchants_controller.h"
 #include "ui/text_layout.h"
 
@@ -13,8 +11,7 @@ GraduationController::GraduationController(const data::DataRegistry& registry,
                                            audio::AudioSystem& audio)
     : registry_(&registry), session_(&session), audio_(&audio), dialog_(sprites, audio) {}
 
-void GraduationController::update() {
-    if (dialog_.is_open()) return;
+void GraduationController::open_if_waiting() {
     const std::optional<int> waiting = session_->graduating();
     if (!waiting) return;
     merchant_ = *waiting;
@@ -46,8 +43,7 @@ ui::GraduationDialog::Content GraduationController::describe(int index) const {
                                  "Ability!  Select how to augment your Merchant.");
     ui::replace_token(content.explanation, "[1 merchant name]", merchant.name);
     content.held_label = r.text("grad.labl.abti", "Current Abilities");
-    for (int a = 0; a < 32; ++a)
-        if (merchant.abilities & (1u << a)) content.held.push_back(shown(a));
+    for (const int ability : merchant.held_abilities()) content.held.push_back(shown(ability));
     if (merchant.route.empty()) {
         content.route = r.text("merc.labl.noro", "No Route");
     } else {

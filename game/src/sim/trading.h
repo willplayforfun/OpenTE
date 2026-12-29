@@ -47,6 +47,10 @@ world::Tile standing_tile(const world::Region& region, world::Network network,
 bool has_depot(const data::DataRegistry& registry, const std::string& episode,
                const Market& market, const std::string& transporter);
 
+/// The first depot of a market that takes in travellers on `network`, or null.
+const world::PlacedBuilding* depot_on(const TravelMap& map, const Market& market,
+                                      world::Network network);
+
 /// The building of a market a merchant goes to on this transporter: its depot,
 /// or failing that the market itself. Null if the market is gone.
 const world::PlacedBuilding* stopping_place(const TravelMap& map, const Economy& economy,
@@ -102,8 +106,10 @@ public:
 
 private:
     Merchant* trader(int number);
+    /// A merchant's place in the list of merchants, and its number as a trader.
+    int index_of(const Merchant& merchant) const;
     int number_of(const Merchant& merchant) const;
-    bool has(const Merchant& merchant, int ability) const;
+    int bonus(const Merchant& merchant, int ability) const;
     /// The merchant's next order, if it is for this market.
     Order* order_at(Merchant& merchant, const Market& market);
     void pay(Merchant& merchant, int coins);
@@ -119,6 +125,9 @@ private:
     /// Sets a merchant off towards the next place on its way to `target`,
     /// changing transporter if it is at a market. False if it cannot get there.
     bool go_on(Merchant& merchant, const MarketRef& target);
+    /// Sends a merchant to a place with the transporter it has, or into it if it
+    /// already stands there. False if it cannot get there.
+    bool head_for(Merchant& merchant, const Hop& next);
     /// Gives up the route because `target` is out of reach.
     void abandon(Merchant& merchant, const MarketRef& target);
     void change_guards(Merchant& merchant, const Market& market, const Stop& stop);

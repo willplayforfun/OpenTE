@@ -59,13 +59,13 @@ void CombatDialog::open(Content content) {
     content_ = std::move(content);
     result_.clear();
     open_ = true;
-    pressed_ = Click::None;
+    press_.reset();
 }
 
 void CombatDialog::show_result(std::string result, std::string close_label) {
     result_ = std::move(result);
     close_label_ = std::move(close_label);
-    pressed_ = Click::None;
+    press_.reset();
 }
 
 Rect CombatDialog::at(const Rect& part) const {
@@ -83,19 +83,7 @@ CombatDialog::Click CombatDialog::hit(int x, int y) const {
 }
 
 CombatDialog::Click CombatDialog::handle_event(const SDL_Event& event) {
-    if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
-        pressed_ = hit(event.button.x, event.button.y);
-        if (pressed_ != Click::None) audio_->button_down();
-    } else if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
-        const Click click = hit(event.button.x, event.button.y);
-        const bool clicked = click != Click::None && click == pressed_;
-        pressed_ = Click::None;
-        if (clicked) {
-            audio_->button_up();
-            return click;
-        }
-    }
-    return Click::None;
+    return press_.handle_event(event, *audio_, [this](int x, int y) { return hit(x, y); });
 }
 
 void CombatDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) const {
@@ -108,6 +96,12 @@ void CombatDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) cons
                           const Rect& box, SDL_Color color, bool centred) {
         draw_line(renderer, fonts.get(face, size), text, at(box), color, centred, 1);
     };
+    const auto stack = [&](render::BitmapFont* font, const std::vector<std::string>& lines,
+                           const Rect& box, bool middle) {
+        stack_lines(*font, lines, at(box), middle, [&](const std::string& text, const Rect& r) {
+            draw_line(renderer, font, text, r, kWhite, true, 1);
+        });
+    };
     line("seri", 11, content_.title, kTitle, kGold, true);
     // Who met what and where, wrapped to the inset and in the middle of it, in
     // the largest face that fits.
@@ -117,15 +111,9 @@ void CombatDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) cons
         std::vector<std::string> lines = wrap_text(*font, content_.met, kDescription.w);
         for (std::string& text : wrap_text(*font, content_.where, kDescription.w))
             lines.push_back(std::move(text));
-        const int line_h = cell_height(*font);
-        const int height = line_h * static_cast<int>(lines.size());
+        const int height = cell_height(*font) * static_cast<int>(lines.size());
         if (height > kDescription.h && size > 8) continue;
-        const Rect box = at(kDescription);
-        int y = box.y + (box.h - height) / 2;
-        for (const std::string& text : lines) {
-            draw_line(renderer, font, text, {box.x, y, box.w, line_h}, kWhite, true, 1);
-            y += line_h;
-        }
+        stack(font, lines, kDescription, true);
         break;
     }
     line("sans", 11, content_.cargo_label, kCargoLabel, kGold, false);
@@ -154,16 +142,9 @@ void CombatDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) cons
     strip(content_.bandits, kBandits, kBanditX);
 
     if (resolved()) {
-        if (render::BitmapFont* font = fonts.get("sans", 10)) {
-            const Rect box = at(kResult);
-            const int line_h = cell_height(*font);
-            int y = box.y;
-            for (const std::string& text : wrap_text(*font, result_, box.w)) {
-                draw_line(renderer, font, text, {box.x, y, box.w, line_h}, kWhite, true, 1);
-                y += line_h;
-            }
-        }
-        const bool down = pressed_ == Click::Close;
+        if (render::BitmapFont* font = fonts.get("sans", 10))
+            stack(font, wrap_text(*font, result_, kResult.w), kResult, false);
+        const bool down = press_.held(Click::Close);
         blit_frame(renderer, *sprites_, "ui.a_ui.stdc.wbut", down, at(kClose));
         draw_line(renderer, fonts.get("sans", 11), close_label_,
                   shifted(at(kClose), 0, down), kTan, true, 1);
@@ -173,7 +154,7 @@ void CombatDialog::render(SDL_Renderer* renderer, render::FontCache& fonts) cons
     for (std::size_t i = 0; i < kButtons.size(); ++i) {
         const Option& option = content_.options[i];
         if (!option.offered) continue;
-        const bool down = pressed_ == static_cast<Click>(i);
+        const bool down = press_.held(static_cast<Click>(i));
         blit_frame(renderer, *sprites_, "ui.a_ui.stdc.lbut", down, at(kButtons[i]));
         line("sans", 11, option.label, kLabels[i], kWhite, false);
         line("sans", 8, option.odds, kOdds[i], kGold, false);

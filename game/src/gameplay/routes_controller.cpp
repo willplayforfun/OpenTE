@@ -243,13 +243,11 @@ void RoutesController::ask(const std::string& title, const std::string& body,
                            std::function<void()> action) {
     confirmed_ = std::move(action);
     dialog_.open(title, body);
-    session_->hold_clock(true);
 }
 
 void RoutesController::handle_dialog_event(const SDL_Event& ui_event) {
     const ui::ConfirmDialog::Choice choice = dialog_.handle_event(ui_event);
     if (choice == ui::ConfirmDialog::Choice::None) return;
-    session_->hold_clock(false);
     const auto action = std::exchange(confirmed_, {});
     if (choice == ui::ConfirmDialog::Choice::Okay && action) action();
 }

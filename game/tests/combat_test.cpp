@@ -9,23 +9,14 @@
 #include <string>
 #include <vector>
 
-#include "data/registry.h"
 #include "sim/combat.h"
-#include "sim/game_session.h"
-#include "sim/save_game.h"
+#include "support.h"
 
 using namespace opente;
+using namespace opente::test;
 namespace combat = opente::sim::combat;
 
 namespace {
-
-int failures = 0;
-
-void check(bool ok, const std::string& what) {
-    if (ok) return;
-    ++failures;
-    std::cerr << "FAIL: " << what << '\n';
-}
 
 combat::Fighter fighter(const std::string& type, int attack, int defense, int range,
                         int speed) {
@@ -102,10 +93,6 @@ void rules() {
     check(std::string(combat::force_word(5, 3)) == "weak" &&
               std::string(combat::force_word(27, 3)) == "mass",
           "force words");
-}
-
-void run(sim::GameSession& session, int ticks) {
-    for (int i = 0; i < ticks; ++i) session.advance(sim::GameSession::kTickMs);
 }
 
 /// A game with one merchant hired.
@@ -217,7 +204,7 @@ void in_game(const data::DataRegistry& registry) {
     for (const bool enabled : {true, false}) {
         auto session = game_with_merchant(registry);
         if (!session) return;
-        session->set_combat_enabled(enabled);
+        session->set_preferences({.combat = enabled});
         check(session->bandits_about() == enabled, "bandits are about only with combat on");
         // Send it from one signpost to another, all over the map.
         std::vector<sim::Destination> targets;
@@ -252,7 +239,7 @@ void in_game(const data::DataRegistry& registry) {
     // A patrol makes a signpost safe only while it lasts.
     auto session = game_with_merchant(registry);
     if (!session) return;
-    check(session->force_event("patr"), "a patrol starts");
+    check(session->start_event("patr"), "a patrol starts");
     const std::string signpost = session->events().active().back().signpost;
     const auto at = session->world().find_signpost(signpost);
     check(at.has_value(), "the patrol is at a signpost");

@@ -17,6 +17,10 @@ from pathlib import Path
 
 FORMAT_VERSION = 17
 
+# The game looks for its data under these names.
+DATA_DIR_NAME = "game_data"
+MANIFEST_NAME = "manifest.json"
+
 
 @dataclass
 class SpriteEntry:
@@ -74,6 +78,6 @@ class Manifest:
 
 def write_manifest(output_dir: Path, manifest: Manifest) -> Path:
     """Writes `manifest` to `<output_dir>/manifest.json` and returns its path."""
-    path = output_dir / "manifest.json"
+    path = output_dir / MANIFEST_NAME
     path.write_text(json.dumps(asdict(manifest), indent=2), encoding="utf-8")
     return path

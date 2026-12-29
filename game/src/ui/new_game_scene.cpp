@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "render/font.h"
+#include "ui/palette.h"
 #include "ui/scaling.h"
 #include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
@@ -10,9 +11,6 @@
 namespace opente::ui {
 
 namespace {
-
-constexpr SDL_Color kGold = {252, 189, 47, 255};
-constexpr SDL_Color kWhite = {255, 255, 255, 255};
 
 constexpr Rect kList = {640, 100, 369, 528};
 constexpr int kRowH = 66;
@@ -215,7 +213,7 @@ void NewGameScene::render_button(const std::string& label, const Rect& box, int 
         ++line.y;
     }
     const bool lit = hovered_.part == part || pressed_.part == part;
-    draw_line(renderer_, font, label, line, lit ? kWhite : kGold, false, 2);
+    draw_line(renderer_, font, label, line, lit ? kWhite : kMenuGold, false, 2);
 }
 
 void NewGameScene::render() {
@@ -244,7 +242,7 @@ void NewGameScene::render_episodes() {
             const SDL_Rect row{kList.x, y, kList.w, kRowH};
             SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
             SDL_RenderFillRect(renderer_, &row);
-            SDL_SetRenderDrawColor(renderer_, kGold.r, kGold.g, kGold.b, 255);
+            SDL_SetRenderDrawColor(renderer_, kMenuGold.r, kMenuGold.g, kMenuGold.b, 255);
             for (int inset = 0; inset < 2; ++inset) {
                 const SDL_Rect edge{row.x + inset, row.y + inset, row.w - 2 * inset,
                                     row.h - 2 * inset};
@@ -252,9 +250,9 @@ void NewGameScene::render_episodes() {
             }
         }
         draw_line(renderer_, fonts_.get("seri", 14), episode.name,
-                            {kList.x + 8, y + 9, 337, 20}, kGold, true, 2);
+                            {kList.x + 8, y + 9, 337, 20}, kMenuGold, true, 2);
         draw_line(renderer_, fonts_.get("sans", 10), episode.desc,
-                            {kList.x + 8, y + 30, 337, 20}, kGold, true, 2);
+                            {kList.x + 8, y + 30, 337, 20}, kMenuGold, true, 2);
     }
 
     if (first_row_ > 0)
@@ -316,7 +314,7 @@ void NewGameScene::render_family() {
         blit(renderer_, sprites_, "ui.a_ui.mark.qmer." + leaf, slot.x + 6, slot.y + 8);
         blit(renderer_, sprites_, "ui.a_ui.mark.qbui." + leaf, slot.x + 16, slot.y + 9);
         if (colour != colour_) continue;
-        SDL_SetRenderDrawColor(renderer_, kGold.r, kGold.g, kGold.b, 255);
+        SDL_SetRenderDrawColor(renderer_, kMenuGold.r, kMenuGold.g, kMenuGold.b, 255);
         for (int inset = 0; inset < 3; ++inset) {
             const SDL_Rect edge{slot.x + inset, slot.y + inset, slot.w - 2 * inset,
                                 slot.h - 2 * inset};
@@ -326,10 +324,10 @@ void NewGameScene::render_family() {
 
     draw_line(renderer_, fonts_.get("sans", 18),
                         registry_->text("newg.labl.inst", "Select Family Name and Color"),
-                        kInstruction, kGold, true, 2);
+                        kInstruction, kMenuGold, true, 2);
     draw_line(renderer_, fonts_.get("sans", 18),
                         registry_->text("epis.blur." + id + ".titl", episode.name), kTitle,
-                        kGold, false, 2);
+                        kMenuGold, false, 2);
     render_button(registry_->text("newg.labl.exit", "Cancel"), kCancelFamily, kLeft,
                   Part::Cancel);
     render_button(registry_->text("newg.labl.begi", "Begin"), kBegin, kRight, Part::Begin);

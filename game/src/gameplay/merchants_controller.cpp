@@ -129,9 +129,8 @@ ui::RosterRow MerchantsController::roster_row(int index) const {
     row.route_name = merchant.route;
     row.action = merchant_action(*registry_, *session_, merchant);
     row.earnings = ui::format_number(merchant.earnings);
-    for (int a = 0; a < static_cast<int>(kAbilityIcons.size()); ++a)
-        if (merchant.abilities & (1u << a))
-            row.abilities.push_back(ability_entry(*registry_, a));
+    for (const int ability : merchant.held_abilities())
+        row.abilities.push_back(ability_entry(*registry_, ability));
     row.capacity = session_->capacity_of(merchant.transporter);
 
     const auto goods = [&](const std::map<std::string, int>& cargo) {

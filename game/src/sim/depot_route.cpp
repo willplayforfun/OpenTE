@@ -1,12 +1,10 @@
-#include "sim/shuttle.h"
+#include "sim/depot_route.h"
 
 #include <algorithm>
-#include <cmath>
 #include <map>
 #include <queue>
 #include <vector>
 
-#include "data/building_id.h"
 #include "sim/trading.h"
 
 namespace opente::sim {
@@ -29,15 +27,10 @@ struct Place {
 /// that takes it in, or the market itself for those off every network.
 const world::PlacedBuilding* entrance(const TravelMap& map, const Market& market,
                                       Network network) {
-    const world::Region& region = map.world.region(market.region);
-    for (const Member& member : market.members) {
-        const data::Building& type = map.registry.building(member.id);
-        if (type.type == "bdep" && data::building_tag(member.id) != "head" &&
-            world::accepts(type.category, network))
-            return region.building_with_corner(member.x, member.y);
-    }
-    return network == Network::Ground ? region.building_with_corner(market.x, market.y)
-                                      : nullptr;
+    if (const world::PlacedBuilding* depot = depot_on(map, market, network)) return depot;
+    return network == Network::Ground
+               ? map.world.region(market.region).building_with_corner(market.x, market.y)
+               : nullptr;
 }
 
 /// The tile a traveller on `network` stands on at a place; nothing if the place
@@ -51,7 +44,7 @@ std::optional<world::Tile> tile_at(const TravelMap& map, const Economy& economy,
             return std::nullopt;
         return place.tile;
     }
-    const Market* market = economy.market_hub(place.region, place.tile.x, place.tile.y);
+    const Market* market = economy.market_hub(*place.hop.market);
     if (!market) return std::nullopt;
     const world::PlacedBuilding* building = entrance(map, *market, network);
     if (!building) return std::nullopt;
@@ -61,8 +54,7 @@ std::optional<world::Tile> tile_at(const TravelMap& map, const Economy& economy,
 /// Whether a market has a depot, and so is somewhere to change at.
 bool has_any_depot(const TravelMap& map, const Market& market) {
     return std::any_of(market.members.begin(), market.members.end(), [&](const Member& m) {
-        return map.registry.building(m.id).type == "bdep" &&
-               data::building_tag(m.id) != "head";
+        return map.registry.building(m.id).is_depot();
     });
 }
 
@@ -77,12 +69,6 @@ std::optional<Place> signpost_place(const TravelMap& map, const std::string& id)
                  world::tile_of(found->point->x, found->point->y)};
 }
 
-/// How far apart two tiles are, going straight and diagonally.
-double distance_between(world::Tile a, world::Tile b) {
-    const int dx = std::abs(a.x - b.x), dy = std::abs(a.y - b.y);
-    return std::max(dx, dy) + 0.414 * std::min(dx, dy);
-}
-
 }  // namespace
 
 std::optional<std::deque<Hop>> find_depot_route(const TravelMap& map, const Economy& economy,
@@ -92,10 +78,9 @@ std::optional<std::deque<Hop>> find_depot_route(const TravelMap& map, const Econ
 
     // Every place that can be passed through, the target and the start.
     std::vector<Place> places{place_of(target)};
-    for (const Market& market : economy.markets()) {
-        const MarketRef ref{market.region, market.x, market.y};
-        if (ref != target && has_any_depot(map, market)) places.push_back(place_of(ref));
-    }
+    for (const Market& market : economy.markets())
+        if (market.ref() != target && has_any_depot(map, market))
+            places.push_back(place_of(market.ref()));
     for (int r = 0; r < map.world.region_count(); ++r)
         for (const world::SpecialPoint& point : map.world.region(r).special_points())
             if (signs.count(point.id))
@@ -104,7 +89,7 @@ std::optional<std::deque<Hop>> find_depot_route(const TravelMap& map, const Econ
     const Market* inside = market_of(economy, merchant);
     Place start{merchant.region, {}, merchant.tile};
     if (inside)
-        start = place_of({inside->region, inside->x, inside->y});
+        start = place_of(inside->ref());
     else if (merchant.inside && !merchant.inside->signpost.empty())
         start = *signpost_place(map, merchant.inside->signpost);
     const bool on_the_road = !inside && start.hop.signpost.empty();
@@ -186,7 +171,7 @@ std::string pick_transporter(const TravelMap& map, const Economy& economy,
                              const std::function<bool(const data::Transporter&)>& knows,
                              const Market& here, const Hop& next,
                              const MarketRef& depot_market) {
-    const Place start = place_of({here.region, here.x, here.y});
+    const Place start = place_of(here.ref());
     Place end;
     if (next.market) {
         end = place_of(*next.market);
@@ -195,8 +180,7 @@ std::string pick_transporter(const TravelMap& map, const Economy& economy,
         if (!sign) return {};
         end = *sign;
     }
-    const Market* depots =
-        economy.market_hub(depot_market.region, depot_market.x, depot_market.y);
+    const Market* depots = economy.market_hub(depot_market);
     if (!depots) return {};
 
     struct Kind {

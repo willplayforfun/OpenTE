@@ -124,7 +124,8 @@ a crash mid-game.
 | Add a new transporter | `tables/transporters.json` (data-model.md) — define `depot_class`/`speed_class`/network access (entities.md Open questions) |
 | Add a new map/scenario | `maps/<id>.json` (world-and-maps.md) |
 | Replace a sprite | `sprites/<id>.png`, same dimensions not required (atlas repacks) |
-| Add a new event type | `tables/events.json` + register an `EventEffect` — **requires a code-side registration point**, see below |
+| Retune an event type | `tables/events.json` (data-model.md) |
+| Add a new event type | **Not possible yet**; see "Events from mods" below |
 | Add a new building-placement rule | Generally **not** possible without code changes — placement rules ([input.md](input.md)) are a fixed set of `PlacementError` checks. A mod can disable a check via a building-level flag if one is exposed, but can't add wholly new check types without recompiling. |
 
 ### Code-extension points
@@ -134,11 +135,7 @@ A few systems are inherently code (not pure data) but should expose a
 lower-priority "scripted mod" capability) or that the base game itself uses
 to add content don't require touching core loops:
 
-- **Event effects** ([simulation.md](simulation.md)): `EventEffect`
-  implementations registered by `event_id` in a small registry —
-  `EventEffectRegistry::register("blight", std::make_unique<BlightEffect>())`.
-  New event types require a new `EventEffect` subclass (C++), but the
-  *trigger conditions/probabilities* are data (`tables/events.json`).
+- **Events** ([simulation.md](simulation.md)): see "Events from mods" below.
 - **AI building-priority heuristics** ([opponent-ai.md](opponent-ai.md)):
   the priority list itself is data; the scoring function is code. Sufficient
   for data-only mods to retune AI without code changes.
@@ -146,6 +143,28 @@ to add content don't require touching core loops:
 A full scripting layer (Lua/etc.) for mods is **out of scope** for the
 initial spec — if demand emerges, it would sit alongside (not replace) this
 data-overlay system, likely hooking the same extension points.
+
+### Events from mods
+
+**Direction, not built:** a mod should be able to add an event type of its own.
+
+Today it cannot. `tables/events.json` gives each type its scope, length and
+multipliers, so a mod can retune an existing event, but what a type does is
+written in `sim/events.cpp` by its id (`warr`, `shor`, `blig` and so on). The
+developer menu's "Start an event" window lists the ids by hand for the same
+reason, which is fine until this changes.
+
+To get there, events have to be reworked so that a type is described by its data
+alone. Two ways to do it, which may be combined:
+
+- **Modifiers:** a type lists what it changes and by how much, for example demand
+  for a kind of good, production time, or a signpost's bandits.
+- **Hooks:** a type names points the game defines, such as the event starting or
+  a market's tick, and what happens there.
+
+The original's types should then be written the same way, with no id left in the
+code. Which modifiers and hooks are needed is **open**; the effects in
+[simulation.md](simulation.md) "Episodes & events" are the least they must cover.
 
 ## Versioning & compatibility
 

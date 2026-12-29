@@ -12,6 +12,7 @@
 #include "audio/audio_system.h"
 #include "render/font_cache.h"
 #include "render/sprite_cache.h"
+#include "ui/button_press.h"
 #include "ui/widget.h"
 
 namespace opente::ui {
@@ -67,7 +68,7 @@ private:
     std::string close_label_;
     bool open_ = false;
     SDL_Point canvas_{};  // size
-    Click pressed_ = Click::None;
+    ButtonPress<Click, Click::None> press_;
 };
 
 }  // namespace opente::ui

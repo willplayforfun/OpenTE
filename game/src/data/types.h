@@ -73,6 +73,10 @@ struct Building {
     std::string anim;            // the animation script it names, if any
     // Where ownership flags stand, in pixels from the building's anchor point.
     std::vector<std::array<int, 2>> flags;
+
+    /// Whether transporters come and go by it. A headquarters is of the same
+    /// type but takes in none.
+    bool is_depot() const { return type == "bdep" && category != "none"; }
 };
 
 inline void from_json(const nlohmann::json& j, Building& b) {

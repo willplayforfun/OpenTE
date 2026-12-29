@@ -6,7 +6,6 @@
 #include <utility>
 
 #include "gameplay/commodity_hint.h"
-#include "sim/trading.h"
 #include "ui/number_format.h"
 #include "ui/palette.h"
 #include "ui/sprite_draw.h"
@@ -44,15 +43,11 @@ constexpr SDL_Color kParchment = {216, 197, 164, 255};
 void draw_wrapped(SDL_Renderer* renderer, const render::BitmapFont* font,
                   const std::string& text, const ui::Rect& box, SDL_Color color, bool centre) {
     if (!font || text.empty()) return;
-    const std::vector<std::string> lines = ui::wrap_text(*font, text, box.w);
-    const int height = ui::cell_height(*font);
-    int y = box.y;
-    if (centre) y += (box.h - height * static_cast<int>(lines.size())) / 2;
-    for (const std::string& line : lines) {
-        draw_text(renderer, font, line, {box.x, y, box.w, height}, color,
-                  centre ? Across::Centre : Across::Left, Down::Top);
-        y += height;
-    }
+    ui::stack_lines(*font, ui::wrap_text(*font, text, box.w), box, centre,
+                    [&](const std::string& line, const ui::Rect& r) {
+                        draw_text(renderer, font, line, r, color,
+                                  centre ? Across::Centre : Across::Left, Down::Top);
+                    });
 }
 
 /// The last `w` pixels of a sprite, where they lie when all of it is drawn at
@@ -243,29 +238,13 @@ void MarketWindow::draw_header(SDL_Renderer* renderer, ui::FontCache& fonts,
     draw_text(renderer, fonts.get("clea", 12), std::to_string(market.dwellings),
               at(198, 63, 33, 15), kWhite);
 
-    // A family's merchants inside the market or one of its depots. A
-    // headquarters does not count as a depot.
-    std::map<int, int> present;
-    for (const sim::Merchant& merchant : session_->merchants()) {
-        if (merchant.region != market.region ||
-            sim::market_of(session_->economy(), merchant) != &market)
-            continue;
-        const bool at_headquarters = std::any_of(
-            market.members.begin(), market.members.end(), [&](const sim::Member& member) {
-                if (member.x != merchant.inside->x || member.y != merchant.inside->y)
-                    return false;
-                const data::Building& type = registry_->building(member.id);
-                return type.type == "bdep" && type.category == "none";
-            });
-        if (!at_headquarters) ++present[merchant.owner];
-    }
-
+    std::map<int, int> merchants = session_->merchants_in(market);
     for (const sim::Player& player : session_->players()) {
         if (player.number < 1 || player.number > 4) continue;
         const int x = kFamilyX[player.number - 1];
         blit(renderer, *sprites_, "ui.a_ui.mark.pla" + std::to_string(player.colour),
              bounds_.x + x, bounds_.y + kFamilyY);
-        draw_text(renderer, small, std::to_string(present[player.number]),
+        draw_text(renderer, small, std::to_string(merchants[player.number]),
                   at(x + 12, kFamilyY + 17, 23, 17), kWhite, Across::Centre);
     }
 

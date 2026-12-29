@@ -24,6 +24,7 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
 
     std::unique_ptr<GameSession> session(new GameSession);
     session->episode_id_ = settings.episode_id;
+    session->preferences_ = settings.preferences;
     session->registry_ = &registry;
     session->random_.seed(settings.seed ? settings.seed : std::random_device{}());
     try {
@@ -59,9 +60,8 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
     session->welcome_advances();
     session->economy_ = Economy(registry, settings.episode_id);
     session->economy_.set_player(session->human().number);
-    session->events_ = Events(registry, settings.episode_id, settings.random_events,
-                              settings.historical_events);
-    session->raise_bandits();
+    session->events_ = Events(registry, settings.episode_id);
+    session->encounters_ = Encounters(registry, settings.episode_id);
     for (int i = 0; i < session->world_.region_count(); ++i) {
         session->market_names_.emplace_back(registry);
         populate(session->world_.region(i), registry, session->quotas(i),
@@ -114,15 +114,11 @@ void GameSession::find_home(int family) {
 }
 
 void GameSession::advance(double real_ms) {
-    // A question on screen stops the clock, as does an encounter.
-    const auto stopped = [&] {
-        return held_ || encounter_shown_ || !encounters_.empty() || graduating();
-    };
-    if (paused_ || stopped()) return;
+    if (paused_ || clock_stopped()) return;
     animation_ms_ += real_ms;
     pending_ms_ += real_ms * speed_ / kNormalSpeed;
     // At most two ticks a frame, so a long frame slows the game down.
-    for (int i = 0; i < 2 && !stopped() && pending_ms_ >= kTickMs; ++i) {
+    for (int i = 0; i < 2 && !clock_stopped() && pending_ms_ >= kTickMs; ++i) {
         pending_ms_ -= kTickMs;
         step();
     }
@@ -130,8 +126,8 @@ void GameSession::advance(double real_ms) {
 
     // Merchants move on their own, quicker beat, under the same limit.
     walk_ms_ = std::min(walk_ms_ + real_ms * speed_ / kNormalSpeed, 2 * kTickMs);
-    const TravelMap map{world_, *registry_, episode_id_};
-    while (!stopped() && walk_ms_ >= kStepMs) {
+    const TravelMap map = travel_map();
+    while (!clock_stopped() && walk_ms_ >= kStepMs) {
         walk_ms_ -= kStepMs;
         for (Merchant& merchant : merchants_) travel_step(map, merchant);
     }
@@ -159,12 +155,12 @@ void GameSession::equip_merchant(int merchant, const std::string& transporter) {
 
 std::vector<int> GameSession::quotas(int region_index) const {
     // The world's regions are the episode's, in order.
-    return registry_->episode(episode_id_).regions[static_cast<std::size_t>(region_index)].quotas;
+    return episode().regions[static_cast<std::size_t>(region_index)].quotas;
 }
 
 std::vector<int> GameSession::hire_candidates() const {
     constexpr std::size_t kOnOffer = 3;
-    const auto& roster = registry_->episode(episode_id_).merchants;
+    const auto& roster = episode().merchants;
     std::vector<int> out;
     for (int i = 0; i < static_cast<int>(roster.size()) && out.size() < kOnOffer; ++i) {
         const bool hired = std::any_of(
@@ -176,12 +172,16 @@ std::vector<int> GameSession::hire_candidates() const {
     return out;
 }
 
-int GameSession::hire_price() const {
-    // The n-th hire costs what the n-th merchant of the list is priced at.
-    const auto& roster = registry_->episode(episode_id_).merchants;
-    const auto hired = static_cast<std::size_t>(
+std::size_t GameSession::hired_count() const {
+    return static_cast<std::size_t>(
         std::count_if(merchants_.begin(), merchants_.end(),
                       [&](const Merchant& m) { return m.owner == human().number; }));
+}
+
+int GameSession::hire_price() const {
+    // The n-th hire costs what the n-th merchant of the list is priced at.
+    const auto& roster = episode().merchants;
+    const std::size_t hired = hired_count();
     return hired < roster.size() ? roster[hired].hire_cost : 0;
 }
 
@@ -199,13 +199,12 @@ Hiring GameSession::hire_merchant(int candidate) {
         tile_beside(map, home_.region, *head, merchants_, random_);
     if (!tile) return Hiring::NoRoom;
 
-    const data::Merchant& record =
-        registry_->episode(episode_id_).merchants[static_cast<std::size_t>(candidate)];
+    const data::Merchant& record = episode().merchants[static_cast<std::size_t>(candidate)];
     Merchant merchant;
     merchant.name = record.name;
     merchant.owner = human().number;
     merchant.roster_index = candidate;
-    merchant.abilities = 1u << record.ability;
+    merchant.learn(record.ability);
     merchant.region = home_.region;
     // It starts inside the headquarters and walks out to the tile.
     merchant.x = head->x;
@@ -275,48 +274,161 @@ void GameSession::step() {
         events_.new_year(context, year());
     }
     events_.tick();
-    recover_bandits();
+    encounters_.recover(world_, events_, tick_);
     const TravelMap map = travel_map();
+    const auto under_way = [](const Merchant& m) {
+        return !m.crossing.empty() && m.crossing_ticks >= 0;
+    };
     for (std::size_t i = 0; i < merchants_.size(); ++i) {
         Merchant& merchant = merchants_[i];
         merchants.follow_orders(merchant);
-        const bool crossing = !merchant.crossing.empty() && merchant.crossing_ticks >= 0;
+        const bool before = under_way(merchant);
         travel_tick(map, merchant);
-        if (!crossing && !merchant.crossing.empty() && merchant.crossing_ticks >= 0)
-            meet_bandits(static_cast<int>(i));
+        // Only the player's merchants meet bandits.
+        if (!before && under_way(merchant) && merchant.owner == human().number &&
+            bandits_about())
+            encounters_.set_out(encounter_context(), static_cast<int>(i), random_);
     }
     // Not yet here: game over after `endy`.
 }
 
-bool GameSession::force_event(const std::string& type) {
+EventContext GameSession::event_context() {
+    return {.world = world_,
+            .economy = economy_,
+            .technologies = technologies_,
+            .random = random_,
+            .preferences = preferences_,
+            .ticks_per_year = ticks_per_year_,
+            .bandits = bandits_about()};
+}
+
+bool GameSession::start_event(const std::string& type) {
     refresh_markets();
     EventContext context = event_context();
-    return events_.force(context, type);
+    return events_.start_anywhere(context, type);
 }
 
 MerchantTrade GameSession::trade() {
-    TradeContext context{travel_map(), economy_, technologies_, merchants_, routes_,
-                         [this](int family, int coins) {
-                             if (Player* player = find_player(family)) player->money += coins;
-                         },
-                         trade_events_,
-                         [this](const data::Transporter& type) {
-                             return knows_transporter(type);
-                         },
-                         [this](int merchant) { reward(merchant); },
-                         tick_};
-    return MerchantTrade(std::move(context));
+    return MerchantTrade({.map = travel_map(),
+                          .economy = economy_,
+                          .technologies = technologies_,
+                          .merchants = merchants_,
+                          .routes = routes_,
+                          .money =
+                              [this](int family, int coins) {
+                                  if (Player* player = find_player(family))
+                                      player->money += coins;
+                              },
+                          .events = trade_events_,
+                          .knows =
+                              [this](const data::Transporter& type) {
+                                  return knows_transporter(type);
+                              },
+                          .paid = [this](int merchant) { teach_if_due(merchant); },
+                          .now = tick_});
 }
 
-void GameSession::reward(int merchant, bool whatever_earned) {
+// --- Bandit encounters ------------------------------------------------------------
+
+bool GameSession::bandits_about() const {
+    const auto& bandits = episode().bandits;
+    return preferences_.combat && world_.region_count() > 1 &&
+           std::any_of(bandits.begin(), bandits.end(), [&](const std::string& id) {
+               return !registry_->bandit(id).amphibious;
+           });
+}
+
+EncounterContext GameSession::encounter_context() const {
+    // Capture costs half what the next hire would, or failing one, what the last
+    // did.
+    int ransom = hire_price() / 2;
+    const auto& roster = episode().merchants;
+    const std::size_t hired = hired_count();
+    if (ransom == 0 && hired > 0 && hired <= roster.size())
+        ransom = roster[hired - 1].hire_cost / 2;
+    return {.map = travel_map(),
+            .economy = economy_,
+            .events = events_,
+            .merchants = merchants_,
+            .money = money(),
+            .ransom = ransom};
+}
+
+std::optional<EncounterView> GameSession::encounter() const {
+    return encounters_.current(encounter_context());
+}
+
+bool GameSession::force_encounter(int merchant) {
+    const Merchant* m = find_merchant(merchant);
+    return m && m->owner == human().number &&
+           encounters_.ambush(encounter_context(), merchant, random_);
+}
+
+std::optional<CombatReport> GameSession::resolve_encounter(CombatChoice choice) {
+    const std::optional<EncounterResult> result =
+        encounters_.resolve(encounter_context(), choice, random_);
+    if (!result) return std::nullopt;
+
+    const CombatReport& report = result->report;
+    Merchant& m = merchants_[static_cast<std::size_t>(result->merchant)];
+    for (std::size_t i = result->guard_fell.size(); i-- > 0;)
+        if (result->guard_fell[i])
+            m.guards.erase(m.guards.begin() + static_cast<std::ptrdiff_t>(i));
+    if (result->abandoned) {
+        m.cargo.clear();
+        m.guards.clear();
+    }
+    players_[human_].money += report.coins - report.bribe;
+    if (report.coins > 0) {
+        m.earn(report.coins);
+        teach_if_due(result->merchant);
+    }
+    if (result->captured) capture(result->merchant, report.ransom);
+    return report;
+}
+
+void GameSession::capture(int merchant, int ransom) {
     Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
-    const int gained =
-        consider_ability(m, *registry_, registry_->episode(episode_id_),
-                         m.owner == human().number, random_, whatever_earned);
-    if (gained < 0) return;
-    TradeEvent event{TradeEvent::Kind::Graduated, merchant, {}, {}};
-    event.ability = gained;
-    trade_events_.push_back(std::move(event));
+    const std::string route = m.route;
+
+    trade().clear_orders(m);
+    m.cargo.clear();
+    m.guards.clear();
+    players_[human_].money -= ransom;
+    m.transporter = starting_transporter();
+
+    // Home, and standing beside the headquarters.
+    const world::Region& map = world_.region(home_.region);
+    if (const world::PlacedBuilding* head = map.building_with_corner(home_.x, home_.y)) {
+        const std::optional<world::Tile> tile =
+            tile_beside(map, home_.region, *head, merchants_, random_);
+        m.region = home_.region;
+        m.tile = tile ? *tile : world::Tile{head->x, head->y};
+        m.x = m.tile.x + 0.5;
+        m.y = m.tile.y + 0.5;
+        m.inside.reset();
+        if (!tile) m.inside = Stay{head->x, head->y, head->width, head->height, {}};
+    }
+    trade_events_.push_back(
+        {.kind = TradeEvent::Kind::Captured, .merchant = merchant, .route = route});
+}
+
+// --- Abilities --------------------------------------------------------------------
+
+void GameSession::teach_if_due(int merchant) {
+    if (ability_due(merchants_[static_cast<std::size_t>(merchant)], episode()))
+        teach_merchant(merchant);
+}
+
+bool GameSession::teach_merchant(int merchant) {
+    Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
+    const bool players = m.owner == human().number;
+    const Teaching teaching = teach(m, *registry_, episode(), players, random_);
+    if (players && teaching.result == Teaching::Result::Learned)
+        trade_events_.push_back({.kind = TradeEvent::Kind::Graduated,
+                                 .merchant = merchant,
+                                 .ability = teaching.ability});
+    return teaching.result != Teaching::Result::Nothing;
 }
 
 std::optional<int> GameSession::graduating() const {
@@ -326,21 +438,17 @@ std::optional<int> GameSession::graduating() const {
 }
 
 void GameSession::choose_ability(int merchant, int ability) {
-    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return;
-    Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
-    if (std::find(m.offer.begin(), m.offer.end(), ability) == m.offer.end()) return;
-    m.abilities |= 1u << ability;
-    m.offer.clear();
+    Merchant* m = find_merchant(merchant);
+    if (!m || std::find(m->offer.begin(), m->offer.end(), ability) == m->offer.end()) return;
+    m->learn(ability);
+    m->offer.clear();
 }
 
 bool GameSession::offer_ability(int merchant) {
-    if (merchant < 0 || merchant >= static_cast<int>(merchants_.size())) return false;
-    const Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
-    if (!m.offer.empty()) return false;
-    const std::uint32_t before = m.abilities;
-    reward(merchant, true);
-    return !m.offer.empty() || m.abilities != before;
+    return find_merchant(merchant) && teach_merchant(merchant);
 }
+
+// --- Routes -----------------------------------------------------------------------
 
 const char* GameSession::check_route(const Route& route, const std::string& replacing) const {
     if (route.name != replacing &&
@@ -384,18 +492,16 @@ bool GameSession::embark(int merchant, const std::string& name) {
     const auto route = std::find_if(routes_.begin(), routes_.end(),
                                     [&](const Route& r) { return r.name == name; });
     if (route == routes_.end()) return false;
-    const auto& goods = registry_->episode(episode_id_).commodities;
+    const auto& goods = episode().commodities;
     for (const Stop& stop : route->stops) {
-        const Market* market =
-            economy_.market_hub(stop.market->region, stop.market->x, stop.market->y);
+        const Market* market = economy_.market_hub(*stop.market);
         for (const auto& [id, count] : stop.cargo)
             if (!goods.count(id) || (market && !market->goods.count(id))) return false;
     }
     MerchantTrade orders = trade();
     const Market* here = market_of(economy_, *m);
     const bool staying =
-        here && !route->stops.empty() && here->region == route->stops.front().market->region &&
-        here->x == route->stops.front().market->x && here->y == route->stops.front().market->y;
+        here && !route->stops.empty() && here->ref() == *route->stops.front().market;
     orders.clear_orders(*m, staying);
     m->route = name;
     orders.follow_orders(*m);
@@ -439,6 +545,18 @@ std::vector<TradeEvent> GameSession::take_trade_events() {
     return taken;
 }
 
+std::map<int, int> GameSession::merchants_in(const Market& market) const {
+    std::map<int, int> present;
+    for (const Merchant& merchant : merchants_) {
+        if (market_of(economy_, merchant) != &market) continue;
+        const Member* place = economy_.member_at(market.region, merchant.inside->x,
+                                                 merchant.inside->y);
+        if (place && data::building_tag(place->id) == "head") continue;
+        ++present[merchant.owner];
+    }
+    return present;
+}
+
 std::string GameSession::market_name(const MarketRef& market) const {
     return sim::market_name(world_, *registry_, economy_, market);
 }
@@ -455,7 +573,7 @@ std::vector<MarketRef> GameSession::stop_markets(const Route& route, std::size_t
     const TravelMap map = travel_map();
     std::vector<MarketRef> found;
     for (const Market& market : economy_.markets()) {
-        const MarketRef here{market.region, market.x, market.y};
+        const MarketRef here = market.ref();
         if (before && before->market &&
             (*before->market == here ||
              !markets_linked(map, economy_, *before->market, here, before->transporter)))
@@ -495,7 +613,7 @@ std::vector<std::string> GameSession::depotless_transporters(const Route& route,
     std::vector<std::string> found;
     if (stop >= route.stops.size() || !route.stops[stop].market) return found;
     const MarketRef& here = *route.stops[stop].market;
-    const Market* market = economy_.market_hub(here.region, here.x, here.y);
+    const Market* market = economy_.market_hub(here);
     if (!market) return found;
     for (const auto& [id, type] : registry_->transporters()) {
         if (!knows_transporter(type) || has_depot(*registry_, episode_id_, *market, id))
@@ -514,7 +632,7 @@ std::vector<std::string> GameSession::stop_transporters(const Route& route,
     std::vector<std::string> found;
     if (stop >= route.stops.size() || !route.stops[stop].market) return found;
     const MarketRef& here = *route.stops[stop].market;
-    const Market* market = economy_.market_hub(here.region, here.x, here.y);
+    const Market* market = economy_.market_hub(here);
     if (!market) return found;
     const Stop* after = stop + 1 < route.stops.size() ? &route.stops[stop + 1] : nullptr;
     const TravelMap map = travel_map();
@@ -549,8 +667,7 @@ bool GameSession::stop_valid(const Route& route, std::size_t stop) const {
 void GameSession::refresh_markets() { economy_.sync(world_, technologies_, tick_); }
 
 int GameSession::year_of(long long tick) const {
-    return registry_->episode(episode_id_).start_year +
-           static_cast<int>(tick / ticks_per_year_);
+    return episode().start_year + static_cast<int>(tick / ticks_per_year_);
 }
 
 bool GameSession::can_build(const std::string& building) const {

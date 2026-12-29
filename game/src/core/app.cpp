@@ -9,7 +9,6 @@
 #include <string>
 
 #include "core/paths.h"
-#include "gameplay/dev_tools.h"
 #include "gameplay/gameplay_scene.h"
 #include "ui/main_menu_scene.h"
 #include "ui/new_game_scene.h"
@@ -203,7 +202,7 @@ void App::show_main_menu() {
     new_game_.reset();
     save_scene_.reset();
     main_menu_.reset();
-    main_menu_ =std::make_unique<ui::MainMenuScene>(renderer_, *registry_, audio_, keys_,
+    main_menu_ = std::make_unique<ui::MainMenuScene>(renderer_, *registry_, audio_, keys_,
                                                      session_ != nullptr);
     audio_.play_menu_music();
     scene_manager_.set_scene(main_menu_.get());
@@ -221,10 +220,7 @@ void App::show_new_game() {
 }
 
 void App::begin_game(const sim::NewGameSettings& settings) {
-    sim::NewGameSettings chosen = settings;
-    chosen.random_events = !gameplay::g_disable_random_events;
-    chosen.historical_events = !gameplay::g_disable_historical_events;
-    auto session = sim::GameSession::start(*registry_, chosen);
+    auto session = sim::GameSession::start(*registry_, settings);
     if (!session) {
         show_main_menu();
         return;

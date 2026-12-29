@@ -4,7 +4,6 @@
 // families. It has no SDL in it; scenes are views over it.
 
 #include <cstdint>
-#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -15,12 +14,13 @@
 
 #include "data/registry.h"
 #include "sim/advances.h"
-#include "sim/combat.h"
 #include "sim/economy.h"
+#include "sim/encounters.h"
 #include "sim/events.h"
 #include "sim/market_names.h"
 #include "sim/merchant.h"
 #include "sim/outcome.h"
+#include "sim/preferences.h"
 #include "sim/random.h"
 #include "sim/route.h"
 #include "sim/trading.h"
@@ -34,8 +34,7 @@ struct NewGameSettings {
     int family = 0;  // index into the episode's players
     int colour = 1;  // 1..4: yellow, red, blue, teal (`pla1`..`pla4`)
     std::uint32_t seed = 0;  // for the starting buildings; 0 picks one at random
-    bool random_events = true;      // whether events start by chance
-    bool historical_events = true;  // whether the episode's set events happen
+    GamePreferences preferences;
 };
 
 struct Player {
@@ -61,52 +60,6 @@ enum class Hiring {
     NoRoom,      // nowhere to stand beside the headquarters
 };
 
-/// Bandits a merchant has run into, until the player has said what to do.
-struct PendingEncounter {
-    int merchant = 0;                  // place in the list of merchants
-    std::string signpost;              // the one it was leaving by
-    std::vector<std::string> bandits;  // the type of each, ids into the bandits table
-};
-
-/// What the player is shown of the pending encounter.
-struct EncounterView {
-    int merchant = 0;
-    std::string signpost;
-    std::string from_region;  // index-free names, for the sentence about where
-    std::string to_region;
-    std::string signpost_name;
-    combat::Group group;
-    std::vector<std::string> bandits;
-    int bribe = 0;
-    int fight_odds = 0;
-    int parley_odds = 0;
-    int flee_odds = 0;
-    int abandon_odds = 0;
-    bool can_parley = false;   // the family can pay the bribe
-    bool can_abandon = false;  // there is cargo, and it is not at sea
-};
-
-enum class CombatChoice { Fight, Parley, Flee, Abandon };
-
-enum class CombatOutcome {
-    Won,
-    Lost,
-    Bribed,
-    RefusedWon,   // the bribe was refused and the guards won
-    RefusedLost,  // the bribe was refused and the guards lost
-    GotAway,
-    Caught,
-};
-
-struct CombatReport {
-    CombatOutcome outcome = CombatOutcome::GotAway;
-    std::string merchant;  // name
-    std::string bandits;   // the type the party is called after
-    int coins = 0;         // won from the bandits
-    int bribe = 0;
-    int ransom = 0;
-};
-
 /// The human family's headquarters.
 struct Home {
     int region = 0;  // index in the world
@@ -127,6 +80,8 @@ public:
                                               const NewGameSettings& settings);
 
     const std::string& episode_id() const { return episode_id_; }
+    const GamePreferences& preferences() const { return preferences_; }
+    void set_preferences(const GamePreferences& preferences) { preferences_ = preferences; }
     world::World& world() { return world_; }
     const world::World& world() const { return world_; }
     /// What names the markets built in a region.
@@ -160,7 +115,7 @@ public:
     std::vector<EventNotice> take_event_notices() { return events_.take_notices(); }
     /// Starts an event wherever one of this type can happen. For the developer
     /// tools. False if it can happen nowhere.
-    bool force_event(const std::string& type);
+    bool start_event(const std::string& type);
     /// Takes up markets and buildings placed since the last tick.
     void refresh_markets();
     /// The year a tick falls in; negative is BC.
@@ -226,13 +181,19 @@ public:
     /// for sale.
     void drop_cargo(int merchant, const std::string& good, bool on_offer);
     std::vector<TradeEvent> take_trade_events();
+    /// How many merchants each family has inside a market or one of its depots.
+    /// A headquarters in the market does not count.
+    std::map<int, int> merchants_in(const Market& market) const;
 
     // --- Bandit encounters. While one is pending the clock stands still. ---
 
     /// Whether merchants can meet bandits at all: combat is on, the episode has
     /// bandits on land and it has more than one region.
     bool bandits_about() const;
-    void set_combat_enabled(bool enabled) { combat_enabled_ = enabled; }
+    /// What there is to say of the bandits at a signpost.
+    BanditOutlook bandit_outlook(int region, const std::string& signpost) const {
+        return encounters_.outlook(events_, region, signpost);
+    }
     /// The first pending encounter.
     std::optional<EncounterView> encounter() const;
     /// Answers it. Nothing if there is none, or the choice is not open.
@@ -273,13 +234,11 @@ public:
     std::optional<int> graduating() const;
     /// Gives a merchant one of the two abilities it was offered.
     void choose_ability(int merchant, int ability);
-    /// Offers a merchant an ability whatever it has earned. For the developer
-    /// tools. False if it can learn no more.
+    /// Teaches a merchant whatever it has earned. For the developer tools. False
+    /// if it can learn no more.
     bool offer_ability(int merchant);
     /// While set, the clock stands still: a question is on screen.
     void hold_clock(bool held) { held_ = held; }
-    /// The same, for the encounter window while it shows how things went.
-    void hold_for_encounter(bool held) { encounter_shown_ = held; }
 
     /// PAUSE toggles; picking a speed also resumes.
     void set_speed(int code);
@@ -291,40 +250,27 @@ private:
 
     GameSession() = default;
     void step();
-    EventContext event_context() {
-        return {world_, economy_, technologies_, random_, ticks_per_year_, combat_enabled_};
-    }
+    /// Whether the clock waits for the player to answer something.
+    bool clock_stopped() const { return held_ || encounters_.pending() || graduating(); }
+    const data::Episode& episode() const { return registry_->episode(episode_id_); }
+    EventContext event_context();
+    EncounterContext encounter_context() const;
     TravelMap travel_map() const { return {world_, *registry_, episode_id_}; }
     /// Whether the human family may use a transporter in this episode.
     bool knows_transporter(const data::Transporter& type) const;
     /// Whether water, or a canal if `canals`, lies in a market's radius.
     bool water_in_radius(const MarketRef& market, bool canals) const;
     MerchantTrade trade();
-    /// Looks whether a merchant that has been paid is due another ability.
-    void reward(int merchant, bool whatever_earned = false);
+    /// Teaches a merchant that has been paid, if it has now earned enough.
+    void teach_if_due(int merchant);
+    /// Teaches a merchant. False if it can learn no more.
+    bool teach_merchant(int merchant);
+    /// How many merchants the human family has hired.
+    std::size_t hired_count() const;
     /// The transporter a new merchant has: the cheapest that needs no pathway.
     std::string starting_transporter() const;
-    /// Every signpost's force as the game starts.
-    void raise_bandits();
-    /// Every so often, each signpost's force moves a step back towards what it
-    /// is when left alone.
-    void recover_bandits();
-    /// Rolls for an encounter for a merchant setting out from a signpost.
-    void meet_bandits(int merchant);
-    bool raise_encounter(int merchant, const std::string& signpost);
-    int ransom_for(const Merchant& merchant) const;
-    std::vector<combat::Fighter> guard_party(const Merchant& merchant) const;
-    std::vector<combat::Fighter> bandit_party(const std::vector<std::string>& types) const;
-    std::vector<combat::Cargo> cargo_of(const Merchant& merchant) const;
-    int ability_bonus(const Merchant& merchant, int ability) const;
-    int flee_speed(const Merchant& merchant) const;
-    /// Whether a signpost takes boats.
-    bool at_sea(const std::string& signpost) const;
-    /// Fights it out; true if the guards won. A loss ends in capture.
-    bool fight_encounter(int& coins);
-    void strengthen_bandits(const std::string& signpost,
-                            const std::vector<combat::Cargo>& cargo, int coins);
-    void capture(int merchant);
+    /// Sends a captured merchant home with nothing, for a ransom.
+    void capture(int merchant, int ransom);
     /// The building quotas of a region, by site group.
     std::vector<int> quotas(int region_index) const;
     /// Puts up what the advances that have just come into use allow.
@@ -340,6 +286,8 @@ private:
     Advances advances_;
     Economy economy_;
     Events events_;
+    Encounters encounters_;
+    GamePreferences preferences_;
     std::set<std::string> technologies_;  // in use by some family
     bool populated_ = false;              // the starting buildings are up
     bool held_ = false;
@@ -350,10 +298,6 @@ private:
     std::vector<Merchant> merchants_;
     std::vector<Route> routes_;
     std::vector<TradeEvent> trade_events_;
-    std::map<std::string, int> bandit_force_;  // by signpost id
-    std::deque<PendingEncounter> encounters_;  // first to be answered first
-    bool combat_enabled_ = true;               // a preference; not saved
-    bool encounter_shown_ = false;
     std::size_t human_ = 0;
     Home home_;
 

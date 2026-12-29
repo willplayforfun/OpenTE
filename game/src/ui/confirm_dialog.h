@@ -9,6 +9,7 @@
 #include "input/key_bindings.h"
 #include "render/font_cache.h"
 #include "render/texture.h"
+#include "ui/button_press.h"
 
 namespace opente::ui {
 
@@ -37,7 +38,7 @@ private:
     std::string title_;
     std::string body_;
     bool open_ = false;
-    Choice pressed_ = Choice::None;
+    ButtonPress<Choice, Choice::None> press_;
     audio::AudioSystem* audio_;
     const input::KeyBindings* keys_;
 };

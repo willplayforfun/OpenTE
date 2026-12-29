@@ -1,8 +1,13 @@
 #include "sim/merchant.h"
 
-#include <random>
-
 namespace opente::sim {
+
+std::vector<int> Merchant::held_abilities() const {
+    std::vector<int> held;
+    for (int ability = 0; ability < 32; ++ability)
+        if (has_ability(ability)) held.push_back(ability);
+    return held;
+}
 
 namespace {
 
@@ -49,9 +54,7 @@ std::optional<world::Tile> tile_beside(const world::Region& region, int region_i
             clear.push_back(tile);
     }
     for (const std::vector<world::Tile>* tiles : {&clear, &occupied, &built}) {
-        if (tiles->empty()) continue;
-        std::uniform_int_distribution<std::size_t> pick(0, tiles->size() - 1);
-        return (*tiles)[pick(random)];
+        if (!tiles->empty()) return random.pick(*tiles);
     }
     return std::nullopt;
 }

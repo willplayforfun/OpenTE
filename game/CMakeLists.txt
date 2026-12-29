@@ -30,6 +30,7 @@ add_library(opente_sim STATIC
     src/sim/advances.cpp
     src/sim/combat.cpp
     src/sim/construction.cpp
+    src/sim/depot_route.cpp
     src/sim/economy.cpp
     src/sim/encounters.cpp
     src/sim/events.cpp
@@ -38,7 +39,6 @@ add_library(opente_sim STATIC
     src/sim/market_names.cpp
     src/sim/merchant.cpp
     src/sim/save_game.cpp
-    src/sim/shuttle.cpp
     src/sim/starting_buildings.cpp
     src/sim/trading.cpp
     src/sim/travel.cpp
@@ -75,13 +75,12 @@ add_executable(opente
     src/gameplay/construction_controller.cpp
     src/gameplay/construction_mode.cpp
     src/gameplay/demand_window.cpp
-    src/gameplay/graduation_controller.cpp
-    src/ui/graduation_dialog.cpp
     src/gameplay/dev_tools.cpp
     src/gameplay/episode_map_view.cpp
     src/gameplay/event_icons.cpp
     src/gameplay/event_text.cpp
     src/gameplay/gameplay_scene.cpp
+    src/gameplay/graduation_controller.cpp
     src/gameplay/map_labels.cpp
     src/gameplay/map_renderer.cpp
     src/gameplay/map_window.cpp
@@ -110,6 +109,7 @@ add_executable(opente
     src/ui/build_menu.cpp
     src/ui/combat_dialog.cpp
     src/ui/confirm_dialog.cpp
+    src/ui/graduation_dialog.cpp
     src/ui/hud.cpp
     src/ui/main_menu_scene.cpp
     src/ui/manager.cpp

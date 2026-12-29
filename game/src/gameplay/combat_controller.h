@@ -11,29 +11,25 @@
 
 #include "audio/audio_system.h"
 #include "data/registry.h"
+#include "gameplay/popup.h"
 #include "render/sprite_cache.h"
 #include "sim/game_session.h"
 #include "ui/combat_dialog.h"
 
 namespace opente::gameplay {
 
-class CombatController {
+class CombatController : public Popup {
 public:
     CombatController(const data::DataRegistry& registry, sim::GameSession& session,
                      render::SpriteCache& sprites, audio::AudioSystem& audio);
 
-    /// While the window is open, the scene gives it every event.
-    bool dialog_open() const { return dialog_.is_open(); }
-    void handle_dialog_event(const SDL_Event& ui_event);
-    /// The size of the UI canvas, which the window is centred on.
-    void set_dialog_canvas(int width, int height) { dialog_.set_canvas(width, height); }
-    void render_dialog(SDL_Renderer* renderer, render::FontCache& fonts) const {
+    bool dialog_open() const override { return dialog_.is_open(); }
+    void handle_dialog_event(const SDL_Event& ui_event) override;
+    void set_dialog_canvas(int width, int height) override { dialog_.set_canvas(width, height); }
+    void render_dialog(SDL_Renderer* renderer, render::FontCache& fonts) const override {
         dialog_.render(renderer, fonts);
     }
-
-    /// Opens the window for a pending encounter. Call once a frame, when no
-    /// other question is up.
-    void update();
+    void open_if_waiting() override;
 
 private:
     ui::CombatDialog::Content describe(const sim::EncounterView& view) const;

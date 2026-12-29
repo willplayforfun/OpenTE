@@ -79,4 +79,37 @@ std::string merchant_hint(const data::DataRegistry& registry, const sim::GameSes
     return title + "\n" + line;
 }
 
+std::string trade_event_message(const data::DataRegistry& registry,
+                                const sim::Merchant& merchant, const sim::TradeEvent& event) {
+    const auto message = [&](const char* key, const char* fallback,
+                             const std::vector<std::string>& values) {
+        return ui::fill_placeholders(registry.text(key, fallback), values);
+    };
+    switch (event.kind) {
+    case sim::TradeEvent::Kind::Impatient:
+        return message("uist.mess.mimp", "[1 character] is waiting at [2 market].",
+                       {merchant.name, event.market});
+    case sim::TradeEvent::Kind::Abandoned:
+        return message("uist.mess.aban",
+                       "[1 character name] has abandoned [2 route name]: [3 market name] cannot "
+                       "be reached.",
+                       {merchant.name, event.route, event.market});
+    case sim::TradeEvent::Kind::Captured:
+        if (event.route.empty())
+            return message("uist.mess.kidn",
+                           "[1 character name] has returned to your headquarters.",
+                           {merchant.name});
+        return message("uist.mess.kidr",
+                       "[1 character name] has returned to your headquarters (formerly on route "
+                       "\"[2 route name]\").",
+                       {merchant.name, event.route});
+    case sim::TradeEvent::Kind::Graduated:
+        return message("uist.mess.grad",
+                       "[1 character name] has gained an Ability: [2 ability name]!",
+                       {merchant.name, registry.ability(event.ability).name});
+    case sim::TradeEvent::Kind::Spent: break;
+    }
+    return "";
+}
+
 }  // namespace opente::gameplay

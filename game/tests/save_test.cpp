@@ -13,25 +13,14 @@
 #include <vector>
 
 #include "core/save_store.h"
-#include "data/building_id.h"
-#include "data/registry.h"
 #include "sim/abilities.h"
-#include "sim/construction.h"
-#include "sim/game_session.h"
-#include "sim/save_game.h"
+#include "support.h"
 
 using namespace opente;
+using namespace opente::test;
 using nlohmann::json;
 
 namespace {
-
-int failures = 0;
-
-void check(bool ok, const std::string& what) {
-    if (ok) return;
-    ++failures;
-    std::cerr << "FAIL: " << what << '\n';
-}
 
 /// Where two states first differ, for a failure message.
 std::string difference(const json& a, const json& b) {
@@ -42,39 +31,6 @@ std::string difference(const json& a, const json& b) {
 void same(const sim::GameSession& a, const sim::GameSession& b, const std::string& when) {
     const json left = sim::write_state(a), right = sim::write_state(b);
     check(left == right, when + difference(left, right));
-}
-
-void run(sim::GameSession& session, int ticks) {
-    for (int i = 0; i < ticks; ++i) {
-        // A new ability waiting to be picked would stop the clock.
-        while (const auto merchant = session.graduating())
-            session.choose_ability(
-                *merchant,
-                session.merchants()[static_cast<std::size_t>(*merchant)].offer.front());
-        session.advance(sim::GameSession::kTickMs);
-    }
-}
-
-/// Builds up to two markets in each region, beside the buildings already there.
-void build_markets(sim::GameSession& session, const data::DataRegistry& registry) {
-    const int owner = session.human().number;
-    for (int r = 0; r < session.world().region_count(); ++r) {
-        const std::string id = session.world().region(r).culture_set() + ".mark";
-        const std::vector<world::PlacedBuilding> standing = session.world().region(r).buildings();
-        int built = 0;
-        for (const world::PlacedBuilding& near : standing) {
-            if (built == 2) break;
-            if (data::building_tag(near.id) == "dwel") continue;
-            for (int reach = 2; reach <= 5; ++reach) {
-                if (sim::build(session, registry, r, id, near.x + reach, near.y, owner) ||
-                    sim::build(session, registry, r, id, near.x, near.y + reach, owner)) {
-                    ++built;
-                    break;
-                }
-            }
-        }
-    }
-    session.refresh_markets();
 }
 
 /// Hires merchants and sets them on routes between pairs of markets.
@@ -96,7 +52,7 @@ int start_trading(sim::GameSession& session) {
             route.name = "route " + std::to_string(merchant);
             for (const std::size_t m : {a, b}) {
                 sim::Stop stop;
-                stop.market = sim::MarketRef{markets[m].region, markets[m].x, markets[m].y};
+                stop.market = markets[m].ref();
                 route.stops.push_back(stop);
             }
             for (std::size_t s = 0; s < route.stops.size(); ++s) {
@@ -123,18 +79,15 @@ std::unique_ptr<sim::GameSession> reload(const data::DataRegistry& registry,
 }
 
 void test_episode(const data::DataRegistry& registry, const std::string& id) {
-    auto started = sim::GameSession::start(registry, {id, 0, 1, 12345});
-    if (!started) {
+    auto original = start_rich(registry, id);
+    if (!original) {
         check(false, id + ": could not start");
         return;
     }
-    // Money enough to do anything, given through the save itself.
-    json rich = sim::write_state(*started);
-    for (json& player : rich["players"]) player["money"] = 10'000'000;
-    auto original = sim::read_state(registry, rich);
-    check(sim::write_state(*original) == rich, id + ": a fresh game changes on loading");
+    original->set_preferences({.combat = false});
+    same(*original, *reload(registry, *original), id + ": a fresh game changes on loading");
 
-    build_markets(*original, registry);
+    build_markets(*original, registry, 2);
     const int embarked = start_trading(*original);
     int bought = 0;
     for (int round = 0; round < 6; ++round) {
@@ -164,14 +117,15 @@ void test_abilities(const data::DataRegistry& registry) {
     for (const auto& [id, episode] : registry.episodes()) {
         if (episode.abilities.size() < 2 || episode.ability_thresholds.empty()) continue;
         sim::Merchant merchant;
-        merchant.abilities = 1u << episode.abilities.front();
+        merchant.learn(episode.abilities.front());
+        merchant.earn(episode.ability_thresholds.front() - 1);
+        check(!sim::ability_due(merchant, episode), id + ": an ability due too soon");
+        merchant.earn(1);
+        check(sim::ability_due(merchant, episode), id + ": no ability due");
         sim::Random random(7);
-        merchant.lifetime_earnings = episode.ability_thresholds.front() - 1;
-        sim::consider_ability(merchant, registry, episode, true, random);
-        check(merchant.offer.empty(), id + ": an ability offered too soon");
-        ++merchant.lifetime_earnings;
-        sim::consider_ability(merchant, registry, episode, true, random);
-        check(merchant.offer.size() == 2 && merchant.offer[0] != merchant.offer[1],
+        const sim::Teaching teaching = sim::teach(merchant, registry, episode, true, random);
+        check(teaching.result == sim::Teaching::Result::Offered && merchant.offer.size() == 2 &&
+                  merchant.offer[0] != merchant.offer[1],
               id + ": two abilities were not offered");
 
         auto session = sim::GameSession::start(registry, {id, 0, 1, 99});
@@ -180,7 +134,7 @@ void test_abilities(const data::DataRegistry& registry) {
             continue;
         check(session->offer_ability(0) && session->graduating() == 0,
               id + ": nothing to choose");
-        const int before = session->tick();
+        const long long before = session->tick();
         session->advance(sim::GameSession::kTickMs);
         check(session->tick() == before, id + ": the clock runs during a choice");
 
@@ -188,8 +142,7 @@ void test_abilities(const data::DataRegistry& registry) {
         check(copy->graduating() == 0, id + ": the choice is not saved");
         const int pick = session->merchants().front().offer.back();
         session->choose_ability(0, pick);
-        check(!session->graduating() &&
-                  (session->merchants().front().abilities & (1u << pick)),
+        check(!session->graduating() && session->merchants().front().has_ability(pick),
               id + ": the choice was not taken");
         session->advance(sim::GameSession::kTickMs);
         check(session->tick() > before, id + ": the clock stays stopped");
@@ -225,6 +178,16 @@ void test_versions() {
     expect_error(Kind::TooNew, "a later version", [&] {
         sim::decode_save(R"({"format":"opente-save","version":999})");
     });
+    // Which events happen used to be kept with the events, and combat not at all.
+    json six = {{"version", 6},
+                {"state", {{"events", {{"random", false}, {"historical", true}, {"last", ""}}}}}};
+    sim::upgrade_save(six, sim::save_upgrades(), 7);
+    check(six["state"] == json({{"events", {{"last", ""}}},
+                                {"preferences",
+                                 {{"combat", true},
+                                  {"random_events", false},
+                                  {"historical_events", true}}}}),
+          "the preferences of a version 6 save were not carried over");
     expect_error(Kind::Corrupted, "not JSON", [] { sim::decode_save("nonsense"); });
     expect_error(Kind::Corrupted, "not a save", [] { sim::decode_save("{}"); });
 }

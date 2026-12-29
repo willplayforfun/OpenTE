@@ -10,7 +10,7 @@ namespace {
 
 /// The depot kind that decides what a building may stand on; empty otherwise.
 std::string depot_kind(const data::Building& b) {
-    return b.type == "bdep" && b.category != "none" ? b.category : std::string();
+    return b.is_depot() ? b.category : std::string();
 }
 
 /// Whether a signpost is on the footprint or touches it, corners included.

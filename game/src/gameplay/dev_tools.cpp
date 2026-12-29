@@ -62,9 +62,7 @@ void DevTools::render_main(const State& state) {
     if (ImGui::Button("Test advance pop-up...")) show_advance_ = true;
     if (ImGui::Button("Send a merchant...")) show_send_ = true;
     if (ImGui::Button("Start an event...")) show_events_ = true;
-    ImGui::Checkbox("Disable combat", &g_disable_combat);
-    ImGui::Checkbox("Turn off random events (new games)", &g_disable_random_events);
-    ImGui::Checkbox("Turn off historical events (new games)", &g_disable_historical_events);
+    render_preferences(state);
     ImGui::Separator();
 
     if (ImGui::CollapsingHeader("Terrain")) render_terrain_section(state.terrain);
@@ -89,6 +87,15 @@ void DevTools::render_main(const State& state) {
         ImGui::TextDisabled("Shows text samples with baseline guides.");
     }
     ImGui::End();
+}
+
+void DevTools::render_preferences(const State& state) {
+    ImGui::TextDisabled("This game:");
+    sim::GamePreferences preferences = state.preferences;
+    bool changed = ImGui::Checkbox("Combat", &preferences.combat);
+    changed |= ImGui::Checkbox("Random events", &preferences.random_events);
+    changed |= ImGui::Checkbox("Historical events", &preferences.historical_events);
+    if (changed) on_preferences_changed(preferences);
 }
 
 void DevTools::render_episode_section(const State& state) {
@@ -160,7 +167,7 @@ void DevTools::render_events(const State& state) {
             const std::string name = state.registry.event(type).name;
             const std::string label = name + "##" + type;
             if (ImGui::Selectable(label.c_str()))
-                event_result_ = name + (on_event_forced(type) ? " started."
+                event_result_ = name + (on_event_picked(type) ? " started."
                                                               : " can happen nowhere now.");
         }
         ImGui::EndListBox();
