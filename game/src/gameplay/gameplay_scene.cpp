@@ -210,6 +210,14 @@ void GameplayScene::show_side_panel(std::string mode) {
         if (entry.mode == mode) entry.panel->open_panel(ui_w_, ui_h_);
 }
 
+void GameplayScene::toggle_side_panel(const std::string& mode) {
+    for (const ModePanel& entry : side_panels_)
+        if (entry.mode == mode) {
+            show_side_panel(entry.panel->panel_open() ? "" : mode);
+            return;
+        }
+}
+
 void GameplayScene::announce_trade_events() {
     for (const sim::TradeEvent& event : session_->take_trade_events()) {
         const sim::Merchant& merchant =
@@ -562,8 +570,17 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                             wants_main_menu_ = true;
                     }
                     return true;
+                case input::Action::MerchantMenu:
+                    if (down && !event.key.repeat) toggle_side_panel("play");
+                    return true;
+                case input::Action::RouteMenu:
+                    if (down && !event.key.repeat) toggle_side_panel("rout");
+                    return true;
                 case input::Action::BuildMenu:
-                    if (down) show_side_panel(construction_.panel_open() ? "" : "cons");
+                    if (down && !event.key.repeat) toggle_side_panel("cons");
+                    return true;
+                case input::Action::TechMenu:
+                    if (down && !event.key.repeat) toggle_side_panel("tech");
                     return true;
                 case input::Action::PanLeft:  pan_left_  = down; return true;
                 case input::Action::PanRight: pan_right_ = down; return true;

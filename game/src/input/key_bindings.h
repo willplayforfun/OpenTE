@@ -13,7 +13,10 @@ namespace opente::input {
 enum class Action {
     Back,     // close what is open, or leave the screen
     Confirm,
+    MerchantMenu,  // the four side panels
+    RouteMenu,
     BuildMenu,
+    TechMenu,
     Pause,  // stops and restarts the game clock
     TerrainView,
     RegionView,

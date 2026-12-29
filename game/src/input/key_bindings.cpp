@@ -9,7 +9,10 @@ KeyBindings::KeyBindings()
           {Action::Back, SDLK_ESCAPE},
           {Action::Confirm, SDLK_RETURN},
           {Action::Confirm, SDLK_KP_ENTER},
+          {Action::MerchantMenu, SDLK_e},
+          {Action::RouteMenu, SDLK_r},
           {Action::BuildMenu, SDLK_b},
+          {Action::TechMenu, SDLK_t},
           {Action::Pause, SDLK_SPACE},
           {Action::TerrainView, SDLK_1},
           {Action::RegionView, SDLK_2},
@@ -55,7 +58,10 @@ bool KeyBindings::is_button(Action action) {
     switch (action) {
     case Action::Back:
     case Action::Confirm:
+    case Action::MerchantMenu:
+    case Action::RouteMenu:
     case Action::BuildMenu:
+    case Action::TechMenu:
     case Action::Pause:
     case Action::TerrainView:
     case Action::RegionView:

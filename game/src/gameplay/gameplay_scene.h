@@ -141,6 +141,8 @@ private:
     /// Opens the side panel of a HUD mode in place of any other; "" closes
     /// whichever is open. The HUD's button follows.
     void show_side_panel(std::string mode);
+    /// Closes a mode's side panel if it is open, and opens it if not.
+    void toggle_side_panel(const std::string& mode);
     /// The right edge of whichever side panel is open, 0 if none.
     int panel_right() const;
     /// The pop-up that is open, or null. While there is one it holds everything
