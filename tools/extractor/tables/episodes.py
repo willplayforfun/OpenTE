@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from ..containers.container import DirNode, find_dir, require_dir, subdirs
-from ..containers.record import parse_record
+from ..containers.record import Field, FieldFlag, parse_record
 from .common import flatten, fv, iter_table_records
 
 _PATH_PRICE_COLUMNS = ("none", "road", "trai", "rail", "cana", "wate")
@@ -111,12 +111,25 @@ def _extract_regions(data: bytes, regi_dir: DirNode) -> list[dict[str, Any]]:
     return regions
 
 
+def _references(fields: dict[str, Field], name: str) -> list[Any]:
+    """The list of ids a field holds; empty if the record has no such field.
+
+    A record without the field can show the header of the sub-table of the same
+    name in its place, which is not a list of ids."""
+    field = fields.get(name)
+    if field is None or field.flag != FieldFlag.REFERENCE:
+        return []
+    return flatten(field.value)
+
+
 def _extract_signs(data: bytes, sign_dir: DirNode) -> dict[str, dict[str, Any]]:
     """`sign.<suid>`: the signpost standing at a map edge. `mate` is the
-    signpost it leads to, which lies on another region's map, and `dist` how
-    many ticks the way there takes."""
+    signpost it leads to, which lies on another region's map, `dist` how many
+    ticks the way there takes, `peri` how likely an encounter on the way is and
+    `forc` how strong."""
     return {tag: {"name": fv(fields, "name", ""), "mate": fv(fields, "mate"),
-                  "distance": fv(fields, "dist", 0)}
+                  "distance": fv(fields, "dist", 0),
+                  "peril": fv(fields, "peri", 0), "force": fv(fields, "forc", 0)}
             for tag, fields in iter_table_records(data, sign_dir)
             if fv(fields, "mate") is not None}
 
@@ -170,7 +183,9 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
             "growth_threshold": fv(ep_fields, "grow", 0),
             "decline_threshold": fv(ep_fields, "decl", 0),
             "historical_events": table("even", _extract_events, []),
-            "random_events": flatten(fv(ep_fields, "even")),
+            "random_events": _references(ep_fields, "even"),
+            # The bandit types the episode has.
+            "bandits": _references(ep_fields, "band"),
             "signs": table("sign", _extract_signs, {}),
             "regions": table("regi", _extract_regions, []),
             "commodities": table("comm", _extract_commodities, {}),

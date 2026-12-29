@@ -46,6 +46,7 @@ void DevTools::render(SDL_Renderer* renderer, render::FontCache& fonts, const St
     if (show_spawn_) render_spawn(state);
     if (show_advance_) render_advance(state);
     if (show_send_) render_send(state);
+    if (show_events_) render_events(state);
     if (show_lighting_) render_lighting(state.terrain);
 }
 
@@ -60,6 +61,7 @@ void DevTools::render_main(const State& state) {
     if (ImGui::Button("Spawn farms and mines...")) show_spawn_ = true;
     if (ImGui::Button("Test advance pop-up...")) show_advance_ = true;
     if (ImGui::Button("Send a merchant...")) show_send_ = true;
+    if (ImGui::Button("Start an event...")) show_events_ = true;
     ImGui::Separator();
 
     if (ImGui::CollapsingHeader("Terrain")) render_terrain_section(state.terrain);
@@ -138,6 +140,29 @@ void DevTools::render_spawn(const State& state) {
         }
         ImGui::EndListBox();
     }
+    ImGui::End();
+}
+
+void DevTools::render_events(const State& state) {
+    ImGui::SetNextWindowSize({scaled(320), 0}, ImGuiCond_FirstUseEver);
+    ImGui::Begin("Start an event", &show_events_);
+    follow_ui_scale();
+    ImGui::TextWrapped("Pick one to start it wherever it can happen.");
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginListBox("##eventlist", ImVec2(0, scaled(220)))) {
+        static constexpr const char* kTypes[] = {
+            "amba", "binv", "blig", "civi", "cwar", "fami", "icon", "mobi", "outb",
+            "patr", "plag", "quak", "raid", "shor", "stri", "typh", "warr"};
+        for (const char* type : kTypes) {
+            const std::string name = state.registry.event(type).name;
+            const std::string label = name + "##" + type;
+            if (ImGui::Selectable(label.c_str()))
+                event_result_ = name + (on_event_forced(type) ? " started."
+                                                              : " can happen nowhere now.");
+        }
+        ImGui::EndListBox();
+    }
+    ImGui::TextWrapped("%s", event_result_.c_str());
     ImGui::End();
 }
 

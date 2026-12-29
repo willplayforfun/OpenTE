@@ -14,6 +14,7 @@
 #include "data/registry.h"
 #include "sim/advances.h"
 #include "sim/economy.h"
+#include "sim/events.h"
 #include "sim/market_names.h"
 #include "sim/merchant.h"
 #include "sim/outcome.h"
@@ -103,6 +104,12 @@ public:
 
     const Economy& economy() const { return economy_; }
     std::vector<HouseEvent> take_house_events() { return economy_.take_house_events(); }
+    /// War, famine and the rest.
+    const Events& events() const { return events_; }
+    std::vector<EventNotice> take_event_notices() { return events_.take_notices(); }
+    /// Starts an event wherever one of this type can happen. For the developer
+    /// tools. False if it can happen nowhere.
+    bool force_event(const std::string& type);
     /// Takes up markets and buildings placed since the last tick.
     void refresh_markets();
     /// The year a tick falls in; negative is BC.
@@ -208,6 +215,9 @@ private:
 
     GameSession() = default;
     void step();
+    EventContext event_context() {
+        return {world_, economy_, technologies_, random_, ticks_per_year_};
+    }
     TravelMap travel_map() const { return {world_, *registry_, episode_id_}; }
     /// Whether the human family may use a transporter in this episode.
     bool knows_transporter(const data::Transporter& type) const;
@@ -228,6 +238,7 @@ private:
     const data::DataRegistry* registry_ = nullptr;
     Advances advances_;
     Economy economy_;
+    Events events_;
     std::set<std::string> technologies_;  // in use by some family
     bool populated_ = false;              // the starting buildings are up
     bool held_ = false;

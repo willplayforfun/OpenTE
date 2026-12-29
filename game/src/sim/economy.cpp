@@ -6,6 +6,7 @@
 
 #include "data/building_id.h"
 #include "sim/construction.h"
+#include "sim/events.h"
 #include "world/placement.h"
 
 namespace opente::sim {
@@ -26,6 +27,13 @@ Market* market_for(std::vector<Market>& markets, const world::Region& region, in
         }
     }
     return nullptr;
+}
+
+/// The whole number in `amount`, and one more with the chance of what is left.
+int rounded_by_chance(float amount, Random& random) {
+    const int whole = static_cast<int>(amount);
+    const float rest = amount - static_cast<float>(whole);
+    return whole + (static_cast<float>(random() % 10000) / 10000.0f < rest ? 1 : 0);
 }
 
 /// The line that makes `commodity` no longer waits for its inputs.
@@ -259,18 +267,19 @@ void Economy::update_demands(const world::World& world,
 
 std::vector<DemandRow> Economy::demand_rows(
     int region, const world::PlacedBuilding& building,
-    const std::set<std::string>& technologies) const {
+    const std::set<std::string>& technologies, const Events* events) const {
     std::vector<DemandRow> rows;
     const auto goods = demands_.find({region, building.x, building.y, building.id});
     const auto wanted = episode_->demand.find(data::building_tag(building.id));
     if (goods == demands_.end() || wanted == episode_->demand.end()) return rows;
 
+    const Market* market = market_at(region, building.x, building.y);
     const auto rate = [&](const std::string& id) {
         const auto found = wanted->second.find(id);
-        return found == wanted->second.end()
-                   ? 0.0f
-                   : static_cast<float>(found->second.coins) /
-                         static_cast<float>(found->second.interval);
+        if (found == wanted->second.end()) return 0.0f;
+        int coins = found->second.coins;
+        if (events && market) coins = events->demand_coins(*market, id, coins);
+        return static_cast<float>(coins) / static_cast<float>(found->second.interval);
     };
     std::set<std::string> hidden;  // goods a newer one in the list stands in for
     std::vector<std::pair<std::string, float>> listed;
@@ -422,14 +431,54 @@ bool Economy::produced(const Market& market, const std::string& commodity) const
 }
 
 void Economy::tick(world::World& world, const std::set<std::string>& technologies,
-                   Random& random, long long now, Traders* traders) {
+                   Random& random, long long now, Traders* traders, const Events* events) {
     sync(world, technologies, now);
     int largest = 0;
     for (const Market& market : markets_) largest = std::max(largest, market.dwellings);
     for (Market& market : markets_) {
         Tick tick{market, world.region(market.region), technologies, largest, random, now,
-                  traders};
+                  traders, events};
         run(tick);
+    }
+}
+
+void Economy::civil_war(world::World& world, int region, float share, Random& random) {
+    world::Region& map = world.region(region);
+    for (Market& market : markets_) {
+        if (market.region != region) continue;
+        const int before = market.dwellings;
+        int lost = rounded_by_chance(share * static_cast<float>(before), random);
+        while (lost-- > 0 && market.dwellings > 0) remove_house(market, map, random);
+        if (market.dwellings == before) continue;
+        const world::PlacedBuilding* hub = map.building_with_corner(market.x, market.y);
+        house_events_.push_back(
+            {false, region, market.x, market.y, hub ? hub->owner : 0, false});
+    }
+
+    std::vector<Key> outside;
+    for (const world::PlacedBuilding& b : map.buildings()) {
+        const Key key{region, b.x, b.y, b.id};
+        if (data::building_tag(b.id) == "dwel" && !joined_.count(key)) outside.push_back(key);
+    }
+    int lost = rounded_by_chance(share * static_cast<float>(outside.size()), random);
+    while (lost-- > 0 && !outside.empty()) {
+        const auto at =
+            outside.begin() + static_cast<std::ptrdiff_t>(random() % outside.size());
+        map.remove_building(std::get<1>(*at), std::get<2>(*at));
+        seen_.erase(*at);
+        demands_.erase(*at);
+        outside.erase(at);
+    }
+}
+
+void Economy::destroy_unowned_offers(int region, const std::string& commodity) {
+    for (Market& market : markets_) {
+        if (market.region != region) continue;
+        const auto found = market.goods.find(commodity);
+        if (found == market.goods.end()) continue;
+        // Buildings are numbered from 1; merchants have numbers below zero.
+        std::erase_if(found->second.sellers,
+                      [](const Offer& o) { return o.seller > 0 && o.owner == 0; });
     }
 }
 
@@ -459,14 +508,17 @@ void Economy::run(Tick& tick) {
         update_lines(tick, member);
         run_resource(tick, member);
     }
+    // Workshops on strike make nothing and stop asking for inputs.
+    const bool struck = tick.events && tick.events->struck(market);
     for (Member& member : market.members) {
         if (!is(member, "bpro")) continue;
         update_lines(tick, member);
-        run_workshop(tick, member);
+        if (struck) member.waiting.clear();
+        else run_workshop(tick, member);
     }
     if (tick.traders) tick.traders->buy(market);
     for (Member& member : market.members)
-        if (is(member, "bpro")) order_inputs(tick, member);
+        if (is(member, "bpro") && !struck) order_inputs(tick, member);
     for (Member& member : market.members) add_demand(tick, member);
 
     // A newer good takes the money waiting for the one it replaces.
@@ -557,7 +609,7 @@ void Economy::check_population(Tick& tick) {
         add_house(tick);
         add_house(tick);
     } else if (standard < static_cast<double>(episode_->decline_threshold)) {
-        remove_house(tick);
+        remove_house(market, tick.region, tick.random);
     }
     if (market.dwellings == before) return;
 
@@ -620,14 +672,13 @@ void Economy::add_house(Tick& tick) {
     ++market.dwellings;
 }
 
-void Economy::remove_house(Tick& tick) {
-    Market& market = tick.market;
+void Economy::remove_house(Market& market, world::Region& region, Random& random) {
     if (market.dwellings <= 0) return;
-    int skip = static_cast<int>(tick.random() % static_cast<unsigned>(market.dwellings));
+    int skip = static_cast<int>(random() % static_cast<unsigned>(market.dwellings));
     for (auto it = market.members.begin(); it != market.members.end(); ++it) {
         if (data::building_tag(it->id) != "dwel" || skip-- > 0) continue;
         const Key key{market.region, it->x, it->y, it->id};
-        tick.region.remove_building(it->x, it->y);
+        region.remove_building(it->x, it->y);
         joined_.erase(key);
         seen_.erase(key);
         market.members.erase(it);
@@ -710,7 +761,13 @@ void Economy::finish_unit(Tick& tick, Member& member, const std::string& commodi
 }
 
 void Economy::run_resource(Tick& tick, Member& member) {
+    const data::Building& building = registry_->building(member.id);
     for (Line& line : member.lines) {
+        // Blight, earthquake or typhoon: the unit in hand is not finished.
+        if (tick.events && tick.events->halted(tick.market, building)) {
+            line.on = false;
+            continue;
+        }
         const std::deque<float>& history = tick.market.goods.at(line.commodity).history;
         // Worth working: it pays now, or its price has been going up.
         const auto worthwhile = [&] {
@@ -730,7 +787,10 @@ void Economy::run_resource(Tick& tick, Member& member) {
             if (!worthwhile()) continue;
             line.on = true;
         }
-        line.duration = line.countdown = production_time(tick.market, line.commodity);
+        int time = production_time(tick.market, line.commodity);
+        if (tick.events)
+            time = tick.events->resource_time(tick.market, building, line.commodity, time);
+        line.duration = line.countdown = time;
     }
 }
 
@@ -784,6 +844,9 @@ void Economy::add_demand(Tick& tick, Member& member) {
     const auto wanted = episode_->demand.find(data::building_tag(member.id));
     if (wanted == episode_->demand.end()) return;
     const int units = registry_->building(member.id).demand_units;
+    // Under iconoclasm temples ask for nothing, and their countdowns stand still.
+    const bool idle = tick.events && registry_->building(member.id).religion &&
+                      tick.events->temples_idle(tick.market);
     for (const auto& [id, demand] : wanted->second) {
         const auto found = tick.market.goods.find(id);
         if (found == tick.market.goods.end()) {
@@ -793,8 +856,11 @@ void Economy::add_demand(Tick& tick, Member& member) {
         MarketGood& good = found->second;
         good.demand_cap_units += units;
         int& countdown = member.countdowns.emplace(id, demand.interval).first->second;
+        if (idle) continue;
         if (countdown <= 1) {
-            good.pool += demand.coins;
+            good.pool += tick.events
+                             ? tick.events->demand_coins(tick.market, id, demand.coins)
+                             : demand.coins;
             countdown = std::max(
                 1, static_cast<int>(good.price / static_cast<float>(good.base) *
                                     static_cast<float>(demand.interval)));

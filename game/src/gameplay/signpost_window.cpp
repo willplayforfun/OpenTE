@@ -49,6 +49,7 @@ std::optional<SignpostWindow::Content> SignpostWindow::describe(
     const auto type = registry.buildings().find(here.culture_set() + "." + sign.kind);
 
     Content content;
+    content.id = sign.id;
     content.title = entry->second.name;
     content.desc = registry.text("sign.labl.desc");
     ui::replace_token(content.desc, "[1:signpost type]",
@@ -65,6 +66,10 @@ std::optional<SignpostWindow::Content> SignpostWindow::describe(
 
 SDL_Point SignpostWindow::size() const { return kSize; }
 
+std::vector<std::string> SignpostWindow::event_types() const {
+    return session_->events().on_signpost(place().region, content_.id);
+}
+
 MapWindow::Button SignpostWindow::button_at(int x, int y) const {
     return switch_box().contains(x, y) ? Button{kSwitch, ""} : Button{};
 }
@@ -79,6 +84,7 @@ void SignpostWindow::render(SDL_Renderer* renderer, ui::FontCache& fonts) const 
     draw_centered(renderer, fonts.get("seri", 11), content_.title, at(28, 13, 200, 20),
                   kGold, kDarkShadow);
     draw_close_button(renderer);
+    draw_event_icons(renderer);
 
     if (render::BitmapFont* font = fonts.get("sans", 9)) {
         const ui::Rect box = at(7, 45, 249, 44);

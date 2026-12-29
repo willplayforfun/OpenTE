@@ -19,6 +19,8 @@
 
 namespace opente::sim {
 
+class Events;
+
 /// One good a building makes.
 struct Line {
     std::string commodity;
@@ -78,6 +80,7 @@ struct HouseEvent {
     int x = 0;       // the market building's tile
     int y = 0;
     int owner = 0;   // the market's family, 0 if none
+    bool sounds = true;  // whether it is heard
 };
 
 /// The buyers and sellers in a market that are not buildings. Their numbers are
@@ -106,9 +109,20 @@ public:
 
     /// Takes up buildings placed or removed, then runs every market for one
     /// tick. Houses come and go in `world`. `technologies` are the advances in
-    /// use and `now` is the game's tick.
+    /// use and `now` is the game's tick. `events` are what is going on, if
+    /// anything.
     void tick(world::World& world, const std::set<std::string>& technologies,
-              Random& random, long long now, Traders* traders = nullptr);
+              Random& random, long long now, Traders* traders = nullptr,
+              const Events* events = nullptr);
+    /// Whether the advances let the good be made and traded.
+    bool available(const std::string& commodity,
+                   const std::set<std::string>& technologies) const;
+    /// Removes this share of the dwellings of each market in a region, and of
+    /// those in no market.
+    void civil_war(world::World& world, int region, float share, Random& random);
+    /// Destroys the units of a good that unowned buildings have on offer in a
+    /// region's markets.
+    void destroy_unowned_offers(int region, const std::string& commodity);
     /// The market a building at a tile belongs to, the market itself included;
     /// null if none.
     const Market* market_at(int region, int x, int y) const;
@@ -161,7 +175,8 @@ public:
     /// there from the start by id, then each as it became available. A good a
     /// newer one stands in for has no row; its demand counts towards the newer.
     std::vector<DemandRow> demand_rows(int region, const world::PlacedBuilding& building,
-                                       const std::set<std::string>& technologies) const;
+                                       const std::set<std::string>& technologies,
+                                       const Events* events = nullptr) const;
     /// The episode's guards that a kind of building (id without the culture)
     /// allows: those whose weapon, if they need one, can be had.
     std::vector<std::string> allowed_guards(const std::string& building,
@@ -183,6 +198,7 @@ private:
         Random& random;
         long long now = 0;
         Traders* traders = nullptr;
+        const Events* events = nullptr;
     };
 
     Member new_member(const world::PlacedBuilding& building);
@@ -193,8 +209,6 @@ private:
     /// Gives the market the goods the advances allow.
     void update_goods(Market& market, const std::set<std::string>& technologies,
                       long long now) const;
-    bool available(const std::string& commodity,
-                   const std::set<std::string>& technologies) const;
     void run(Tick& tick);
     /// Drops a building's lines for goods the market no longer has, and adds one
     /// for each good it can now make.
@@ -210,7 +224,7 @@ private:
 
     void check_population(Tick& tick);
     void add_house(Tick& tick);
-    void remove_house(Tick& tick);
+    void remove_house(Market& market, world::Region& region, Random& random);
 
     int price_of(const Market& market, const std::string& commodity) const;
     int cost(const Tick& tick, const std::string& commodity) const;

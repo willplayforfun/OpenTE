@@ -270,6 +270,7 @@ void MarketWindow::draw_header(SDL_Renderer* renderer, ui::FontCache& fonts,
     }
 
     draw_close_button(renderer);
+    draw_event_icons(renderer);
     if (const auto next = upgrade()) {
         blit_frame(renderer, *sprites_, "ui.a_ui.stdc.tbut", held(kUpgrade), upgrade_box());
         std::string text = registry_->text("mark.labl." + next->tier);
@@ -366,6 +367,11 @@ void MarketWindow::draw_footer(SDL_Renderer* renderer, ui::FontCache& fonts,
     for (const Icon& icon : queue_icons(market))
         blit(renderer, *sprites_, icon.sprite, icon.box.x, icon.box.y);
     SDL_RenderSetClipRect(renderer, nullptr);
+}
+
+std::vector<std::string> MarketWindow::event_types() const {
+    const sim::Market* shown = market();
+    return shown ? session_->events().on_market(*shown) : std::vector<std::string>{};
 }
 
 void MarketWindow::render(SDL_Renderer* renderer, ui::FontCache& fonts) const {

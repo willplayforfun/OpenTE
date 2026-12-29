@@ -17,6 +17,7 @@ public:
         std::string combat;  // sign.labl.disa
         std::string button;  // sign.labl.swit
         Place mate;          // the signpost the button goes to
+        std::string id;      // of the signpost
     };
 
     SignpostWindow(const Context& context, const Place& place, SDL_Point anchor,
@@ -38,6 +39,7 @@ private:
 
     SDL_Point size() const override;
     bool gone() const override { return false; }
+    std::vector<std::string> event_types() const override;
     Button button_at(int x, int y) const override;
     void click(const Button& button) override;
 

@@ -6,6 +6,7 @@
 #include <SDL.h>
 
 #include <string>
+#include <vector>
 
 #include "audio/audio_system.h"
 #include "data/registry.h"
@@ -104,6 +105,11 @@ protected:
     const world::PlacedBuilding* building() const;
 
     void draw_close_button(SDL_Renderer* renderer) const;
+    /// The types of the events acting on what the window shows: by default,
+    /// those that change what its building does.
+    virtual std::vector<std::string> event_types() const;
+    /// Their icons, at the top left.
+    void draw_event_icons(SDL_Renderer* renderer) const;
     /// The title bar of the windows 256 wide.
     void draw_title(SDL_Renderer* renderer, ui::FontCache& fonts, const std::string& title) const;
 

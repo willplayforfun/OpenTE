@@ -39,6 +39,7 @@
 namespace opente::ui { class HudBars; }
 namespace opente::sim {
 class GameSession;
+struct ActiveEvent;
 struct Merchant;
 }  // namespace opente::sim
 
@@ -166,6 +167,11 @@ private:
     void update_audio(float dt);
     /// Sounds the houses that came and went, and explains the first loss.
     void announce_house_events();
+    /// Tells the player of the events that have started and ended.
+    void announce_events();
+    /// The event whose icon is at a point of the UI canvas, or null. Only the
+    /// terrain and region views show them.
+    const sim::ActiveEvent* event_under(int ux, int uy) const;
     /// Tells the player what has happened to their merchants on the way.
     void announce_trade_events();
     void play_region_music();

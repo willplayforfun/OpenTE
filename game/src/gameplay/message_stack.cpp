@@ -37,9 +37,14 @@ void MessageStack::show(const std::string& code, const std::string& icon) {
 }
 
 void MessageStack::show_text(const std::string& text, const std::string& icon) {
-    messages_.push_back({text, icon, kSecondsShown});
+    messages_.push_back({text, "ui.d_ui.bcmi." + icon, kSecondsShown});
     // Errors sound different from every other kind of message.
     audio_->play(icon == "uerr" ? audio::Cue::Error : audio::Cue::Message);
+}
+
+void MessageStack::show_event(const std::string& text, const std::string& sprite) {
+    messages_.push_back({text, sprite, kSecondsShown});
+    audio_->play(audio::Cue::Event);
 }
 
 void MessageStack::update(float dt) {
@@ -68,7 +73,7 @@ void MessageStack::render(SDL_Renderer* renderer, render::FontCache& fonts,
     const std::vector<Layout> places = layout(*font, left, right);
     for (std::size_t i = 0; i < places.size(); ++i) {
         const Layout& place = places[i];
-        if (const render::Texture* icon = sprites_->get("ui.d_ui.bcmi." + messages_[i].icon)) {
+        if (const render::Texture* icon = sprites_->get(messages_[i].icon)) {
             const SDL_Rect dst = {x + kIcon.x, place.y + kIcon.y, kIcon.w, kIcon.h};
             SDL_RenderCopy(renderer, icon->handle(), nullptr, &dst);
         }

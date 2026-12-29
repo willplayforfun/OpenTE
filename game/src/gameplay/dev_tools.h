@@ -44,6 +44,8 @@ public:
     std::function<void(const std::string& advance_id)> on_advance_preview;
 
     std::function<void(int merchant, const std::string& transporter)> on_merchant_transporter;
+    /// Returns false if an event of the type can happen nowhere.
+    std::function<bool(const std::string& type)> on_event_forced;
 
     /// The merchant a left click on the map now sends there, if any.
     std::optional<int> merchant_to_send() const {
@@ -62,6 +64,7 @@ private:
     void render_spawn(const State& state);
     void render_advance(const State& state);
     void render_send(const State& state);
+    void render_events(const State& state);
     void render_terrain_section(render::TerrainRenderer& terrain);
     void render_interface_section(const State& state);
     void render_font_test(SDL_Renderer* renderer, render::FontCache& fonts);
@@ -72,6 +75,8 @@ private:
     bool show_advance_      = false;
     bool show_send_         = false;
     std::optional<int> send_merchant_;  // index into `State::merchants`
+    bool show_events_       = false;
+    std::string event_result_;  // what came of the last event asked for
     bool show_lighting_     = false;
     bool show_font_test_    = false;
     bool show_zoom_overlay_ = false;

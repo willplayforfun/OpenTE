@@ -318,11 +318,14 @@ The largest/most structurally complex table. Per episode:
       { "id": "hyks", "name": "Hyksos Invasion", "year": -1700, "type": "binv",
         "target": "legy", "min_length": 10.0, "max_length": 30.0 }
     ],
-    "random_events": [ "patr", "raid", "binv" ]
+    "random_events": [ "patr", "raid", "binv" ],
+    "bandits": [ "prim", "pira" ]
   }
 }
 ```
 
+- `random_events` is empty for an episode with only historical events, and
+  `bandits` for one with none.
 - `ticks_per_year` is the number of ticks in a game year, and events are checked
   at that interval. `growth_threshold`/`decline_threshold` drive the population
   check ([simulation.md](simulation.md) "Population"). `trade_ratio` and
@@ -346,8 +349,9 @@ The largest/most structurally complex table. Per episode:
 
 Fields used by the map views: `map_art` (Episode Map art name,
 `a_ui/wmap/<map_art>`), `rank` (Merchant Prince value; the screen shows it
-× 100) and `signs` (`{suid: {name, mate}}`, where `mate` is the signpost on
-the other region). Each map JSON's `special_points` lists its signposts
+× 100) and `signs` (`{suid: {name, mate, distance, peril, force}}`, where
+`mate` is the signpost on the other region, and `peril` and `force` are how
+likely and how strong a bandit encounter on the way is). Each map JSON's `special_points` lists its signposts
 (`id` = `suid`, `kind`, `culture`, `x`, `y`).
 
 ### `tables/strings.json` (from `text.{}` and `Ini/DetailDialog[].ini`)

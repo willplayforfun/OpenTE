@@ -308,7 +308,8 @@ static void from_json(const nlohmann::json& j, Market& m) {
 }
 
 static void to_json(nlohmann::json& j, const HouseEvent& e) {
-    j = {{"built", e.built}, {"region", e.region}, {"x", e.x}, {"y", e.y}, {"owner", e.owner}};
+    j = {{"built", e.built}, {"region", e.region}, {"x", e.x},
+         {"y", e.y},         {"owner", e.owner},   {"sounds", e.sounds}};
 }
 static void from_json(const nlohmann::json& j, HouseEvent& e) {
     j.at("built").get_to(e.built);
@@ -316,6 +317,38 @@ static void from_json(const nlohmann::json& j, HouseEvent& e) {
     j.at("x").get_to(e.x);
     j.at("y").get_to(e.y);
     j.at("owner").get_to(e.owner);
+    e.sounds = j.value("sounds", true);
+}
+
+static void to_json(nlohmann::json& j, const ActiveEvent& e) {
+    j = {{"serial", e.serial},
+         {"type", e.type},
+         {"record", e.record},
+         {"ticks_left", e.ticks_left},
+         {"region", e.region},
+         {"market", optional_json(e.market)},
+         {"signpost", e.signpost},
+         {"good", e.good},
+         {"names", e.names}};
+}
+static void from_json(const nlohmann::json& j, ActiveEvent& e) {
+    j.at("serial").get_to(e.serial);
+    j.at("type").get_to(e.type);
+    j.at("record").get_to(e.record);
+    j.at("ticks_left").get_to(e.ticks_left);
+    j.at("region").get_to(e.region);
+    e.market = optional_of<MarketRef>(j.at("market"));
+    j.at("signpost").get_to(e.signpost);
+    j.at("good").get_to(e.good);
+    j.at("names").get_to(e.names);
+}
+
+static void to_json(nlohmann::json& j, const EventNotice& n) {
+    j = {{"started", n.started}, {"event", n.event}};
+}
+static void from_json(const nlohmann::json& j, EventNotice& n) {
+    j.at("started").get_to(n.started);
+    j.at("event").get_to(n.event);
 }
 
 static void to_json(nlohmann::json& j, const TradeEvent& e) {
@@ -417,6 +450,32 @@ struct SaveCodec {
         j.at("last_number").get_to(e.last_number_);
     }
 
+    // --- Events ---
+
+    static nlohmann::json write_events(const Events& e) {
+        return {{"active", e.active_}, {"notices", e.notices_}, {"chance", e.chance_},
+                {"last", e.last_type_}, {"serial", e.serial_}};
+    }
+
+    static void read_events(const data::DataRegistry& registry, const nlohmann::json& j,
+                            int region_count, Events& e) {
+        j.at("active").get_to(e.active_);
+        j.at("notices").get_to(e.notices_);
+        // Null in a game saved before there were events.
+        if (!j.at("chance").is_null()) j.at("chance").get_to(e.chance_);
+        j.at("last").get_to(e.last_type_);
+        j.at("serial").get_to(e.serial_);
+        for (const ActiveEvent& event : e.active_) {
+            registry.event(event.type);  // throws if unknown
+            require(event.region >= -1 && event.region < region_count &&
+                        (!event.market || (event.market->region >= 0 &&
+                                           event.market->region < region_count)),
+                    "an event is nowhere");
+            require(event.good.empty() || registry.commodities().count(event.good) != 0,
+                    "an event is about an unknown good");
+        }
+    }
+
     // --- Advances ---
 
     static nlohmann::json write_advances(const Advances& a) {
@@ -491,6 +550,7 @@ struct SaveCodec {
                 {"market_names", std::move(names)},
                 {"advances", write_advances(s.advances_)},
                 {"economy", write_economy(s.economy_)},
+                {"events", write_events(s.events_)},
                 {"merchants", s.merchants_},
                 {"trade_events", s.trade_events_}};
     }
@@ -555,6 +615,8 @@ struct SaveCodec {
         read_economy(j.at("economy"), s->economy_);
         for (const Market& market : s->economy_.markets_)
             require(in_world(market.region), "a market is nowhere");
+        s->events_ = Events(registry, s->episode_id_);
+        read_events(registry, j.at("events"), region_count, s->events_);
 
         j.at("merchants").get_to(s->merchants_);
         for (const Merchant& m : s->merchants_) {
@@ -581,6 +643,15 @@ const std::vector<SaveUpgrade>& save_upgrades() {
          [](nlohmann::json& d) {
              for (auto& merchant : d["state"]["merchants"])
                  merchant["via"] = nlohmann::json::array();
+         }},
+        // 3: events.
+        {2,
+         [](nlohmann::json& d) {
+             d["state"]["events"] = {{"active", nlohmann::json::array()},
+                                     {"notices", nlohmann::json::array()},
+                                     {"chance", nullptr},
+                                     {"last", ""},
+                                     {"serial", 0}};
          }},
     };
     return upgrades;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "gameplay/event_text.h"
 #include "ui/palette.h"
 #include "ui/sprite_draw.h"
 #include "ui/text_layout.h"
@@ -125,6 +126,26 @@ void MapWindow::draw_title(SDL_Renderer* renderer, ui::FontCache& fonts,
     draw_text(renderer, fonts.get("seri", 11), title, at(32, 13, 193, 20), ui::kGold,
               Across::Centre);
     draw_close_button(renderer);
+    draw_event_icons(renderer);
+}
+
+std::vector<std::string> MapWindow::event_types() const {
+    const world::PlacedBuilding* shown = building();
+    if (!shown) return {};
+    const sim::Economy& economy = session_->economy();
+    const sim::Market* market = economy.market_at(place_.region, shown->x, shown->y);
+    const sim::Member* member = economy.member_at(place_.region, shown->x, shown->y);
+    if (!market || !member) return {};
+    return session_->events().on_building(*market, *member);
+}
+
+void MapWindow::draw_event_icons(SDL_Renderer* renderer) const {
+    constexpr int kX = 4, kY = 12, kSlot = 22, kSlots = 3, kArt = 18;
+    const std::vector<std::string> types = event_types();
+    for (int i = 0; i < kSlots && i < static_cast<int>(types.size()); ++i)
+        ui::blit(renderer, *sprites_, small_event_icon(types[static_cast<std::size_t>(i)]),
+                 bounds_.x + kX + i * (kSlot + 1) + (kSlot - kArt) / 2,
+                 bounds_.y + kY + (kSlot - kArt) / 2);
 }
 
 }  // namespace opente::gameplay

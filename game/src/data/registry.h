@@ -21,7 +21,7 @@ namespace opente::data {
 /// The `format_version` of the game data this build reads. Goes up together with
 /// `FORMAT_VERSION` in the extractor's `manifest.py`, in the same commit, whenever
 /// the extractor's output changes in a way the game reads.
-inline constexpr int kGameDataFormatVersion = 13;
+inline constexpr int kGameDataFormatVersion = 14;
 
 struct SpriteEntry {
     std::string id;
@@ -94,7 +94,7 @@ public:
     const Ability& ability(int index) const;
     const Technology& technology(const std::string& id) const;
     const Episode& episode(const std::string& id) const;
-    const Event& event(const std::string& id) const;
+    const EventType& event(const std::string& id) const;
 
     /// Looks up a UI/localization string by its dotted key (e.g.
     /// "cons.labl.titl"), as exported from `text.{}` into the `strings` table.
@@ -133,7 +133,7 @@ private:
     std::vector<Ability> abilities_;
     std::map<std::string, Technology> technologies_;
     std::map<std::string, Episode> episodes_;
-    std::map<std::string, Event> events_;
+    std::map<std::string, EventType> events_;
     std::map<std::string, std::string> strings_;
     std::map<std::string, std::array<int, 3>> map_colors_;
     EconomyConfig economy_;

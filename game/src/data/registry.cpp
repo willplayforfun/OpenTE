@@ -102,7 +102,7 @@ DataRegistry DataRegistry::load(const std::filesystem::path& game_data_dir) {
         } else if (entry.id == "episodes") {
             registry.episodes_ = table.get<std::map<std::string, Episode>>();
         } else if (entry.id == "events") {
-            registry.events_ = table.get<std::map<std::string, Event>>();
+            registry.events_ = table.get<std::map<std::string, EventType>>();
         } else if (entry.id == "anims") {
             registry.animations_ = table.get<std::map<std::string, std::string>>();
         } else if (entry.id == "config") {
@@ -167,7 +167,7 @@ const Episode& DataRegistry::episode(const std::string& id) const {
     return lookup(episodes_, id, "episode");
 }
 
-const Event& DataRegistry::event(const std::string& id) const {
+const EventType& DataRegistry::event(const std::string& id) const {
     return lookup(events_, id, "event");
 }
 

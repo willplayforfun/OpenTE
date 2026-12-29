@@ -334,12 +334,16 @@ struct Signpost {
     std::string name;
     std::string mate;
     int distance = 0;  // ticks the crossing takes
+    int peril = 0;     // how likely a bandit encounter on the way is
+    int force = 0;     // how strong the bandits are
 };
 
 inline void from_json(const nlohmann::json& j, Signpost& s) {
     s.name = j.value("name", "");
     s.mate = j.value("mate", "");
     s.distance = j.value("distance", 0);
+    s.peril = j.value("peril", 0);
+    s.force = j.value("force", 0);
 }
 
 /// One family of an episode (`epis.<ep>.play.<n>`).
@@ -423,9 +427,33 @@ inline void from_json(const nlohmann::json& j, Demand& d) {
     d.interval = j.value("interval", 1);
 }
 
+/// An event an episode has set for a year.
+struct HistoricalEvent {
+    std::string id;
+    std::string name;
+    int year = 0;        // negative is BC
+    std::string type;    // key into the events table
+    std::string target;  // a region or signpost id
+    double min_years = 0;
+    double max_years = 0;
+};
+
+inline void from_json(const nlohmann::json& j, HistoricalEvent& e) {
+    e.id = json_string_or(j, "id", "");
+    e.name = json_string_or(j, "name", "");
+    e.year = j.value("year", 0);
+    e.type = json_string_or(j, "type", "");
+    e.target = json_string_or(j, "target", "");
+    e.min_years = j.value("min_length", 0.0);
+    e.max_years = j.value("max_length", 0.0);
+}
+
 struct Episode {
     std::string name;
     std::string desc;
+    std::vector<HistoricalEvent> historical_events;
+    std::vector<std::string> random_events;  // the types that can happen
+    std::vector<std::string> bandits;        // ids into the bandits table
     std::vector<EpisodeRegion> regions;
     std::vector<Merchant> merchants;
     std::vector<std::string> technologies;
@@ -467,6 +495,9 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
     e.commodities = j.value("commodities", std::map<std::string, EpisodeCommodity>{});
     e.demand = j.value("demand", std::map<std::string, std::map<std::string, Demand>>{});
     j.at("guards").get_to(e.guards);
+    e.historical_events = j.value("historical_events", std::vector<HistoricalEvent>{});
+    e.random_events = j.value("random_events", std::vector<std::string>{});
+    e.bandits = j.value("bandits", std::vector<std::string>{});
     e.path_prices = j.value("path_prices", std::map<std::string, PathPrices>{});
     e.players = j.value("players", std::vector<EpisodePlayer>{});
     // A field can be null. The type of `fallback` is the type read.
@@ -490,14 +521,32 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
 
 // --- events.json -----------------------------------------------------------------
 
-struct Event {
+/// A kind of event: war, famine and so on.
+struct EventType {
     std::string name;
-    nlohmann::json params;
+    std::string scope;  // what it happens to: "regi", "mark" or "sign"
+    double min_years = 0;
+    double max_years = 0;
+    double spec = 0;  // what it means depends on the type
+    // What the coins buildings add for goods of a category are multiplied by;
+    // 0 leaves them alone.
+    double food = 0;
+    double luxury = 0;
+    double medicine = 0;
+    double military = 0;
 };
 
-inline void from_json(const nlohmann::json& j, Event& e) {
+inline void from_json(const nlohmann::json& j, EventType& e) {
     e.name = json_string_or(j, "name", "");
-    e.params = j.value("params", nlohmann::json::object());
+    const nlohmann::json p = j.value("params", nlohmann::json::object());
+    e.scope = json_string_or(p, "scop", "");
+    e.min_years = p.value("mind", 0.0);
+    e.max_years = p.value("maxd", 0.0);
+    e.spec = p.value("spec", 0.0);
+    e.food = p.value("food", 0.0);
+    e.luxury = p.value("luxd", 0.0);
+    e.medicine = p.value("medd", 0.0);
+    e.military = p.value("mild", 0.0);
 }
 
 // --- config.json ---------------------------------------------------------------
@@ -522,6 +571,11 @@ struct EconomyConfig {
     float transporter_depreciation = 0;
     // Ticks without new demand after which a good's running total is dropped.
     int demand_reset_ticks = 0;
+    // The percent chance of a random event in a year: what it starts at, how
+    // much each quiet year adds and the most it reaches.
+    int event_chance = 0;
+    int event_chance_step = 0;
+    int event_chance_max = 0;
 };
 
 inline void from_json(const nlohmann::json& j, EconomyConfig& c) {
@@ -539,6 +593,9 @@ inline void from_json(const nlohmann::json& j, EconomyConfig& c) {
     j.at("house_centre_pull").get_to(c.house_centre_pull);
     j.at("demand_levels").get_to(c.demand_levels);
     j.at("demand_reset_ticks").get_to(c.demand_reset_ticks);
+    j.at("event_chance").get_to(c.event_chance);
+    j.at("event_chance_step").get_to(c.event_chance_step);
+    j.at("event_chance_max").get_to(c.event_chance_max);
 }
 
 }  // namespace opente::data

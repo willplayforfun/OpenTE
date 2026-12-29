@@ -8,6 +8,8 @@
 #include <utility>
 
 #include "gameplay/building_hint.h"
+#include "gameplay/event_icons.h"
+#include "gameplay/event_text.h"
 #include "gameplay/merchant_text.h"
 #include "render/area_overlay.h"
 #include "render/iso.h"
@@ -74,6 +76,9 @@ GameplayScene::GameplayScene(SDL_Window* window,
 
     dev_tools_.on_merchant_transporter = [this](int merchant, const std::string& id) {
         session_->equip_merchant(merchant, id);
+    };
+    dev_tools_.on_event_forced = [this](const std::string& type) {
+        return session_->force_event(type);
     };
 
     windows_.on_travel = [this](int region, int tx, int ty) {
@@ -528,6 +533,10 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
     // UI widget layer gets priority over game input.
     if (ui_manager_.handle_event(ui_event))
         return true;
+    // A click on an event's icon does not reach the map under it.
+    if (event.type == SDL_MOUSEBUTTONDOWN && !io.WantCaptureMouse &&
+        event_under(ui_event.button.x, ui_event.button.y))
+        return true;
 
     switch (event.type) {
         case SDL_KEYDOWN:
@@ -617,6 +626,7 @@ void GameplayScene::update(float dt) {
     update_audio(dt);
     if (!construction_.is_active()) session_->advance(dt * 1000.0);
     announce_house_events();
+    announce_events();
     messages_.update(dt);
     advances_.update(dt);
     merchants_.update(dt);
@@ -635,15 +645,28 @@ void GameplayScene::update(float dt) {
 
 void GameplayScene::announce_house_events() {
     for (const sim::HouseEvent& event : session_->take_house_events()) {
-        audio_->map_event(event.built ? audio::Cue::HouseBuilt : audio::Cue::HouseLost,
-                          event.region, static_cast<float>(event.x),
-                          static_cast<float>(event.y),
-                          event.owner == 0 || event.owner == session_->human().number);
+        if (event.sounds)
+            audio_->map_event(event.built ? audio::Cue::HouseBuilt : audio::Cue::HouseLost,
+                              event.region, static_cast<float>(event.x),
+                              static_cast<float>(event.y),
+                              event.owner == 0 || event.owner == session_->human().number);
         if (!event.built && !told_of_leavers_) {
             told_of_leavers_ = true;
             messages_.show("ldwe", "tips");
         }
     }
+}
+
+void GameplayScene::announce_events() {
+    for (const sim::EventNotice& notice : session_->take_event_notices()) {
+        const std::string text = event_message(*registry_, notice, session_->episode_id());
+        if (!text.empty()) messages_.show_event(text, event_icon(notice.event.type));
+    }
+}
+
+const sim::ActiveEvent* GameplayScene::event_under(int ux, int uy) const {
+    if (view_ == View::Episode) return nullptr;
+    return event_icon_at(session_->events().active(), ui_w_, ui_h_, {ux, uy});
 }
 
 void GameplayScene::update_audio(float dt) {
@@ -699,6 +722,8 @@ void GameplayScene::render() {
             map_labels_.render(terrain_view(), ui_manager_.fonts(), scale);
             render_hud_overlay(ui_w_, ui_h_);  // before UI widgets so they draw on top
             dev_tools_.render_zoom_overlay(renderer_, ui_manager_.fonts(), camera_.zoom, ui_w_);
+            render_event_icons(renderer_, view_sprites_, session_->events().active(), ui_w_,
+                               ui_h_);
             ui_manager_.render();
             messages_.render(renderer_, ui_manager_.fonts(), panel_right(), ui_w_);
             break;
@@ -706,6 +731,8 @@ void GameplayScene::render() {
             region_view_.render(renderer_, ui_manager_.fonts(), *world_, active_region_index_,
                                  active_terrain_renderer(), region_map_area());
             render_hud_overlay(ui_w_, ui_h_);
+            render_event_icons(renderer_, view_sprites_, session_->events().active(), ui_w_,
+                               ui_h_);
             ui_manager_.render();
             messages_.render(renderer_, ui_manager_.fonts(), panel_right(), ui_w_);
             break;
@@ -760,7 +787,7 @@ std::optional<SDL_Point> GameplayScene::pointer_on_map() const {
     const int ux = static_cast<int>(mouse.x / scale), uy = static_cast<int>(mouse.y / scale);
     // Not through the bars, an open dropdown or a window.
     if (uy < ui::HudBars::kTopBarH || uy >= ui_h_ - ui::HudBars::kBottomBarH ||
-        hud_ptr_->wants_event_priority() || windows_.covers(ux, uy))
+        hud_ptr_->wants_event_priority() || windows_.covers(ux, uy) || event_under(ux, uy))
         return std::nullopt;
     if (view_ == View::Terrain ? ux < panel_right()
                                : region_view_.on_key(active_region(), region_map_area(), ux, uy))
@@ -805,6 +832,8 @@ void GameplayScene::update_hint() {
     std::string hint;
     if (windows_.covers(ux, uy)) {
         hint = windows_.hint(ux, uy);
+    } else if (const sim::ActiveEvent* event = event_under(ux, uy)) {
+        hint = event_description(*registry_, *event);
     } else if (view_ == View::Region) {
         hint = region_view_.hint(active_region(), region_map_area(), ux, uy);
     } else {

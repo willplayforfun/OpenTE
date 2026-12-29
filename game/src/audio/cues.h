@@ -26,6 +26,7 @@ enum class Cue {
     Spend,
     Error,
     Message,
+    Event,  // an event starting or ending
     // Merchants and routes.
     CargoAdded,
     CargoRemoved,

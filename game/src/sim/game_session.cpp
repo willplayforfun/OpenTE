@@ -58,6 +58,7 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
     session->welcome_advances();
     session->economy_ = Economy(registry, settings.episode_id);
     session->economy_.set_player(session->human().number);
+    session->events_ = Events(registry, settings.episode_id);
     for (int i = 0; i < session->world_.region_count(); ++i) {
         session->market_names_.emplace_back(registry);
         populate(session->world_.region(i), registry, session->quotas(i),
@@ -252,15 +253,28 @@ void GameSession::step() {
     advances_.tick(tick_);
     welcome_advances();
     MerchantTrade merchants = trade();
-    economy_.tick(world_, technologies_, random_, tick_, &merchants);
+    economy_.tick(world_, technologies_, random_, tick_, &merchants, &events_);
     for (const auto& [family, coins] : economy_.take_payments())
         if (Player* player = find_player(family)) player->money += coins;
+    // The new year's events start before the running ones are counted down, so
+    // one started now has already had a tick of its time.
+    if (tick_ % ticks_per_year_ == 0) {
+        EventContext context = event_context();
+        events_.new_year(context, year());
+    }
+    events_.tick();
     const TravelMap map = travel_map();
     for (Merchant& merchant : merchants_) {
         merchants.follow_orders(merchant);
         travel_tick(map, merchant);
     }
-    // Not yet here: game over after `endy` and the episode's yearly events.
+    // Not yet here: game over after `endy`.
+}
+
+bool GameSession::force_event(const std::string& type) {
+    refresh_markets();
+    EventContext context = event_context();
+    return events_.force(context, type);
 }
 
 MerchantTrade GameSession::trade() {
@@ -546,7 +560,7 @@ const world::PlacedBuilding* GameSession::workshop_at(int region, int x, int y) 
 
 std::vector<DemandRow> GameSession::demand_rows(
     int region, const world::PlacedBuilding& building) const {
-    return economy_.demand_rows(region, building, technologies_);
+    return economy_.demand_rows(region, building, technologies_, &events_);
 }
 
 std::vector<std::string> GameSession::allowed_guards(const std::string& building) const {

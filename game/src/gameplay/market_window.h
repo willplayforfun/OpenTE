@@ -31,6 +31,7 @@ private:
 
     SDL_Point size() const override;
     bool gone() const override { return !market(); }
+    std::vector<std::string> event_types() const override;
     ui::Rect close_box() const override { return {469, 24, 28, 27}; }
     Button button_at(int x, int y) const override;
     void click(const Button& button) override;

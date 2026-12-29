@@ -29,6 +29,7 @@ add_library(opente_sim STATIC
     src/sim/advances.cpp
     src/sim/construction.cpp
     src/sim/economy.cpp
+    src/sim/events.cpp
     src/sim/game_session.cpp
     src/sim/market.cpp
     src/sim/market_names.cpp
@@ -50,6 +51,9 @@ target_link_libraries(opente_sim PUBLIC nlohmann_json::nlohmann_json)
 add_executable(save_test EXCLUDE_FROM_ALL tests/save_test.cpp)
 target_link_libraries(save_test PRIVATE opente_sim)
 
+add_executable(events_test EXCLUDE_FROM_ALL tests/events_test.cpp)
+target_link_libraries(events_test PRIVATE opente_sim)
+
 add_executable(opente
     src/main.cpp
     src/audio/audio_system.cpp
@@ -66,6 +70,8 @@ add_executable(opente
     src/gameplay/demand_window.cpp
     src/gameplay/dev_tools.cpp
     src/gameplay/episode_map_view.cpp
+    src/gameplay/event_icons.cpp
+    src/gameplay/event_text.cpp
     src/gameplay/gameplay_scene.cpp
     src/gameplay/map_labels.cpp
     src/gameplay/map_renderer.cpp

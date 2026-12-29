@@ -24,6 +24,8 @@ public:
     void show(const std::string& code, const std::string& icon = "uerr");
     /// As `show`, with the text already put together.
     void show_text(const std::string& text, const std::string& icon);
+    /// News of an event, under its own icon (a whole sprite id) and sound.
+    void show_event(const std::string& text, const std::string& sprite);
     void update(float dt);
 
     /// `left` and `right` are the edges of the free part of the UI canvas.
@@ -35,7 +37,7 @@ public:
 private:
     struct Message {
         std::string text;
-        std::string icon;
+        std::string icon;  // a sprite id
         float seconds_left;
     };
     /// Where a message is drawn, in the order of `messages_`.
