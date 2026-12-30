@@ -312,10 +312,15 @@ void MerchantTrade::traded(const std::string& commodity, int buyer, const Offer&
             if (good.military) extra += bonus(*seller, kMilitaryKickbacks);
             if (good.food) extra += bonus(*seller, kFamineRelief);
         }
-        pay(*seller, price + price * extra / 100);
+        const int paid = price + price * extra / 100;
+        pay(*seller, paid);
+        if (paid > 0)
+            c_.events.push_back({.kind = TradeEvent::Kind::Sold, .merchant = index_of(*seller)});
     }
     if (Merchant* bought = buyer < 0 ? trader(buyer) : nullptr) {
         pay(*bought, -price);
+        if (price > 0)
+            c_.events.push_back({.kind = TradeEvent::Kind::Spent, .merchant = index_of(*bought)});
         ++bought->cargo[commodity];
     }
 }

@@ -107,7 +107,9 @@ std::string trade_event_message(const data::DataRegistry& registry,
         return message("uist.mess.grad",
                        "[1 character name] has gained an Ability: [2 ability name]!",
                        {merchant.name, registry.ability(event.ability).name});
-    case sim::TradeEvent::Kind::Spent: break;
+    // Heard, not said.
+    case sim::TradeEvent::Kind::Spent:
+    case sim::TradeEvent::Kind::Sold: break;
     }
     return "";
 }

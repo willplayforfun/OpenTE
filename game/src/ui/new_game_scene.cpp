@@ -119,23 +119,23 @@ NewGameScene::Hit NewGameScene::hit(int x, int y) const {
 }
 
 bool NewGameScene::is_button(Part part) {
-    // The list's rows and its information box are not.
-    return part != Part::None && part != Part::Row && part != Part::Info;
+    // The list's information box is not.
+    return part != Part::None && part != Part::Info;
 }
 
 void NewGameScene::activate(const Hit& target) {
-    // Of these screens' clicks, only the buttons that move between them sound.
-    if (target.part == Part::Select || target.part == Part::Begin || target.part == Part::Cancel)
+    // The buttons that move between the screens, and the family and colour picks,
+    // have the menu sound on top of the button click.
+    if (target.part == Part::Select || target.part == Part::Begin || target.part == Part::Cancel ||
+        target.part == Part::Family || target.part == Part::Colour)
         audio_->play(audio::Cue::MenuClick);
 
     switch (target.part) {
-    case Part::Row:
-        audio_->play(audio::Cue::ListRow);
-        selected_ = target.index;
-        break;
+    case Part::Row: selected_ = target.index; break;
     case Part::Up: --first_row_; break;
     case Part::Down: ++first_row_; break;
     case Part::Select:
+        info_shown_ = false;
         screen_ = Screen::Family;
         family_ = 0;
         colour_ = 1;
@@ -155,7 +155,7 @@ void NewGameScene::activate(const Hit& target) {
         chosen_ = sim::NewGameSettings{episodes_[static_cast<std::size_t>(selected_)],
                                        family_, colour_, 0, *preferences_};
         break;
-    case Part::Info:  // shows on hover
+    case Part::Info: info_shown_ = !info_shown_; break;
     case Part::None:
         break;
     }
@@ -189,10 +189,13 @@ bool NewGameScene::handle_event(const SDL_Event& event) {
     if (options_shown_ && options_.handle_event(event, *audio_) && on_changed_) on_changed_();
     switch (event.type) {
     case SDL_KEYDOWN:
-        // Escape closes the options, or goes back a screen like Cancel.
+        // Escape closes the options or the information box, or goes back a
+        // screen like Cancel.
         if (keys_->action(event.key) == input::Action::Back && !event.key.repeat) {
             if (options_shown_)
                 show_options(false);
+            else if (info_shown_)
+                info_shown_ = false;
             else
                 activate({Part::Cancel});
             hovered_ = pressed_ = {};
@@ -312,7 +315,7 @@ void NewGameScene::render_episodes() {
     render_button(registry_->text("newg.labl.sele", "Select"), kSelect, kRight,
                   Part::Select);
 
-    if (hovered_.part == Part::Info) render_info();
+    if (info_shown_ || hovered_.part == Part::Info) render_info();
 }
 
 void NewGameScene::render_info() {

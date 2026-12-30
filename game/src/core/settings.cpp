@@ -19,6 +19,11 @@ void read(const nlohmann::json& j, const char* name, int& value, int min, int ma
     if (it != j.end() && it->is_number_integer()) value = std::clamp(it->get<int>(), min, max);
 }
 
+void read(const nlohmann::json& j, const char* name, float& value, float min, float max) {
+    const auto it = j.find(name);
+    if (it != j.end() && it->is_number()) value = std::clamp(it->get<float>(), min, max);
+}
+
 nlohmann::json section(const nlohmann::json& j, const char* name) {
     const auto it = j.find(name);
     return it != j.end() && it->is_object() ? *it : nlohmann::json::object();
@@ -40,7 +45,9 @@ Settings read_settings(const std::filesystem::path& file) {
     read(u, "scroll_speed", user.scroll_speed, UserSettings::kMinScrollSpeed,
          UserSettings::kMaxScrollSpeed);
     read(u, "fullscreen", user.fullscreen);
-    read(u, "ui_scale", user.ui_scale, 1, 4);
+    read(u, "lock_cursor", user.lock_cursor);
+    read(u, "ui_scale", user.ui_scale, UserSettings::kUiScales.front(),
+         UserSettings::kUiScales.back());
     read(u, "tips", user.tips);
     read(u, "roster_after_hiring", user.roster_after_hiring);
     read(u, "close_route_after_saving", user.close_route_after_saving);
@@ -66,6 +73,7 @@ bool write_settings(const Settings& settings, const std::filesystem::path& file)
           {"music_volume", user.music_volume},
           {"scroll_speed", user.scroll_speed},
           {"fullscreen", user.fullscreen},
+          {"lock_cursor", user.lock_cursor},
           {"ui_scale", user.ui_scale},
           {"tips", user.tips},
           {"roster_after_hiring", user.roster_after_hiring},

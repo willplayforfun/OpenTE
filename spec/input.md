@@ -38,9 +38,16 @@ placement) only runs if no widget claimed the event. This is the standard
 
 - **Pan**: the pan keys (continuous, while held), at the player's scroll speed:
   that many screen pixels a second across and half as many up and down, the
-  same at every zoom (100 to 1500, default 800). Edge-scroll (cursor near the
-  viewport edge) and middle-mouse-drag are not implemented. Panning adjusts
+  same at every zoom (100 to 1500, default 800). Panning adjusts
   `Camera::world_pixel_offset` ([rendering.md](rendering.md)).
+- **Edge scrolling**: the pointer within the outer 3 pixels of the window pans
+  in that direction at the same speed, over the UI too. A corner pans both ways. It
+  does not add to the pan keys, and stops while the window is not in use.
+- **Dragging**: holding the middle button takes the map along with the pointer,
+  starting anywhere, over the UI too.
+- Neither works in the Region or Episode Map, or while a question is open.
+- **Cursor lock**: an Interface option keeps the pointer inside the window while
+  it has the input. Off by default.
 - **Zoom**: mouse wheel adjusts `Camera::zoom`, clamped per config. The
   terrain under the cursor stays under the cursor.
 

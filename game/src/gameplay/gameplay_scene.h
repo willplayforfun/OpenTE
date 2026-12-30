@@ -123,7 +123,16 @@ private:
     void set_zoom_at(float new_zoom, render::Vec2 anchor);
     /// `set_zoom_at` the viewport center.
     void set_zoom_centered(float new_zoom);
+    /// Ends any scrolling by the keys or by dragging.
     void stop_panning();
+    /// Middle-button dragging, which takes the map along with the pointer. True
+    /// if the event was part of a drag.
+    bool handle_drag(const SDL_Event& event);
+    /// Moves the terrain view for the pan keys and for a pointer at the edge of
+    /// the window.
+    void scroll_camera(float dt);
+    /// Where the pointer is for edge scrolling; empty if it is off the window.
+    std::optional<SDL_Point> pointer_in_window() const;
 
     // --- UI scaling (ui/scaling.h) ---
     // The HUD, panels and on-screen text are laid out on a canvas of the window
@@ -247,6 +256,7 @@ private:
     bool pan_right_ = false;
     bool pan_up_    = false;
     bool pan_down_  = false;
+    bool dragging_  = false;  // the map, by the middle button
 
     // The region and number of markets the audio was last told of.
     int         ambient_region_  = -1;

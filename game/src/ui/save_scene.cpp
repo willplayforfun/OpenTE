@@ -229,8 +229,7 @@ bool SaveScene::handle_event(const SDL_Event& event) {
     case SDL_MOUSEBUTTONDOWN:
         if (event.button.button == SDL_BUTTON_LEFT) {
             pressed_ = hit(event.button.x, event.button.y);
-            if (pressed_.part != Part::None && pressed_.part != Part::Row)
-                audio_->button_down();
+            if (pressed_.part != Part::None) audio_->button_down();
             if (pressed_.part == Part::Up || pressed_.part == Part::Down) {
                 activate(pressed_);  // the arrows act at once
                 repeat_.start();
@@ -242,7 +241,7 @@ bool SaveScene::handle_event(const SDL_Event& event) {
             const Hit target = hit(event.button.x, event.button.y);
             const bool arrow = pressed_.part == Part::Up || pressed_.part == Part::Down;
             if (target == pressed_ && target.part != Part::None) {
-                if (target.part != Part::Row) audio_->button_up();
+                audio_->button_up();
                 // Double-clicking the selected save is the same as Load Game.
                 if (!saving() && target.part == Part::Row && target.index == selected_ &&
                     event.button.clicks >= 2)

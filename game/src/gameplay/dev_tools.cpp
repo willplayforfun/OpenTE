@@ -7,6 +7,7 @@
 #include <map>
 #include <utility>
 
+#include "core/settings.h"
 #include "render/iso.h"
 #include "ui/hud.h"
 #include "ui/scaling.h"
@@ -253,14 +254,14 @@ void DevTools::render_terrain_section(render::TerrainRenderer& terrain) {
 
 void DevTools::render_interface_section(const State& state) {
     ImGui::TextUnformatted("UI scale:");
-    for (int s = 1; s <= ui::kMaxUiScale; ++s) {
+    for (const float scale : core::UserSettings::kUiScales) {
         char label[8];
-        std::snprintf(label, sizeof(label), "%dx", s);
+        std::snprintf(label, sizeof(label), "%gx", scale);
         ImGui::SameLine();
-        ImGui::RadioButton(label, &ui::g_ui_scale, s);
+        if (ImGui::RadioButton(label, ui::g_ui_scale == scale)) ui::g_ui_scale = scale;
     }
     ImGui::TextDisabled("Canvas: %dx%d", state.canvas_w, state.canvas_h);
-    if (state.ui_scale < static_cast<float>(ui::g_ui_scale))
+    if (state.ui_scale < ui::g_ui_scale)
         ImGui::TextWrapped("Reduced to %.2fx to fit the window.", state.ui_scale);
 }
 

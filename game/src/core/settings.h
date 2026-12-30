@@ -2,6 +2,7 @@
 
 // What the player has chosen on the options screens, kept between runs. No SDL.
 
+#include <array>
 #include <filesystem>
 
 #include <nlohmann/json.hpp>
@@ -15,6 +16,8 @@ namespace opente::core {
 struct UserSettings {
     static constexpr int kMaxVolume = 100, kVolumeStep = 5;
     static constexpr int kMinScrollSpeed = 100, kMaxScrollSpeed = 1500, kScrollStep = 100;
+    /// The UI scales offered, smallest first.
+    static constexpr std::array<float, 5> kUiScales = {1.0f, 1.5f, 2.0f, 3.0f, 4.0f};
 
     int sound_volume = 75;
     int music_volume = 75;
@@ -22,7 +25,8 @@ struct UserSettings {
     int scroll_speed = 800;
 
     bool fullscreen = false;
-    int ui_scale = 1;  // 1 up to `ui::kMaxUiScale`
+    bool lock_cursor = false;  // keep the pointer inside the window
+    float ui_scale = 1.0f;  // one of `kUiScales`
 
     bool tips = true;  // game play tips and merchant reminders
     bool roster_after_hiring = true;

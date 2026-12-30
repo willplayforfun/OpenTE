@@ -74,6 +74,7 @@ private:
     Section section_ = Section::None;
     ButtonPress<int, kNone> press_;
     int hovered_ = kNone;
+    int ui_scale_choice_ = 0;  // the UI scale's place in `UserSettings::kUiScales`
     int capturing_ = kNone;  // the key slot waiting for a key
     std::string hint_;       // why the last key was not taken
 };

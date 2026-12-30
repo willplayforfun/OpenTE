@@ -25,6 +25,8 @@ namespace opente::gameplay {
 namespace {
 
 constexpr float kZoomStep = 0.1f;
+/// How many pixels in from each side of the window the pointer scrolls the map.
+constexpr int kScrollEdge = 3;
 
 /// The pointer in the window.
 SDL_Point mouse_position() {
@@ -155,6 +157,66 @@ void GameplayScene::suspend() {
 
 void GameplayScene::stop_panning() {
     pan_left_ = pan_right_ = pan_up_ = pan_down_ = false;
+    dragging_ = false;
+}
+
+bool GameplayScene::handle_drag(const SDL_Event& event) {
+    const bool middle = (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) &&
+                        event.button.button == SDL_BUTTON_MIDDLE;
+    if (middle) {
+        dragging_ = event.type == SDL_MOUSEBUTTONDOWN;
+        return true;
+    }
+    if (!dragging_ || event.type != SDL_MOUSEMOTION) return false;
+    camera_.world_pixel_offset.x -= event.motion.xrel / camera_.zoom;
+    camera_.world_pixel_offset.y -= event.motion.yrel / camera_.zoom;
+    if (construction_.is_active()) {
+        const world::Tile tile = terrain_view().tile_at({event.motion.x, event.motion.y});
+        construction_.on_mouse_move(tile.x, tile.y);
+    }
+    return true;
+}
+
+std::optional<SDL_Point> GameplayScene::pointer_in_window() const {
+    if (SDL_GetMouseFocus() == window_) return mouse_position();
+    // Where the display is scaled, the last pixels of a window can be reported
+    // as one past it, which loses the focus. That still counts as the edge.
+    SDL_Point at{}, corner{};
+    SDL_GetGlobalMouseState(&at.x, &at.y);
+    SDL_GetWindowPosition(window_, &corner.x, &corner.y);
+    at.x -= corner.x;
+    at.y -= corner.y;
+    const SDL_Point window = window_size();
+    const bool near = at.x >= -1 && at.x <= window.x && at.y >= -1 && at.y <= window.y;
+    const bool past = at.x == -1 || at.x == window.x || at.y == -1 || at.y == window.y;
+    if (near && past) return at;
+    return std::nullopt;
+}
+
+void GameplayScene::scroll_camera(float dt) {
+    if (view_ != View::Terrain || question_open()) return;
+
+    bool left = pan_left_, right = pan_right_, up = pan_up_, down = pan_down_;
+    // The pointer counts only at the edge of a window in use, and not while it
+    // is dragging the map.
+    if (!dragging_ && (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS)) {
+        if (const std::optional<SDL_Point> at = pointer_in_window()) {
+            const SDL_Point window = window_size();
+            left = left || at->x < kScrollEdge;
+            right = right || at->x >= window.x - kScrollEdge;
+            up = up || at->y < kScrollEdge;
+            down = down || at->y >= window.y - kScrollEdge;
+        }
+    }
+
+    // Up and down the screen the map moves half as fast, as it is drawn half as
+    // tall as it is wide.
+    const float across = settings_->scroll_speed * dt / camera_.zoom;
+    const float along = across / 2.0f;
+    if (left)  camera_.world_pixel_offset.x -= across;
+    if (right) camera_.world_pixel_offset.x += across;
+    if (up)    camera_.world_pixel_offset.y -= along;
+    if (down)  camera_.world_pixel_offset.y += along;
 }
 
 // The camera is kept as the point in the middle of the window, so that it is the
@@ -229,8 +291,10 @@ void GameplayScene::announce_trade_events() {
         const sim::Merchant& merchant =
             session_->merchants()[static_cast<std::size_t>(event.merchant)];
         if (merchant.owner != session_->human().number) continue;
-        if (event.kind == sim::TradeEvent::Kind::Spent) {
-            audio_->map_event(audio::Cue::CharacterPaid, merchant.region,
+        const bool sold = event.kind == sim::TradeEvent::Kind::Sold;
+        if (sold || event.kind == sim::TradeEvent::Kind::Spent) {
+            audio_->map_event(sold ? audio::Cue::CharacterEarned : audio::Cue::CharacterPaid,
+                              merchant.region,
                               static_cast<float>(merchant.x), static_cast<float>(merchant.y),
                               true);
             continue;
@@ -269,10 +333,8 @@ void GameplayScene::set_view(View view) {
 }
 
 ui::Rect GameplayScene::region_map_area() const {
-    // The map runs a pixel under the bottom bar.
-    constexpr int kOverlap = 1;
     return {0, ui::HudBars::kTopBarH, ui_w_,
-            ui_h_ - ui::HudBars::kTopBarH - ui::HudBars::kBottomBarH + kOverlap};
+            ui_h_ - ui::HudBars::kTopBarH - ui::HudBars::kBottomBarH};
 }
 
 SDL_Point GameplayScene::window_size() const {
@@ -548,6 +610,9 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
         return handle_map_view_event(event, ui_event);
     }
 
+    // Ahead of the UI, so that the map can be dragged from anywhere.
+    if (handle_drag(event)) return true;
+
     if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
         !io.WantCaptureMouse &&
         messages_.click(ui_manager_.fonts(), panel_right(), ui_w_,
@@ -672,16 +737,11 @@ void GameplayScene::update(float dt) {
     announce_trade_events();
     update_hud_state();
     update_hint();
-    // Keys let go while the question is up are never seen.
+    // Keys and buttons let go while the question is up are never seen.
     if (question_open()) stop_panning();
-    // Up and down the screen the map moves half as fast, as it is drawn half as
-    // tall as it is wide.
-    const float across = settings_->scroll_speed * dt / camera_.zoom;
-    const float down = across / 2.0f;
-    if (pan_left_)  camera_.world_pixel_offset.x -= across;
-    if (pan_right_) camera_.world_pixel_offset.x += across;
-    if (pan_up_)    camera_.world_pixel_offset.y -= down;
-    if (pan_down_)  camera_.world_pixel_offset.y += down;
+    // Nor is a button let go while another window has the input.
+    if (!(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_MMASK)) dragging_ = false;
+    scroll_camera(dt);
 }
 
 void GameplayScene::announce_house_events() {

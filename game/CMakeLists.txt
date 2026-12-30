@@ -11,7 +11,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(MSVC)
-    add_compile_options(/W4 /utf-8)
+    # /MP compiles the source files of each target in parallel.
+    add_compile_options(/W4 /utf-8 /MP)
 else()
     add_compile_options(-Wall -Wextra)
 endif()

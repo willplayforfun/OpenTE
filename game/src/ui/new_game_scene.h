@@ -78,6 +78,9 @@ private:
     render::Texture stone_;
     OptionList options_;
     bool options_shown_ = false;
+    /// The episode's information box is kept open by a click on Info; hovering
+    /// over Info shows it either way.
+    bool info_shown_ = false;
     bool no_opponents_ = true;  // shown ticked and fixed until there are opponents
 
     std::vector<std::string> episodes_;  // ids, in list order

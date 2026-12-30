@@ -158,7 +158,7 @@ button closes it. The Back key closes the panel, then leaves the screen.
 
 | Section | Contents (default) |
 |---|---|
-| Interface, "Display" | Full screen (off); UI Scale, x1 to x4 side by side (x1) |
+| Interface, "Display" | Full screen (off); Lock cursor to window (off, see [input.md](input.md) "Camera controls"); UI Scale, x1, x1.5, x2, x3 and x4 side by side (x1) |
 | Interface, "Help" | Show game play tips (on) |
 | Interface, "UI" | Switch to the merchant list after hiring; close the route panel after saving; prevent overloading; warn if route edits are not saved; list all transporter types (all on) |
 | Audio | Sound and music volume (75) |
@@ -209,6 +209,9 @@ Sub-views within the top bar (coords relative to bar's top-left):
 | 986, 3 | 12, 12 | Small button: options / game menu |
 
 ### Bottom toolbar `barb` — (0, 713, 1024, 55), sprite `tool.botb`
+
+OpenTE places the bar at (0, 714, 1024, 54), so the art is flush with the
+screen's bottom edge.
 
 `tool.botb` (1024×54) is the bottom bar background — a plain stone bar with
 **no button icons baked in**.  All 8 mode button sprites are rendered

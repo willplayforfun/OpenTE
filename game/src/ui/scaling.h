@@ -15,18 +15,16 @@ namespace opente::ui {
 inline constexpr int kBaseW = 1024;
 inline constexpr int kBaseH = 768;
 
-inline constexpr int kMaxUiScale = 4;
-
 /// The chosen UI scale: the player's setting. The developer menu can change it
 /// until the settings are next applied.
-inline int g_ui_scale = 1;
+inline float g_ui_scale = 1.0f;
 
-/// The scale actually used: the chosen one, or less (possibly fractional) where
-/// the base layout would not fit in the window.
+/// The scale actually used: the chosen one, or less where the base layout would
+/// not fit in the window.
 inline float fitted_ui_scale(int window_w, int window_h) {
     const float fit = std::min(static_cast<float>(window_w) / kBaseW,
                                static_cast<float>(window_h) / kBaseH);
-    return std::clamp(fit, 1.0f, static_cast<float>(g_ui_scale));
+    return std::clamp(fit, 1.0f, g_ui_scale);
 }
 
 /// The stretch of a source image, along one axis, that may be repeated.

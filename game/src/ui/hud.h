@@ -89,7 +89,7 @@ public:
     static constexpr Band kTopBarBand    = {430, 527};
     static constexpr Band kBottomBarBand = {598, 632};
     static constexpr int kTopBarH    = 20;
-    static constexpr int kBottomBarH = 55;
+    static constexpr int kBottomBarH = 54;  // the art's height: flush with the screen's edge
 
 private:
     struct Sprite {

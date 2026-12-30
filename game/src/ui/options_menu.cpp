@@ -1,11 +1,11 @@
 #include "ui/options_menu.h"
 
+#include <cstdio>
 #include <utility>
 #include <vector>
 
 #include "render/font.h"
 #include "ui/palette.h"
-#include "ui/scaling.h"
 #include "ui/text_layout.h"
 
 namespace opente::ui {
@@ -76,13 +76,20 @@ void OptionsMenu::show(Section section) {
     };
     std::vector<OptionRow> rows;
     std::vector<std::string> scales;
-    for (int i = 1; i <= kMaxUiScale; ++i) scales.push_back("x" + std::to_string(i));
+    ui_scale_choice_ = 0;
+    for (const float scale : core::UserSettings::kUiScales) {
+        char name[8];
+        std::snprintf(name, sizeof(name), "x%g", scale);
+        if (scale <= s.ui_scale) ui_scale_choice_ = static_cast<int>(scales.size());
+        scales.push_back(name);
+    }
     switch (section) {
     case Section::Interface:
         rows = {
             OptionRow::heading("Display"),
             OptionRow::toggle("Full screen", s.fullscreen),
-            OptionRow::choice("UI Scale", s.ui_scale, 1, std::move(scales)),
+            OptionRow::toggle("Lock cursor to window", s.lock_cursor),
+            OptionRow::choice("UI Scale", ui_scale_choice_, 0, std::move(scales)),
             OptionRow::heading("Help"),
             OptionRow::toggle(text("ptip", "Show game play tips"), s.tips),
             OptionRow::heading("UI"),
@@ -261,7 +268,12 @@ void OptionsMenu::handle_event(const SDL_Event& event) {
         activate(clicked);
         return;
     }
-    if (list_.handle_event(event, *audio_)) changed();
+    if (list_.handle_event(event, *audio_)) {
+        if (section_ == Section::Interface)
+            settings_->ui_scale =
+                core::UserSettings::kUiScales[static_cast<std::size_t>(ui_scale_choice_)];
+        changed();
+    }
 }
 
 void OptionsMenu::update(float dt) {

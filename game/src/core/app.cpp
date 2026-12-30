@@ -132,7 +132,10 @@ bool App::init(const std::filesystem::path& executable_path) {
 
 int App::run() {
     running_ = true;
-    Uint32 last_ticks = SDL_GetTicks();
+    // The fine counter: whole milliseconds would make frames of one length seem
+    // to differ, and anything moving at a steady speed would stutter.
+    const double count_length = 1.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+    Uint64 last_count = SDL_GetPerformanceCounter();
     SDL_Event event;
 
     while (running_) {
@@ -152,9 +155,9 @@ int App::run() {
 
         change_scene();
 
-        const Uint32 now = SDL_GetTicks();
-        const float  dt  = static_cast<float>(now - last_ticks) / 1000.0f;
-        last_ticks = now;
+        const Uint64 now = SDL_GetPerformanceCounter();
+        const float  dt  = static_cast<float>((now - last_count) * count_length);
+        last_count = now;
 
         scene_manager_.update(dt);
         autosave(dt);
@@ -261,6 +264,8 @@ void App::apply_settings() {
     const bool fullscreen = (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
     if (fullscreen != user.fullscreen)
         SDL_SetWindowFullscreen(window_, user.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    // Holds only while the window has the input, so switching away frees it.
+    SDL_SetWindowMouseGrab(window_, user.lock_cursor ? SDL_TRUE : SDL_FALSE);
 }
 
 void App::store_settings() {

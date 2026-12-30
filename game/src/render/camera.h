@@ -3,6 +3,8 @@
 // Camera: pan/zoom state for the world viewport. See spec/rendering.md "Camera". 
 // Per-viewport state, not part of World/Region.
 
+#include <cmath>
+
 #include "render/iso.h"
 
 namespace opente::render {
@@ -28,9 +30,12 @@ struct Camera {
         return world_to_screen(at);
     }
 
-    /// Converts a world pixel position to a screen pixel position.
+    /// Converts a world pixel position to a screen pixel position. The view
+    /// moves by whole screen pixels only, so that everything on the map keeps
+    /// its place against everything else as it scrolls.
     Vec2 world_to_screen(Vec2 world) const {
-        return {(world.x - world_pixel_offset.x) * zoom, (world.y - world_pixel_offset.y) * zoom};
+        return {world.x * zoom - std::round(world_pixel_offset.x * zoom),
+                world.y * zoom - std::round(world_pixel_offset.y * zoom)};
     }
 };
 
