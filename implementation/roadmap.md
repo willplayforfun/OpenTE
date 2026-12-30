@@ -96,7 +96,7 @@ of New Game; the developer menu changes them in the game being played.
 and has not yet confirmed the revised one; rebinding, the saved settings and the
 route and merchant toggles are untried in play and have no tests. Add further
 settings as they are wanted: a row in `OptionsMenu::show`, a field in
-`UserSettings` and its two lines in `settings.cpp`.
+`UserSettings` and its line in `settings.cpp`.
 
 **Game play tips** (`gameplay/tips.*`, [ui.md](../spec/ui.md) "Game play tips")
 are in, following the Options screen's setting. The owner has not yet tried
@@ -142,6 +142,7 @@ at once and take about a minute and a half in a release build.
 | `events_test` | every type of event starts, does its part and ends; events over 120 years; events turned off |
 | `combat_test` | the combat rules; encounters in a running game, with combat on and off |
 | `market_test` | outdated goods; the demand a good gathers over time |
+| `score_test` | which sales count; scores and the end of an episode; the High Scores table; bought units keeping their region |
 
 They look for the data in the `game_data` folder beside the built game. If it is
 elsewhere, configure with `-DOPENTE_TEST_DATA=<path>`.
@@ -287,11 +288,10 @@ react.
 ## Stage 7 — Opponent AI
 
 - [opponent-ai.md](../spec/opponent-ai.md), "Build order": a command interface
-  shared with future multiplayer, then several families in the simulation, then
-  the AI (trader, investor, personalities). Proposed; its "Open decisions" are
-  to be settled first.
-- A clean design, so expect significant iteration; judge it with headless
-  games.
+  shared with future multiplayer, several families in the simulation, family
+  setup on the selection screen, then the New AI and last the Classic AI.
+- The New AI is a clean design, so expect significant iteration; judge it with
+  headless games.
 
 ## Stage 8 — Save/load, audio, polish
 

@@ -184,7 +184,8 @@ preclude it:
 
 The pre-game lobby is New Game's family selection screen, which also sets up the
 computer families ([opponent-ai.md](../spec/opponent-ai.md) "Choosing
-opponents").
+opponents"). The other families start empty; an AI the host adds starts at the
+host's default opponent setting.
 
 - **Host game**: pick episode/map ([world-and-maps.md](../spec/world-and-maps.md)
   `regions[]` already gives per-map starting regions/players), port, max
@@ -224,18 +225,19 @@ Each connected player sends a `SetSpeedVoteCommand{requested_speed}` (one of
 
 ```cpp
 double effective_speed() {
-    if (any_player.requested_speed == Pause) return 0.0;
-    return *std::min_element(all players' requested_speeds);
+    auto running = requested speeds that are not Pause;
+    if (running.empty()) return 0.0;  // everyone has paused
+    return *std::min_element(running);
 }
 ```
 
-i.e. the most conservative request wins — "everyone must agree to *at least*
-this speed." This plugs into [overview.md](../spec/overview.md)'s accumulator
+i.e. the slowest speed among the players who are not paused: with two players
+at 4x and one at 2x the game runs at 2x, and it pauses only when every player
+has paused. Computer families have no vote. This plugs into [overview.md](../spec/overview.md)'s accumulator
 loop as `SIM_DT / effective_speed`, computed host-side only. The HUD shows
 each player's current speed request (small per-player icon row) so it's
-visible who's holding back a speed-up. Pause should probably be rate-limited
-or shown as a dismissible "Player X paused the game (auto-resumes in Ns)"
-toast to discourage griefing.
+visible who's holding back a speed-up. One player cannot pause the game for the
+others.
 
 ## Episode selection
 

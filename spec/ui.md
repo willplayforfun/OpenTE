@@ -180,7 +180,13 @@ Combat, Turn off random events, Turn off historical events, and Disable opponent
 merchant families, greyed until there are opponents. The choices are remembered
 for the next new game.
 
-### Look (`ui/option_list.*`)
+**Planned:** the family screen also sets up the other families (New, Classic or
+None, with a difficulty for New) and later serves as the multiplayer lobby. The
+"Disable opponent merchant families" option goes, and the player's settings
+gain a default opponent. See [opponent-ai.md](opponent-ai.md) "Choosing
+opponents". The layout of these controls is not designed yet.
+
+### Look (`ui/option_list.*`, `ui/menu_widgets.*`)
 
 The stone panel is the art `main.brik`, drawn at 100/255 brightness. Tick boxes
 are square and drawn in code. Settings are kept in `settings.json` in the
