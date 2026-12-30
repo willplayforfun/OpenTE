@@ -22,6 +22,7 @@ struct AdvanceRow {
     std::string icon;  // sprite id of a family's flag mark; empty for none
     bool can_buy = false;
     bool can_license = false;
+    std::string hint;  // string key of the hover hint
 };
 
 struct AdvanceDetail {
@@ -45,6 +46,8 @@ public:
     void render(SDL_Renderer* renderer, FontCache& fonts) const override;
     bool handle_event(const SDL_Event& e) override;
     void update(float dt);
+    /// The bottom bar's text for a heading, button or row, "" elsewhere.
+    std::string hint(int x, int y) const;
 
 private:
     enum class Button { None, Purchase, License };

@@ -37,6 +37,7 @@ public:
     void close_panel() override;
     bool panel_open() const override { return panel_ != nullptr; }
     int panel_right() const override;
+    std::string hint(int x, int y) const override;
 
     /// The region whose culture names the buildings in descriptions.
     void set_region(int region_index);

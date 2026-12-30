@@ -60,6 +60,10 @@ int AdvancesController::panel_right() const {
     return panel_ ? panel_->bounds().x + panel_->bounds().w : 0;
 }
 
+std::string AdvancesController::hint(int x, int y) const {
+    return panel_ ? panel_->hint(x, y) : std::string();
+}
+
 void AdvancesController::set_region(int region_index) { region_index_ = region_index; }
 
 std::string AdvancesController::summary(const std::string& id) const {
@@ -146,24 +150,26 @@ void AdvancesController::refresh() {
             sale.push_back({id,
                             name_and_price(id, holder ? "tech.list.lice" : "tech.list.pric",
                                            "[1] [2]"),
-                            holder ? mark("opp", holder) : std::string(), true, false});
+                            holder ? mark("opp", holder) : std::string(), true, false,
+                            holder ? "prog.hint.offh" : "prog.hint.buyh"});
             break;
         case sim::Standing::Closed:
-            closed.push_back({id, name, mark("clp", holder), false, false});
+            closed.push_back(
+                {id, name, mark("clp", holder), false, false, "prog.hint.no_h"});
             break;
         case sim::Standing::Exclusive:
             mine.push_back({id,
                             rivals ? name_and_price(id, "prog.labl.item", "[1] [2]") : name,
-                            mark("clp", holder), false, rivals});
+                            mark("clp", holder), false, rivals, "prog.hint.exch"});
             break;
         case sim::Standing::Offering:
             mine.push_back({id,
                             rivals ? name_and_price(id, "prog.labl.item", "[1] [2]") : name,
-                            mark("opp", holder), false, false});
+                            mark("opp", holder), false, false, "prog.hint.opeh"});
             break;
         case sim::Standing::Licensed:
         case sim::Standing::Free:
-            open.push_back({id, name, std::string(), false, false});
+            open.push_back({id, name, std::string(), false, false, "prog.hint.ownh"});
             break;
         case sim::Standing::Unknown:
             break;

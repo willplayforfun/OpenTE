@@ -135,6 +135,33 @@ bool AdvancesPanel::handle_event(const SDL_Event& e) {
     return false;
 }
 
+std::string AdvancesPanel::hint(int x, int y) const {
+    const auto text = [&](const std::string& key) { return registry_->text(key, ""); };
+    const int left = bounds_.x, top = bounds_.y, low = bounds_.y + extra_h_;
+
+    // A button and its label are only there when it would do something.
+    const AdvanceRow* row = selected();
+    if (row && row->can_buy &&
+        (buy_rect_.contains(x, y) || shifted(kBuyLabel, left, top).contains(x, y)))
+        return text("prog.hint.buyb");
+    if (row && row->can_license &&
+        (license_rect_.contains(x, y) || shifted(kLicenseLabel, left, low).contains(x, y)))
+        return text("prog.hint.licb");
+    if (shifted(kSaleHead, left, top).contains(x, y)) return text("prog.hint.buyl");
+    if (shifted(kOwnedHead, left, top).contains(x, y)) return text("prog.hint.ownl");
+
+    const std::pair<const ScrollArea*, const std::vector<AdvanceRow>*> lists[] = {
+        {&sale_area_, &for_sale_}, {&owned_area_, &owned_}};
+    for (const auto& [area, rows] : lists) {
+        const Rect& box = area->box();
+        if (!box.contains(x, y) || x >= box.x + kRowW) continue;
+        const int index = (y - box.y + area->offset()) / kRowH;
+        if (index >= 0 && index < static_cast<int>(rows->size()))
+            return text((*rows)[static_cast<std::size_t>(index)].hint);
+    }
+    return "";
+}
+
 void AdvancesPanel::update(float dt) {
     sale_area_.update(dt, *audio_);
     owned_area_.update(dt, *audio_);
