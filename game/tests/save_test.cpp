@@ -37,9 +37,8 @@ void same(const sim::GameSession& a, const sim::GameSession& b, const std::strin
 int start_trading(sim::GameSession& session) {
     int embarked = 0;
     for (int hire = 0; hire < 3; ++hire) {
-        const std::vector<int> offered = session.hire_candidates();
-        if (offered.empty() ||
-            session.hire_merchant(offered.front()) != sim::Hiring::Hired)
+        const std::vector<int> offered = session.hire_candidates(session.local());
+        if (offered.empty() || !act(session, sim::command::Hire{offered.front()}).done())
             break;
     }
     const std::vector<sim::Market> markets = session.economy().markets();
@@ -56,13 +55,13 @@ int start_trading(sim::GameSession& session) {
                 route.stops.push_back(stop);
             }
             for (std::size_t s = 0; s < route.stops.size(); ++s) {
-                const auto usable = session.stop_transporters(route, s);
+                const auto usable = session.stop_transporters(session.local(), route, s);
                 if (!usable.empty()) route.stops[s].transporter = usable.front();
             }
             if (!markets[a].goods.empty())
                 route.stops[0].cargo[markets[a].goods.begin()->first] = 1;
-            if (session.save_route(route, "")) continue;
-            if (session.embark(merchant, route.name)) ++embarked;
+            if (!act(session, sim::command::SaveRoute{route, ""}).done()) continue;
+            if (act(session, sim::command::Embark{merchant, route.name}).done()) ++embarked;
         }
     }
     return embarked;
@@ -93,7 +92,7 @@ void test_episode(const data::DataRegistry& registry, const std::string& id) {
     for (int round = 0; round < 6; ++round) {
         run(*original, 150);
         for (const std::string& advance : original->advances().ids())
-            if (original->buy_advance(advance)) ++bought;
+            if (act(*original, sim::command::BuyAdvance{advance}).done()) ++bought;
     }
 
     auto copy = reload(registry, *original);
@@ -129,8 +128,10 @@ void test_abilities(const data::DataRegistry& registry) {
               id + ": two abilities were not offered");
 
         auto session = sim::GameSession::start(registry, {id, 0, 1, 99});
-        if (!session || session->hire_candidates().empty() ||
-            session->hire_merchant(session->hire_candidates().front()) != sim::Hiring::Hired)
+        if (!session || session->hire_candidates(session->local()).empty() ||
+            !act(*session,
+                 sim::command::Hire{session->hire_candidates(session->local()).front()})
+                 .done())
             continue;
         check(session->offer_ability(0) && session->graduating() == 0,
               id + ": nothing to choose");
@@ -141,7 +142,7 @@ void test_abilities(const data::DataRegistry& registry) {
         auto copy = reload(registry, *session);
         check(copy->graduating() == 0, id + ": the choice is not saved");
         const int pick = session->merchants().front().offer.back();
-        session->choose_ability(0, pick);
+        act(*session, sim::command::ChooseAbility{0, pick});
         check(!session->graduating() && session->merchants().front().has_ability(pick),
               id + ": the choice was not taken");
         session->advance(sim::GameSession::kTickMs);

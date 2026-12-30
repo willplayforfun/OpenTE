@@ -25,7 +25,7 @@ namespace opente::sim {
 /// The version of the save layout this build writes. Raise it whenever the
 /// meaning or shape of anything saved changes, and add the matching entry to
 /// `save_upgrades()`.
-inline constexpr int kSaveFormatVersion = 12;
+inline constexpr int kSaveFormatVersion = 13;
 
 /// Turns a document of one version into the next.
 struct SaveUpgrade {

@@ -24,7 +24,10 @@ void GraduationController::handle_dialog_event(const SDL_Event& ui_event) {
     if (choice < 0) return;
     const sim::Merchant& merchant =
         session_->merchants()[static_cast<std::size_t>(merchant_)];
-    session_->choose_ability(merchant_, merchant.offer[static_cast<std::size_t>(choice)]);
+    session_->apply(
+        {session_->local(),
+         sim::command::ChooseAbility{merchant_,
+                                     merchant.offer[static_cast<std::size_t>(choice)]}});
     dialog_.close();
 }
 

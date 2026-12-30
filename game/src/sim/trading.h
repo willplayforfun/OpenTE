@@ -14,26 +14,10 @@
 #include "data/registry.h"
 #include "sim/economy.h"
 #include "sim/merchant.h"
+#include "sim/trade_event.h"
 #include "sim/travel.h"
 
 namespace opente::sim {
-
-/// Something that happened to a merchant that its family should hear about.
-struct TradeEvent {
-    enum class Kind {
-        Impatient,  // it has waited a long time at `market`
-        Abandoned,  // it gave up `route`: `market` is out of reach
-        Spent,      // it paid for a new transporter or a unit of cargo
-        Sold,       // it was paid for a unit of cargo
-        Captured,   // bandits took it, and it is home again; `route` it was on
-        Graduated,  // it has gained `ability`, the only one left for it
-    };
-    Kind kind = Kind::Spent;
-    int merchant = 0;  // place in the list of merchants
-    std::string market;
-    std::string route;
-    int ability = -1;
-};
 
 /// The name of a market, as the player sees it.
 std::string market_name(const world::World& world, const data::DataRegistry& registry,
@@ -75,12 +59,13 @@ struct TradeContext {
     Economy& economy;
     const std::set<std::string>& technologies;
     std::vector<Merchant>& merchants;
-    const std::vector<Route>& routes;  // the human family's
+    /// A family's routes.
+    std::function<const std::vector<Route>&(int family)> routes;
     /// Gives a family money, or takes it if `coins` is negative.
     std::function<void(int family, int coins)> money;
     std::vector<TradeEvent>& events;
-    /// Whether the human family can use a transporter.
-    std::function<bool(const data::Transporter&)> knows;
+    /// Whether a family can use a transporter.
+    std::function<bool(int family, const data::Transporter&)> knows;
     /// Told each time a merchant has been paid.
     std::function<void(int merchant)> paid;
     long long now = 0;  // the game's tick

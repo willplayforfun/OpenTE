@@ -413,7 +413,10 @@ bool MerchantTrade::go_on(Merchant& merchant, const MarketRef& target) {
     const Hop next = merchant.via.empty() ? Hop{target, {}} : merchant.via.front();
 
     if (const Market* here = market_of(c_.economy, merchant)) {
-        const std::string pick = pick_transporter(c_.map, c_.economy, c_.knows, *here, next,
+        const auto knows = [&](const data::Transporter& type) {
+            return c_.knows(merchant.owner, type);
+        };
+        const std::string pick = pick_transporter(c_.map, c_.economy, knows, *here, next,
                                                   next.market ? *next.market : target);
         if (!pick.empty() && pick != merchant.transporter) trade_in(merchant, *here, pick);
     }
@@ -453,10 +456,11 @@ void MerchantTrade::follow_orders(Merchant& merchant) {
             // Round again, as the route now reads.
             if (merchant.route.empty() || refilled) return;
             refilled = true;
+            const std::vector<Route>& routes = c_.routes(merchant.owner);
             const auto route =
-                std::find_if(c_.routes.begin(), c_.routes.end(),
+                std::find_if(routes.begin(), routes.end(),
                              [&](const Route& r) { return r.name == merchant.route; });
-            if (route == c_.routes.end()) {
+            if (route == routes.end()) {
                 merchant.route.clear();
                 return;
             }

@@ -101,25 +101,31 @@ MapWindow::Button ProductionWindow::button_at(int x, int y) const {
 
 void ProductionWindow::click(const Button& button) {
     const auto& [region, x, y] = place();
-    sim::Outcome outcome = sim::Outcome::ignored();
+    sim::Result result;
+    const auto set = [&](sim::LineMode mode) {
+        result = session_->apply(
+            {session_->local(),
+             sim::command::SetLine{region, x, y, button.commodity, mode}});
+    };
     switch (button.id) {
         case kPurchase:
-            outcome = session_->buy_workshop(region, x, y);
-            if (outcome.is_done()) audio_->play(audio::Cue::Spend);
+            result = session_->apply(
+                {session_->local(), sim::command::BuyWorkshop{region, x, y}});
+            if (result.done()) audio_->play(audio::Cue::Spend);
             break;
         case kOff:
-            outcome = session_->set_line(region, x, y, button.commodity, sim::LineMode::Off);
+            set(sim::LineMode::Off);
             break;
         case kAuto:
-            outcome = session_->set_line(region, x, y, button.commodity, sim::LineMode::Auto);
+            set(sim::LineMode::Auto);
             break;
         case kActive:
-            outcome = session_->set_line(region, x, y, button.commodity, sim::LineMode::Active);
+            set(sim::LineMode::Active);
             break;
         default:
             break;
     }
-    if (outcome.refusal()) messages_->show(outcome.refusal());
+    if (result.refusal()) messages_->show(result.refusal());
 }
 
 void ProductionWindow::render(SDL_Renderer* renderer, ui::FontCache& fonts) const {

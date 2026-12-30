@@ -130,7 +130,8 @@ void CombatController::handle_dialog_event(const SDL_Event& ui_event) {
     if (click == ui::CombatDialog::Click::Close) dialog_.close();
     const std::optional<sim::CombatChoice> choice = choice_of(click);
     if (!choice) return;
-    const std::optional<sim::CombatReport> report = session_->resolve_encounter(*choice);
+    const std::optional<sim::CombatReport> report =
+        session_->apply({session_->local(), sim::command::AnswerEncounter{*choice}}).report;
     if (!report) return;
     switch (report->outcome) {
     case sim::CombatOutcome::Won:     audio_->play(audio::Cue::CombatWon); break;

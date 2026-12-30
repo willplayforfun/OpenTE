@@ -58,24 +58,27 @@ void MerchantsController::open_panel(int canvas_w, int canvas_h) {
         embark(merchant, route);
     };
     panel->on_clear = [this](int merchant) {
-        session_->clear_orders(merchant);
+        session_->apply({session_->local(), sim::command::ClearOrders{merchant}});
         audio_->play(audio::Cue::OrdersCleared);
         refresh();
     };
     panel->on_reset = [this](int merchant) {
-        session_->reset_earnings(merchant);
+        session_->apply({session_->local(), sim::command::ResetEarnings{merchant}});
         refresh();
     };
     panel->on_drop = [this](int merchant, const std::string& good, bool on_offer) {
-        session_->drop_cargo(merchant, good, on_offer);
+        session_->apply({session_->local(),
+                         sim::command::DropCargo{merchant, good, on_offer}});
         audio_->play(audio::Cue::CargoRemoved);
         refresh();
     };
     panel_ = panel.get();
     ui_manager_->open(std::move(panel), canvas_w, canvas_h);
     refresh();
-    panel_->show(session_->merchants().empty() ? ui::MerchantPanel::View::Hire
-                                               : ui::MerchantPanel::View::Roster);
+    const bool hired = std::ranges::any_of(
+        session_->merchants(),
+        [&](const sim::Merchant& m) { return m.owner == session_->local(); });
+    panel_->show(hired ? ui::MerchantPanel::View::Roster : ui::MerchantPanel::View::Hire);
 }
 
 void MerchantsController::close_panel() {
@@ -103,11 +106,11 @@ void MerchantsController::refresh() {
     if (!panel_) return;
     const auto& list = registry_->episode(session_->episode_id()).merchants;
     std::vector<ui::CandidateRow> candidates;
-    for (const int i : session_->hire_candidates()) {
+    for (const int i : session_->hire_candidates(session_->local())) {
         const data::Merchant& record = list[static_cast<std::size_t>(i)];
         candidates.push_back({i, record.name, ability_entry(*registry_, record.ability)});
     }
-    panel_->set_candidates(std::move(candidates), session_->hire_price());
+    panel_->set_candidates(std::move(candidates), session_->hire_price(session_->local()));
 
     std::vector<ui::RosterRow> roster;
     const std::vector<sim::Merchant>& merchants = session_->merchants();
@@ -173,7 +176,7 @@ void MerchantsController::center_destination(int merchant) {
 }
 
 void MerchantsController::embark(int merchant, const std::string& route) {
-    if (!session_->embark(merchant, route)) {
+    if (!session_->apply({session_->local(), sim::command::Embark{merchant, route}}).done()) {
         messages_->show("illr", "uerr");
         return;
     }
@@ -182,7 +185,9 @@ void MerchantsController::embark(int merchant, const std::string& route) {
 }
 
 void MerchantsController::hire(int candidate) {
-    switch (session_->hire_merchant(candidate)) {
+    const sim::Result result =
+        session_->apply({session_->local(), sim::command::Hire{candidate}});
+    switch (result.hiring) {
         case sim::Hiring::NotOnOffer:
             messages_->show("wast");
             return;
@@ -200,8 +205,7 @@ void MerchantsController::hire(int candidate) {
     // Staying on the list of candidates lets several be hired in a row.
     if (!settings_->roster_after_hiring) return;
     panel_->show(ui::MerchantPanel::View::Roster);
-    // The newest merchant is the last one.
-    panel_->select(static_cast<int>(session_->merchants().size()) - 1);
+    panel_->select(result.merchant);
 }
 
 void MerchantsController::center(int merchant) {

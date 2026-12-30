@@ -70,8 +70,9 @@ static void from_json(const nlohmann::json& j, Cargo& c) {
         for (const int origin : origins) c.add(good, origin);
 }
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Player, family, region, colour, money, number)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Home, region, x, y)
+// A headquarters is where the maps put it, so it is not kept.
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Player, family, region, colour, money, number, kind,
+                                   difficulty)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GamePreferences, combat, random_events, historical_events)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Stop, market, transporter, cargo, guards)
@@ -189,7 +190,7 @@ struct SaveCodec {
         return {{"markets", e.markets_},           {"joined", e.joined_},
                 {"seen", e.seen_},                 {"payments", e.payments_},
                 {"house_events", e.house_events_}, {"idle", e.idle_},
-                {"demands", e.demands_},           {"player", e.player_},
+                {"demands", e.demands_},
                 {"last_number", e.last_number_}};
     }
 
@@ -201,7 +202,6 @@ struct SaveCodec {
         j.at("house_events").get_to(e.house_events_);
         j.at("idle").get_to(e.idle_);
         j.at("demands").get_to(e.demands_);
-        j.at("player").get_to(e.player_);
         j.at("last_number").get_to(e.last_number_);
         for (const Market& market : e.markets_)
             require(in_world(world, market.region), "a market is nowhere");
@@ -332,11 +332,9 @@ struct SaveCodec {
     static json write_players(const GameSession& s) {
         json players = json::array();
         for (std::size_t i = 0; i < s.players_.size(); ++i) {
-            const bool human = i == s.human_;
             json player = s.players_[i];
-            player["human"] = human;
-            // Only a human family draws up routes.
-            player["routes"] = human ? json(s.routes_) : json::array();
+            player["human"] = i == s.human_;
+            player["routes"] = s.routes(s.players_[i].number);
             players.push_back(std::move(player));
         }
         return players;
@@ -348,18 +346,31 @@ struct SaveCodec {
             const Player player = saved.get<Player>();
             require(player.number >= 1 && player.number <= Advances::kMaxFamilies,
                     "a family is unknown");
+            require(player.kind >= FamilyKind::Human && player.kind <= FamilyKind::Idle &&
+                        player.difficulty >= Difficulty::Easy &&
+                        player.difficulty <= Difficulty::Hard,
+                    "a family is played in no known way");
             if (saved.at("human").get<bool>()) {
                 ++humans;
                 s.human_ = s.players_.size();
-                saved.at("routes").get_to(s.routes_);
             }
+            saved.at("routes").get_to(s.routes_[player.number]);
             s.players_.push_back(player);
         }
         require(humans == 1, "there is not exactly one human family");
-        for (const Route& route : s.routes_)
-            for (const Stop& stop : route.stops)
-                require(!stop.market || in_world(world, stop.market->region),
-                        "a stop is nowhere");
+        for (const auto& [family, routes] : s.routes_)
+            for (const Route& route : routes)
+                for (const Stop& stop : route.stops)
+                    require(!stop.market || in_world(world, stop.market->region),
+                            "a stop is nowhere");
+    }
+
+    /// What each computer family remembers, as `[family, memory]` pairs.
+    static json write_controllers(const GameSession& s) {
+        std::map<int, json> memories = s.memories_;
+        for (const auto& [family, controller] : s.controllers_)
+            memories[family] = controller->save();
+        return memories;
     }
 
     // --- The game ---
@@ -379,7 +390,6 @@ struct SaveCodec {
                 {"animation_ms", s.animation_ms_},
                 {"random", s.random_.state()},
                 {"players", write_players(s)},
-                {"home", s.home_},
                 {"technologies", s.technologies_},
                 {"regions", std::move(regions)},
                 {"market_names", std::move(names)},
@@ -389,6 +399,8 @@ struct SaveCodec {
                 {"merchants", s.merchants_},
                 {"sales", write_sales(s.sales_)},
                 {"trade_events", s.trade_events_},
+                {"seed", s.seed_},
+                {"controllers", write_controllers(s)},
                 {"bandit_force", s.encounters_.force_},
                 {"encounters", s.encounters_.pending_}};
     }
@@ -420,9 +432,10 @@ struct SaveCodec {
             read_region(registry, regions.at(i), s->world_.region(static_cast<int>(i)));
             read_market_names(names.at(i), s->market_names_.emplace_back(registry));
         }
-        j.at("home").get_to(s->home_);
-        require(in_world(world, s->home_.region), "the headquarters is nowhere");
         read_players(j.at("players"), world, *s);
+        s->find_homes();
+        j.at("seed").get_to(s->seed_);
+        j.at("controllers").get_to(s->memories_);
         j.at("technologies").get_to(s->technologies_);
 
         std::vector<int> families;
@@ -547,6 +560,19 @@ const std::vector<SaveUpgrade>& save_upgrades() {
                  merchant.erase("origins");
              }
              for (auto& cell : d["state"]["sales"]) cell.erase(5);
+         }},
+        // To 13: computer families. In older games the other families do
+        // nothing, and the headquarters is no longer kept.
+        {12,
+         [](nlohmann::json& d) {
+             for (auto& player : d["state"]["players"]) {
+                 player["kind"] = player["human"].get<bool>() ? FamilyKind::Human
+                                                              : FamilyKind::Idle;
+                 player["difficulty"] = Difficulty::Medium;
+             }
+             d["state"].erase("home");
+             d["state"]["seed"] = 0;
+             d["state"]["controllers"] = nlohmann::json::array();
          }},
     };
     return upgrades;

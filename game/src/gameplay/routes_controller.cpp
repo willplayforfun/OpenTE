@@ -287,9 +287,9 @@ void RoutesController::load(const std::string& name) {
 
 void RoutesController::settle_transporter(int index) {
     sim::Stop& stop = draft_.stops[static_cast<std::size_t>(index)];
-    const auto options =
-        session_->stop_transporters(draft_, static_cast<std::size_t>(index));
-    const auto usable = [&](const std::string& id) {
+    const auto options = session_->stop_transporters(session_->local(), draft_,
+                                                     static_cast<std::size_t>(index));
+    const auto usable =[&](const std::string& id) {
         return std::find(options.begin(), options.end(), id) != options.end();
     };
     if (usable(stop.transporter)) return;
@@ -362,8 +362,8 @@ void RoutesController::market_menu(int index) {
 
 void RoutesController::transporter_menu(int index) {
     if (!panel_) return;
-    const auto options =
-        session_->stop_transporters(draft_, static_cast<std::size_t>(index));
+    const auto options = session_->stop_transporters(session_->local(), draft_,
+                                                     static_cast<std::size_t>(index));
     const std::string& episode = session_->episode_id();
     const auto depot_name = [&](const std::string& id) -> std::string {
         const std::string& site = registry_->transporter(id).by_episode.at(episode).site;
@@ -401,7 +401,8 @@ void RoutesController::transporter_menu(int index) {
     for (const std::string& id : options) entries.push_back({id, true});
     if (settings_->list_all_transporters) {
         for (const std::string& id :
-             session_->depotless_transporters(draft_, static_cast<std::size_t>(index)))
+             session_->depotless_transporters(session_->local(), draft_,
+                                              static_cast<std::size_t>(index)))
             entries.push_back({id, false});
     }
     std::sort(entries.begin(), entries.end(), [&](const Entry& a, const Entry& b) {
@@ -516,7 +517,9 @@ void RoutesController::change_cargo(int index, const std::string& good, bool add
 }
 
 void RoutesController::save() {
-    if (const char* refusal = session_->save_route(draft_, saved_name_)) {
+    const sim::Result result = session_->apply(
+        {session_->local(), sim::command::SaveRoute{draft_, saved_name_}});
+    if (const char* refusal = result.refusal()) {
         say(std::string("rout.labl.") + refusal, "uerr");
         return;
     }
@@ -541,7 +544,7 @@ void RoutesController::remove_route() {
     ui::replace_token(question, "[1 route name]", saved_name_);
     ask(registry_->text("rout.labl.drot", "Delete Route"), question, [this] {
         const std::string name = saved_name_;
-        session_->delete_route(name);
+        session_->apply({session_->local(), sim::command::DeleteRoute{name}});
         say("rout.labl.nrte", "tips", "[1 route name]", name);
         start_new();
     });

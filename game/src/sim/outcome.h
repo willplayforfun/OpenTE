@@ -2,13 +2,14 @@
 
 namespace opente::sim {
 
-/// What came of something the player asked for.
+/// What came of something a family asked for.
 class Outcome {
 public:
     static Outcome done() { return {Kind::Done, nullptr}; }
     /// There was nothing to do it to, such as a building that is gone.
     static Outcome ignored() { return {Kind::Ignored, nullptr}; }
-    /// The player is told why: `code` is a `uist.mess.<code>` key.
+    /// The family is told why: `code` is a text key, `uist.mess.<code>` except
+    /// for routes, where it is `rout.labl.<code>`.
     static Outcome refused(const char* code) { return {Kind::Refused, code}; }
 
     bool is_done() const { return kind_ == Kind::Done; }

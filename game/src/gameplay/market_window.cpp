@@ -86,7 +86,7 @@ const sim::Market* MarketWindow::market() const {
 }
 
 std::optional<sim::Upgrade> MarketWindow::upgrade() const {
-    return session_->upgrade_for(place().region, place().x, place().y);
+    return session_->upgrade_for(session_->local(), place().region, place().x, place().y);
 }
 
 std::string MarketWindow::name(const sim::Market& market) const {
@@ -123,10 +123,11 @@ MapWindow::Button MarketWindow::button_at(int x, int y) const {
 }
 
 void MarketWindow::click(const Button&) {
-    const sim::Outcome outcome =
-        session_->upgrade_market(place().region, place().x, place().y);
-    if (outcome.is_done()) audio_->play(audio::Cue::Spend);
-    if (outcome.refusal()) messages_->show(outcome.refusal());
+    const sim::Result result = session_->apply(
+        {session_->local(),
+         sim::command::UpgradeMarket{place().region, place().x, place().y}});
+    if (result.done()) audio_->play(audio::Cue::Spend);
+    if (result.refusal()) messages_->show(result.refusal());
 }
 
 void MarketWindow::click_list(int x, int y) {

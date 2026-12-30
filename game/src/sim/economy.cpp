@@ -831,7 +831,8 @@ void Economy::run_resource(Tick& tick, Member& member) {
 void Economy::run_workshop(Tick& tick, Member& member) {
     for (Line& line : member.lines) {
         // The player's lines that are not automatic stay as they were set.
-        const bool manual = member.owner != 0 && member.owner == player_ && !line.automatic;
+        // A line its owner has set works whether or not it pays.
+        const bool manual = member.owner != 0 && !line.automatic;
         if (!line.on) {
             if (manual || !profitable(tick, line.commodity, 0.0f)) continue;
             line.on = true;

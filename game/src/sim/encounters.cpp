@@ -129,9 +129,23 @@ int Encounters::ransom_of(const EncounterContext& context, const Merchant& merch
     return merchant.has_ability(kPersuasion) ? 0 : context.ransom;
 }
 
+bool Encounters::holds(int merchant) const {
+    return std::any_of(pending_.begin(), pending_.end(), [&](const PendingEncounter& e) {
+        return e.merchant == merchant;
+    });
+}
+
+std::deque<PendingEncounter>::const_iterator Encounters::first_of(
+    const EncounterContext& context) const {
+    return std::find_if(pending_.begin(), pending_.end(), [&](const PendingEncounter& e) {
+        return merchant_of(context, e).owner == context.family;
+    });
+}
+
 std::optional<EncounterView> Encounters::current(const EncounterContext& context) const {
-    if (pending_.empty()) return std::nullopt;
-    const PendingEncounter& pending = pending_.front();
+    const auto first = first_of(context);
+    if (first == pending_.end()) return std::nullopt;
+    const PendingEncounter& pending = *first;
     const Merchant& m = merchant_of(context, pending);
     const world::World& world = context.map.world;
 
@@ -198,8 +212,9 @@ std::optional<EncounterResult> Encounters::resolve(const EncounterContext& conte
     if (choice == CombatChoice::Parley && !view->can_parley) return std::nullopt;
     if (choice == CombatChoice::Abandon && !view->can_abandon) return std::nullopt;
 
-    const PendingEncounter encounter = std::move(pending_.front());
-    pending_.pop_front();
+    const auto first = first_of(context);
+    const PendingEncounter encounter = *first;
+    pending_.erase(first);
     const Merchant& m = merchant_of(context, encounter);
     EncounterResult result;
     result.merchant = encounter.merchant;

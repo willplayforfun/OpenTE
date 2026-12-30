@@ -54,10 +54,17 @@ int run_on_data(int argc, char** argv, const std::string& name, Tests tests) {
 inline void run(sim::GameSession& session, int ticks) {
     for (int i = 0; i < ticks; ++i) {
         while (const auto merchant = session.graduating())
-            session.choose_ability(*merchant,
-                                   session.find_merchant(*merchant)->offer.front());
+            session.apply({session.local(),
+                           sim::command::ChooseAbility{
+                               *merchant,
+                               session.find_merchant(*merchant)->offer.front()}});
         session.advance(sim::GameSession::kTickMs);
     }
+}
+
+/// Does something for the family played at this machine.
+inline sim::Result act(sim::GameSession& session, sim::command::Action action) {
+    return session.apply({session.local(), std::move(action)});
 }
 
 /// A new game with money enough to do anything. Null if it cannot be started.

@@ -43,7 +43,7 @@ void AdvancesController::open_panel(int canvas_w, int canvas_h) {
     panel->on_purchase = [this](const std::string& id) { purchase(id); };
     panel->on_license = [this](const std::string& id) {
         audio_->play(audio::Cue::LicenceOffered);
-        session_->offer_advance(id);
+        session_->apply({session_->local(), sim::command::OfferAdvance{id}});
     };
     panel_ = panel.get();
     refresh();
@@ -181,7 +181,7 @@ void AdvancesController::refresh() {
 }
 
 void AdvancesController::purchase(const std::string& id) {
-    if (session_->buy_advance(id))
+    if (session_->apply({session_->local(), sim::command::BuyAdvance{id}}).done())
         audio_->play(audio::Cue::Spend);
     else
         messages_->show("mont");

@@ -146,6 +146,12 @@ const PathwayPlan::Tiles& PathwayPlan::tiles() const {
     return states_.empty() ? empty_ : states_.back().tiles;
 }
 
+std::vector<Tile> PathwayPlan::targets() const {
+    std::vector<Tile> out;
+    for (const State& state : states_) out.push_back(state.target);
+    return out;
+}
+
 void PathwayPlan::truncate(std::size_t count) {
     if (states_.size() > count) states_.resize(count);
 }
@@ -156,6 +162,7 @@ bool PathwayPlan::add_point(int x, int y) {
     if (states_.empty()) {
         State first;
         first.point = {x, y};
+        first.target = {x, y};
         states_.push_back(std::move(first));
         return true;
     }
@@ -176,6 +183,7 @@ bool PathwayPlan::add_point(int x, int y) {
     // A running total, truncated after each stretch is added.
     next.price = static_cast<int>(static_cast<float>(last.price) + segment);
     next.point = {path.back().x, path.back().y};
+    next.target = {x, y};
     next.prev_tile = path[path.size() - 2].y * region_->width() + path[path.size() - 2].x;
     states_.push_back(std::move(next));
     return true;

@@ -101,8 +101,8 @@ std::unique_ptr<sim::GameSession> game_with_merchant(const data::DataRegistry& r
     auto session = sim::GameSession::start(
         registry, {"ep02", 0, 1, static_cast<std::uint32_t>(seed)});
     if (!session) return nullptr;
-    const std::vector<int> offered = session->hire_candidates();
-    if (offered.empty() || session->hire_merchant(offered.front()) != sim::Hiring::Hired)
+    const std::vector<int> offered = session->hire_candidates(session->local());
+    if (offered.empty() || !act(*session, sim::command::Hire{offered.front()}).done())
         return nullptr;
     run(*session, 20);
     return session;
@@ -156,7 +156,8 @@ void in_game(const data::DataRegistry& registry) {
               "the encounter survives saving");
 
         const int money = session->money();
-        const std::optional<sim::CombatReport> report = session->resolve_encounter(choice);
+        const std::optional<sim::CombatReport> report =
+            act(*session, sim::command::AnswerEncounter{choice}).report;
         check(report.has_value(), "the choice is taken");
         if (!report) continue;
         ++seen[static_cast<std::size_t>(report->outcome)];
@@ -222,14 +223,15 @@ void in_game(const data::DataRegistry& registry) {
             run(*session, 1);
             if (session->encounter()) {
                 ++met;
-                session->resolve_encounter(sim::CombatChoice::Flee);
+                act(*session, sim::command::AnswerEncounter{sim::CombatChoice::Flee});
             }
             const sim::Merchant& m = *session->find_merchant(0);
             if (m.region != region) ++crossings;
             region = m.region;
             if (tick % 150 == 0 && m.crossing_ticks < 0) {
                 const sim::Destination& to = targets[next++ % targets.size()];
-                session->send_merchant(0, to.region, to.tile.x, to.tile.y);
+                act(*session,
+                    sim::command::MoveMerchant{0, to.region, to.tile.x, to.tile.y});
             }
         }
         std::cout << "with combat " << (enabled ? "on: " : "off: ") << crossings

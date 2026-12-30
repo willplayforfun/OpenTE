@@ -14,6 +14,7 @@
 #include "data/registry.h"
 #include "sim/combat.h"
 #include "sim/economy.h"
+#include "sim/encounter_types.h"
 #include "sim/events.h"
 #include "sim/merchant.h"
 #include "sim/random.h"
@@ -26,45 +27,6 @@ struct PendingEncounter {
     int merchant = 0;                  // place in the list of merchants
     std::string signpost;              // the one it was leaving by
     std::vector<std::string> bandits;  // the type of each, ids into the bandits table
-};
-
-/// What the player is shown of the pending encounter.
-struct EncounterView {
-    int merchant = 0;
-    std::string signpost;
-    std::string signpost_name;
-    std::string from_region;  // names of the regions the signpost links
-    std::string to_region;
-    combat::Group group;
-    std::vector<std::string> bandits;
-    int bribe = 0;
-    int fight_odds = 0;
-    int parley_odds = 0;
-    int flee_odds = 0;
-    int abandon_odds = 0;
-    bool can_parley = false;   // the family can pay the bribe
-    bool can_abandon = false;  // there is cargo, and it is not at sea
-};
-
-enum class CombatChoice { Fight, Parley, Flee, Abandon };
-
-enum class CombatOutcome {
-    Won,
-    Lost,
-    Bribed,
-    RefusedWon,   // the bribe was refused and the guards won
-    RefusedLost,  // the bribe was refused and the guards lost
-    GotAway,
-    Caught,
-};
-
-struct CombatReport {
-    CombatOutcome outcome = CombatOutcome::GotAway;
-    std::string merchant;  // name
-    std::string bandits;   // the type the party is called after
-    int coins = 0;         // won from the bandits
-    int bribe = 0;         // paid to them
-    int ransom = 0;        // what capture costs, whether or not it came to that
 };
 
 /// An encounter answered: what to tell the player, and what to do to the
@@ -89,7 +51,8 @@ struct EncounterContext {
     const Economy& economy;
     const Events& events;
     const std::vector<Merchant>& merchants;
-    int money = 0;   // the human family's
+    int family = 0;  // whose encounters are asked about
+    int money = 0;   // the family's
     int ransom = 0;  // what the capture of one of its merchants costs
 };
 
@@ -110,7 +73,9 @@ public:
     bool ambush(const EncounterContext& context, int merchant, Random& random);
 
     bool pending() const { return !pending_.empty(); }
-    /// The first pending encounter.
+    /// Whether a merchant is waiting for an answer.
+    bool holds(int merchant) const;
+    /// The family's first pending encounter.
     std::optional<EncounterView> current(const EncounterContext& context) const;
     /// Answers it. Nothing if there is none, or the choice is not open.
     std::optional<EncounterResult> resolve(const EncounterContext& context,
@@ -121,6 +86,9 @@ public:
 private:
     friend struct SaveCodec;
 
+    /// The first pending encounter of the context's family, or the end.
+    std::deque<PendingEncounter>::const_iterator first_of(
+        const EncounterContext& context) const;
     /// Puts together a party at a signpost to meet a merchant.
     bool raise_party(const EncounterContext& context, int merchant,
                      const std::string& signpost, Random& random);

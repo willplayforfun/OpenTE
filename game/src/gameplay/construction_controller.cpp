@@ -281,16 +281,21 @@ void ConstructionController::finish_click(const std::optional<ConstructionResult
 }
 
 void ConstructionController::apply(const ConstructionResult& result) {
-    const int owner = session_->human().number;
+    const int family = session_->local();
     bool spent = false;
     if (!result.is_path) {
-        spent = sim::build(*session_, *registry_, region_index_, result.id, result.tx, result.ty,
-                           owner);
+        spent = session_
+                    ->apply({family, sim::command::Build{region_index_, result.id, result.tx,
+                                                         result.ty}})
+                    .done();
         const auto type = registry_->buildings().find(result.id);
         if (spent && type != registry_->buildings().end() && type->second.type == "mark")
             tips_->once("fmar");
     } else if (path_plan_) {
-        spent = sim::lay_path(*session_, *registry_, region_index_, *path_plan_, owner);
+        spent = session_
+                    ->apply({family, sim::command::LayPath{region_index_, path_plan_->path_type(),
+                                                           path_plan_->targets()}})
+                    .done();
         if (!spent) messages_->show("path");
     }
     if (spent) audio_->play(audio::Cue::Spend);

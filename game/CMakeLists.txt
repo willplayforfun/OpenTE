@@ -77,6 +77,7 @@ opente_test(events_test)
 opente_test(combat_test)
 opente_test(market_test)
 opente_test(score_test)
+opente_test(family_test)
 
 add_executable(opente
     src/main.cpp

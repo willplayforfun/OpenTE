@@ -37,6 +37,9 @@ public:
     const std::string& path_type() const { return path_type_; }
     std::size_t point_count() const { return states_.size(); }
     std::pair<int,int> last_point() const { return states_.back().point; }
+    /// The tiles each point was asked for at. Adding them to a new plan in this
+    /// order plans the same path.
+    std::vector<Tile> targets() const;
 
     /// Total price of all stretches.
     int price() const { return states_.empty() ? 0 : states_.back().price; }
@@ -48,6 +51,7 @@ private:
     struct Step { Tile pos; int dir = -1; };  // dir: A* edge direction into pos
     struct State {
         std::pair<int,int> point;
+        Tile target;  // where the point was asked for
         int price = 0;
         Tiles tiles;
         int prev_tile = -1;  // second-to-last tile of the last stretch

@@ -105,10 +105,12 @@ void test_bought_unit(const data::DataRegistry& registry) {
                               .economy = economy,
                               .technologies = technologies,
                               .merchants = merchants,
-                              .routes = routes,
+                              .routes = [&routes](int) -> const std::vector<sim::Route>& {
+                                  return routes;
+                              },
                               .money = [](int, int) {},
                               .events = events,
-                              .knows = [](const data::Transporter&) { return true; },
+                              .knows = [](int, const data::Transporter&) { return true; },
                               .paid = [](int) {}});
     constexpr int kBuyer = -1, kSeller = 1, kMadeIn = 1;
     trade.traded(good, kBuyer, {kSeller, 0, kMadeIn}, 10);

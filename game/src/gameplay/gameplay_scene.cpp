@@ -672,7 +672,9 @@ bool GameplayScene::handle_event(const SDL_Event& event) {
                     break;
                 const std::optional<int> sent = dev_tools_.merchant_to_send();
                 if (sent && event.button.button == SDL_BUTTON_LEFT) {
-                    session_->send_merchant(*sent, active_region_index_, tile.x, tile.y);
+                    session_->apply({session_->local(),
+                                     sim::command::MoveMerchant{*sent, active_region_index_,
+                                                                tile.x, tile.y}});
                     return true;
                 }
                 // Buildings open on a left click, signposts on either.
