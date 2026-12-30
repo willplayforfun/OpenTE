@@ -244,9 +244,7 @@ See [audio.md](../spec/audio.md) "Cues and hooks". Also approximate: the
 0..127 volume settings are applied linearly, and region music plays once, which
 has not been checked against the running original.
 
-Also unconfirmed: the left/right volumes used for a pan position, and, for the
-switched-off market ambience, that script times are milliseconds and how far a
-market scatters its sounds (currently not at all).
+Also unconfirmed: the left/right volumes used for a pan position.
 
 ---
 

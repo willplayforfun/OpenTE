@@ -297,7 +297,7 @@ react.
 - Audio extraction + playback ([audio.md](../spec/audio.md)). **Done** for
   menu and region music, interface cues and buttons. Still silent
   ([audio.md](../spec/audio.md) "Cues and hooks"): sliders, which wait for that
-  widget; market ambience, implemented but switched off.
+  widget. Market ambience is in (2026-12-30), not yet heard by the owner.
 - ~~Options screen, saved settings and key rebinding~~ **Done**
   ([ui.md](../spec/ui.md) "Options").
 - ~~UI sprite extraction and multi-region/multi-episode support~~ **Done**.

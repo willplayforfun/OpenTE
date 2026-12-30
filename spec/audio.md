@@ -79,6 +79,24 @@ player's own or unowned things. With `du`, `dv` the screen-aligned tile offsets
 from the view centre and `d = max(|du|, |dv|)`: silent beyond 20, else volume
 `(20 - d) * 5` %, pan `64 + du * 64 / 20`, on 12 channels of their own.
 
-Market ambience is implemented (`set_markets`, `update`; the region's markets
-are passed in) but switched off by `kMarketAmbience`. Each market plays one of
-five scripts by its activity, which is not worked out yet: every market is at 0.
+## Market ambience
+
+Each market on the region on screen plays one of five scripts (`set_markets`,
+`update`), `biz1` to `biz5`, the last whose threshold (0, 0.5, 1, 1.5, 2) its
+activity has reached. Activity is 1 for an average market, over all markets in
+the game:
+
+    activity = (3 * trades / average + demand / average) / 4
+
+- **Trades** count every unit a family has sold in the market since it was
+  built, to anyone but that family.
+- **Demand** is the coins of demand the market's goods have gathered.
+
+A script starts at a random entry and loops. Entry times are milliseconds of
+real time, the same at every game speed; scripts stand still while the game is
+paused. A market that changes script starts the new one at a random entry.
+
+An entry plays one of `variants` clips at its volume, give or take its range,
+capped at 100. It is heard as a map sound (above), from the middle of the market
+moved sideways by `(pan / 64 - 1) * radius * sqrt(8)` tiles, where `pan` is the
+entry's, give or take its range, and `radius` the market's.
