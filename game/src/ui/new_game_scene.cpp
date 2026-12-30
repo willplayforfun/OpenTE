@@ -27,6 +27,11 @@ constexpr Rect kOptionsPanel = {556, 476, 452, 252};
 constexpr Rect kOptionsContent = {kOptionsPanel.x + 26, kOptionsPanel.y + 18,
                                   kOptionsPanel.w - 52, kOptionsPanel.h - 36};
 
+// The panel of the other families, in the middle of the screen.
+constexpr Rect kOpponentsPanel = {212, 96, 600, 560};
+constexpr Rect kOpponentsContent = {kOpponentsPanel.x + 30, kOpponentsPanel.y + 20,
+                                    kOpponentsPanel.w - 60, kOpponentsPanel.h - 40};
+
 constexpr Rect kInfoPanel = {34, 96, 542, 575};
 constexpr Rect kInfoText = {kInfoPanel.x + 14, kInfoPanel.y + 10, 512, 550};
 
@@ -44,7 +49,8 @@ constexpr Rect colour_slot(int colour) {
 
 NewGameScene::NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& registry,
                            audio::AudioSystem& audio, const input::KeyBindings& keys,
-                           sim::GamePreferences& preferences, std::function<void()> on_changed)
+                           sim::GamePreferences& preferences, const core::UserSettings& user,
+                           std::function<void()> on_changed)
     : renderer_(renderer),
       registry_(&registry),
       audio_(&audio),
@@ -52,6 +58,7 @@ NewGameScene::NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& reg
       sprites_(renderer, registry),
       preferences_(&preferences),
       on_changed_(std::move(on_changed)),
+      user_(&user),
       list_(episode_list(kUp)) {
     SDL_RenderSetLogicalSize(renderer_, kBaseW, kBaseH);
     fonts_.init(renderer_, registry.game_data_dir() / "fonts");
@@ -129,6 +136,8 @@ void NewGameScene::activate(const Hit& target) {
         screen_ = Screen::Family;
         family_ = 0;
         colour_ = 1;
+        opponent_.fill(user_->default_opponent);
+        difficulty_.fill(user_->default_difficulty);
         break;
     case Part::Cancel:
         if (screen_ == Screen::Family) {
@@ -142,8 +151,8 @@ void NewGameScene::activate(const Hit& target) {
     case Part::Family: family_ = target.index; break;
     case Part::Colour: colour_ = target.index; break;
     case Part::Begin:
-        chosen_ =
-            sim::NewGameSettings{selected_id(), family_, colour_, 0, *preferences_};
+        chosen_ = sim::NewGameSettings{selected_id(), family_, colour_, 0, *preferences_,
+                                       rivals()};
         break;
     case Part::Info: info_shown_ = !info_shown_; break;
     case Part::None:
@@ -167,9 +176,6 @@ void NewGameScene::show_options(bool show) {
     const auto text = [this](const char* key, const char* fallback) {
         return registry_->text(std::string("pref.labl.") + key, fallback);
     };
-    OptionRow opponents = OptionRow::toggle(
-        text("aiii", "Disable opponent merchant families"), no_opponents_, false);
-    opponents.enabled = false;
     options_.set_rows(
         {OptionRow::heading(text("ga_p", "Game Options")),
          OptionRow::toggle(text("comb", "Disable Combat"), preferences_->combat, true),
@@ -177,13 +183,82 @@ void NewGameScene::show_options(bool show) {
                            true),
          OptionRow::toggle(text("fevt", "Turn off historical events"),
                            preferences_->historical_events, true),
-         std::move(opponents),
-         OptionRow::note("There are no opponent families yet.")},
+         OptionRow::button("Opponent Families", open_opponents_)},
         kOptionsContent, fonts_);
 }
 
+void NewGameScene::show_opponents(bool show) {
+    opponents_shown_ = show;
+    open_opponents_ = close_opponents_ = false;
+    if (show)
+        fill_opponents();
+    else
+        opponents_.clear();
+}
+
+void NewGameScene::fill_opponents() {
+    const data::Episode& episode = selected_episode();
+    std::vector<OptionRow> rows{OptionRow::heading("Opponent Families")};
+    if (episode.no_ai) {
+        rows.push_back(OptionRow::note("This episode has no opponent families."));
+    } else {
+        const int families = std::min(static_cast<int>(episode.players.size()),
+                                      sim::Advances::kMaxFamilies);
+        for (int i = 0; i < families; ++i) {
+            if (i == family_) continue;
+            const auto at = static_cast<std::size_t>(i);
+            rows.push_back(OptionRow::heading(episode.players[at].family));
+            rows.push_back(OptionRow::choice("Opponent", opponent_[at], 0,
+                                             {"None", "Classic", "New"}));
+            OptionRow difficulty = OptionRow::choice("Difficulty", difficulty_[at], 0,
+                                                     {"Easy", "Medium", "Hard"});
+            difficulty.enabled = opponent_[at] == static_cast<int>(core::Opponent::New);
+            rows.push_back(std::move(difficulty));
+        }
+    }
+    rows.push_back(OptionRow::button("Done", close_opponents_));
+    opponents_.set_rows(std::move(rows), kOpponentsContent, fonts_);
+}
+
+void NewGameScene::handle_opponents(const SDL_Event& event) {
+    if (event.type == SDL_KEYDOWN && !event.key.repeat &&
+        keys_->action(event.key) == input::Action::Back) {
+        show_opponents(false);
+        return;
+    }
+    if (!opponents_.handle_event(event, *audio_)) return;
+    if (close_opponents_)
+        show_opponents(false);
+    else
+        fill_opponents();  // the difficulty goes with what was picked
+}
+
+std::vector<sim::Rival> NewGameScene::rivals() const {
+    std::vector<sim::Rival> rivals;
+    for (std::size_t i = 0; i < opponent_.size(); ++i) {
+        const auto picked = static_cast<core::Opponent>(opponent_[i]);
+        rivals.push_back({.present = picked != core::Opponent::None,
+                          .kind = picked == core::Opponent::Classic ? sim::FamilyKind::Classic
+                                                                    : sim::FamilyKind::New,
+                          .difficulty = static_cast<sim::Difficulty>(difficulty_[i])});
+    }
+    return rivals;
+}
+
 bool NewGameScene::handle_event(const SDL_Event& event) {
-    if (options_shown_ && options_.handle_event(event, *audio_) && on_changed_) on_changed_();
+    // The opponent panel covers the screen's own controls while it is up.
+    if (opponents_shown_) {
+        handle_opponents(event);
+        return false;
+    }
+    if (options_shown_ && options_.handle_event(event, *audio_)) {
+        if (open_opponents_) {
+            show_opponents(true);
+            mouse_.reset();
+            return false;
+        }
+        if (on_changed_) on_changed_();
+    }
     // Escape closes the options or the information box, or goes back a screen
     // like Cancel.
     if (event.type == SDL_KEYDOWN && !event.key.repeat &&
@@ -303,6 +378,12 @@ void NewGameScene::render_family() {
     render_button(registry_->text("pref.labl.titl", "Options"), kOptions, TextAlign::Centre,
                   Part::Options);
     if (options_shown_) render_options();
+    if (opponents_shown_) render_opponents();
+}
+
+void NewGameScene::render_opponents() {
+    draw_stone_panel(renderer_, stone_, kOpponentsPanel);
+    opponents_.render(renderer_, fonts_);
 }
 
 void NewGameScene::render_options() {

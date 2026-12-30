@@ -263,7 +263,7 @@ void App::show_new_game() {
     gameplay_scene_.reset();  // it refers to the session
     session_.reset();
     new_game_ = std::make_unique<ui::NewGameScene>(renderer_, *registry_, audio_, keys_,
-                                                   settings_.new_game,
+                                                   settings_.new_game, settings_.user,
                                                    [this] { store_settings(); });
     audio_.play_menu_music();
     scene_manager_.set_scene(new_game_.get());

@@ -21,13 +21,13 @@ namespace opente::ui {
 /// One line of an `OptionList`. It reads and writes the setting it points at,
 /// which must outlive the list.
 struct OptionRow {
-    enum class Kind { Heading, Note, Toggle, Stepper, Choice };
+    enum class Kind { Heading, Note, Toggle, Stepper, Choice, Button };
 
     Kind kind = Kind::Heading;
     std::string label;
     bool enabled = true;  // a row that is not is greyed and cannot be changed
 
-    bool* flag = nullptr;  // of a toggle
+    bool* flag = nullptr;  // of a toggle, or set when a button is clicked
     bool inverted = false;  // ticked when the flag is false
 
     int* value = nullptr;  // of a stepper or a choice
@@ -41,6 +41,11 @@ struct OptionRow {
         OptionRow row{Kind::Toggle, std::move(label)};
         row.flag = &flag;
         row.inverted = inverted;
+        return row;
+    }
+    static OptionRow button(std::string label, bool& pressed) {
+        OptionRow row{Kind::Button, std::move(label)};
+        row.flag = &pressed;
         return row;
     }
     static OptionRow stepper(std::string label, int& value, int min, int max, int step,
@@ -67,7 +72,7 @@ struct OptionRow {
 
 /// What of which row of an `OptionList` is at a point.
 struct OptionHit {
-    enum class Part { None, Toggle, Less, More, Choice };
+    enum class Part { None, Toggle, Less, More, Choice, Button };
 
     Part part = Part::None;
     int row = 0;
@@ -94,6 +99,7 @@ private:
         OptionRow row;
         Rect box;
         std::vector<std::string> text;  // the label, wrapped
+        int choice_w = 0;               // of each box of a choice
     };
 
     static Rect less_box(const Line& line);

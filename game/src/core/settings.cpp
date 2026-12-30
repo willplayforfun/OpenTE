@@ -28,6 +28,8 @@ void for_each_setting(SettingsT& settings, Field field) {
     field("user", "prevent_overload", user.prevent_overload);
     field("user", "warn_unsaved_route", user.warn_unsaved_route);
     field("user", "list_all_transporters", user.list_all_transporters);
+    field("user", "default_opponent", user.default_opponent, 0, 2);
+    field("user", "default_difficulty", user.default_difficulty, 0, 2);
 
     auto& game = settings.new_game;
     field("new_game", "combat", game.combat);

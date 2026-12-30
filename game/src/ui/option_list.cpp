@@ -53,8 +53,15 @@ void OptionList::set_rows(std::vector<OptionRow> rows, const Rect& area,
         if (heading && !lines_.empty()) line.box.y = y += kHeadingGap;
         render::BitmapFont* font = fonts.get("seri", heading ? 14 : 12);
         int width = area.w;
-        if (line.row.kind == OptionRow::Kind::Choice)
-            width -= static_cast<int>(line.row.choices.size()) * (kChoiceW + kChoiceGap) + 4;
+        if (line.row.kind == OptionRow::Kind::Choice) {
+            // As wide as the longest of the choices needs.
+            line.choice_w = kChoiceW;
+            for (const std::string& choice : line.row.choices)
+                if (font)
+                    line.choice_w = std::max(line.choice_w,
+                                             font->measure_text(choice.c_str()) + 12);
+            width -= static_cast<int>(line.row.choices.size()) * (line.choice_w + kChoiceGap) + 4;
+        }
         if (line.row.kind == OptionRow::Kind::Toggle) width -= kLabelIndent;
         if (line.row.kind == OptionRow::Kind::Stepper) width -= kStepperWidth + 10;
         if (font) line.text = wrap_text(*font, line.row.label, width);
@@ -76,9 +83,10 @@ Rect OptionList::more_box(const Line& line) {
 
 Rect OptionList::choice_box(const Line& line, int choice) {
     const int count = static_cast<int>(line.row.choices.size());
-    const int left = line.box.x + line.box.w - count * (kChoiceW + kChoiceGap) + kChoiceGap;
-    return {left + choice * (kChoiceW + kChoiceGap), line.box.y + (line.box.h - kStepSize) / 2,
-            kChoiceW, kStepSize};
+    const int left =
+        line.box.x + line.box.w - count * (line.choice_w + kChoiceGap) + kChoiceGap;
+    return {left + choice * (line.choice_w + kChoiceGap),
+            line.box.y + (line.box.h - kStepSize) / 2, line.choice_w, kStepSize};
 }
 
 OptionHit OptionList::hit(int x, int y) const {
@@ -87,6 +95,8 @@ OptionHit OptionList::hit(int x, int y) const {
         if (!line.row.enabled) continue;
         if (line.row.kind == OptionRow::Kind::Toggle && line.box.contains(x, y))
             return {Part::Toggle, i};
+        if (line.row.kind == OptionRow::Kind::Button && line.box.contains(x, y))
+            return {Part::Button, i};
         if (line.row.kind == OptionRow::Kind::Choice) {
             for (int c = 0; c < static_cast<int>(line.row.choices.size()); ++c)
                 if (choice_box(line, c).contains(x, y)) return {Part::Choice, i, c};
@@ -102,6 +112,10 @@ bool OptionList::activate(const OptionHit& target) {
     OptionRow& row = lines_[static_cast<std::size_t>(target.row)].row;
     if (target.part == Part::Toggle) {
         *row.flag = !*row.flag;
+        return true;
+    }
+    if (target.part == Part::Button) {
+        *row.flag = true;
         return true;
     }
     const int step = target.part == Part::More ? row.step : -row.step;
@@ -150,6 +164,12 @@ void OptionList::render(SDL_Renderer* renderer, render::FontCache& fonts) const 
         if (!row.enabled || row.kind == OptionRow::Kind::Note) color = kGrey;
 
         Rect text = line.box;
+        if (row.kind == OptionRow::Kind::Button) {
+            draw_outline(renderer, {line.box.x, line.box.y + 2, line.box.w, line.box.h - 4},
+                         lit ? kWhite : kMenuGold);
+            draw_line(renderer, font, row.label, line.box, lit ? kWhite : kTan, true, 1);
+            continue;
+        }
         if (row.kind == OptionRow::Kind::Toggle) {
             text.x += kLabelIndent;
             text.w -= kLabelIndent;

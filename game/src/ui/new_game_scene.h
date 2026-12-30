@@ -2,6 +2,7 @@
 
 #include <SDL.h>
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -10,6 +11,7 @@
 
 #include "audio/audio_system.h"
 #include "core/scene.h"
+#include "core/settings.h"
 #include "data/registry.h"
 #include "input/key_bindings.h"
 #include "render/font_cache.h"
@@ -30,10 +32,12 @@ namespace opente::ui {
 class NewGameScene : public core::Scene {
 public:
     /// `preferences` is what the game's options start as, and keeps what they
-    /// are changed to; `on_changed` is called when they are.
+    /// are changed to; `on_changed` is called when they are. `user` says what
+    /// the other families start as.
     NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& registry,
                  audio::AudioSystem& audio, const input::KeyBindings& keys,
-                 sim::GamePreferences& preferences, std::function<void()> on_changed);
+                 sim::GamePreferences& preferences, const core::UserSettings& user,
+                 std::function<void()> on_changed);
     ~NewGameScene() override;
 
     bool handle_event(const SDL_Event& event) override;
@@ -67,6 +71,14 @@ private:
     /// Shows or hides the panel of the game's options.
     void show_options(bool show);
     void render_button(const std::string& label, const Rect& box, TextAlign align, Part part);
+    /// Shows or hides the panel that sets up each other family.
+    void show_opponents(bool show);
+    /// The rows of that panel, which change with what is picked in them.
+    void fill_opponents();
+    void handle_opponents(const SDL_Event& event);
+    void render_opponents();
+    /// The other families as picked.
+    std::vector<sim::Rival> rivals() const;
 
     SDL_Renderer* renderer_;
     const data::DataRegistry* registry_;
@@ -82,7 +94,14 @@ private:
     /// The episode's information box is kept open by a click on Info; hovering
     /// over Info shows it either way.
     bool info_shown_ = false;
-    bool no_opponents_ = true;  // shown ticked and fixed until there are opponents
+    const core::UserSettings* user_;
+    OptionList opponents_;
+    bool opponents_shown_ = false;
+    bool open_opponents_ = false;  // its button has been clicked
+    bool close_opponents_ = false;
+    // By index into the episode's players: an `Opponent` and a difficulty.
+    std::array<int, sim::Advances::kMaxFamilies> opponent_{};
+    std::array<int, sim::Advances::kMaxFamilies> difficulty_{};
 
     std::vector<std::string> episodes_;  // ids, in list order
     Screen screen_ = Screen::Episodes;
