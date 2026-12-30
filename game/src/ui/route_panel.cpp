@@ -285,9 +285,12 @@ bool RoutePanel::handle_event(const SDL_Event& e) {
             name.pop_back();
             audio_->play(audio::Cue::KeyErased);
         } else {
-            if (e.type == SDL_KEYDOWN &&
-                (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_ESCAPE))
-                typing_ = false;
+            if (e.type != SDL_KEYDOWN) return true;
+            const SDL_Keycode key = e.key.keysym.sym;
+            const bool enter = key == SDLK_RETURN || key == SDLK_KP_ENTER;
+            if (enter || key == SDLK_ESCAPE) typing_ = false;
+            // Enter saves the route as well. Saving may close the panel.
+            if (enter && !e.key.repeat && on_save) on_save();
             return true;
         }
         if (on_rename) on_rename(name);

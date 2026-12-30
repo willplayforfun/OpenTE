@@ -246,6 +246,8 @@ public:
     void set_speed(int code);
     int speed() const { return speed_; }
     bool paused() const { return paused_; }
+    /// Whether nothing is moving: paused, or a question waits for the player.
+    bool halted() const { return paused_ || clock_stopped(); }
 
 private:
     friend struct SaveCodec;  // writes and reads all of the state below

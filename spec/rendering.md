@@ -52,6 +52,8 @@ struct Camera {
   `world_pixel_offset` (see [input.md](input.md)). The offset keeps fractions,
   but the map is drawn moved by whole screen pixels, so that its parts do not
   shift against each other while scrolling.
+- The window is DPI aware: one window pixel is one screen pixel, whatever the
+  system's display scaling. Only the UI Scale setting enlarges the UI.
 - Zoom: mouse wheel adjusts `zoom`, clamped to a config-defined range (e.g.
   `[0.5, 2.0]`). `SDL_RenderSetScale` or per-draw scaling applies it.
 - The camera is **not** part of `World`/`Region` — it's per-viewport UI

@@ -61,6 +61,11 @@ void scale_dev_ui(float scale) {
 App::App() = default;
 
 bool App::init(const std::filesystem::path& executable_path) {
+    // Draw at the display's own resolution. Otherwise Windows stretches the
+    // picture on a scaled display, blurring it and misplacing the pointer by a
+    // pixel at the edges. Must come before SDL starts.
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "SDL_Init failed: %s", SDL_GetError());

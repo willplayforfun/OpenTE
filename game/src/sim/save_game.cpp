@@ -86,7 +86,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(MarketGood, base, price, pool, workshop_want,
                                    demand_cap_units, sellers, buyers, history, since, demand,
                                    quiet_ticks, pool_before)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Market, region, x, y, id, members, goods, dwellings, check_in,
-                                   founder, founded)
+                                   founder, founded, trades)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(HouseEvent, built, region, x, y, owner, sounds)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ActiveEvent, serial, type, record, ticks_left, region, market,
@@ -476,6 +476,11 @@ const std::vector<SaveUpgrade>& save_upgrades() {
         {7, [](nlohmann::json& d) { d["state"]["preferences"]["tips"] = true; }},
         // To 9: whether tips show is the player's setting, not the game's.
         {8, [](nlohmann::json& d) { d["state"]["preferences"].erase("tips"); }},
+        // To 10: trades counted by market. Older saves did not count them.
+        {9,
+         [](nlohmann::json& d) {
+             for (auto& market : d["state"]["economy"]["markets"]) market["trades"] = 0;
+         }},
     };
     return upgrades;
 }

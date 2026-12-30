@@ -195,6 +195,11 @@ void test_versions() {
     sim::upgrade_save(seven, sim::save_upgrades(), 9);
     check(seven["state"]["preferences"] == json({{"combat", false}}),
           "a version 8 save kept tips with the game");
+    json nine = {{"version", 9},
+                 {"state", {{"economy", {{"markets", json::array({json::object()})}}}}}};
+    sim::upgrade_save(nine, sim::save_upgrades(), 10);
+    check(nine["state"]["economy"]["markets"][0]["trades"] == 0,
+          "a version 9 save did not gain its markets' trades");
     expect_error(Kind::Corrupted, "not JSON", [] { sim::decode_save("nonsense"); });
     expect_error(Kind::Corrupted, "not a save", [] { sim::decode_save("{}"); });
 }

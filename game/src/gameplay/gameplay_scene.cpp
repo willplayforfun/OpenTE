@@ -177,36 +177,20 @@ bool GameplayScene::handle_drag(const SDL_Event& event) {
     return true;
 }
 
-std::optional<SDL_Point> GameplayScene::pointer_in_window() const {
-    if (SDL_GetMouseFocus() == window_) return mouse_position();
-    // Where the display is scaled, the last pixels of a window can be reported
-    // as one past it, which loses the focus. That still counts as the edge.
-    SDL_Point at{}, corner{};
-    SDL_GetGlobalMouseState(&at.x, &at.y);
-    SDL_GetWindowPosition(window_, &corner.x, &corner.y);
-    at.x -= corner.x;
-    at.y -= corner.y;
-    const SDL_Point window = window_size();
-    const bool near = at.x >= -1 && at.x <= window.x && at.y >= -1 && at.y <= window.y;
-    const bool past = at.x == -1 || at.x == window.x || at.y == -1 || at.y == window.y;
-    if (near && past) return at;
-    return std::nullopt;
-}
-
 void GameplayScene::scroll_camera(float dt) {
     if (view_ != View::Terrain || question_open()) return;
 
     bool left = pan_left_, right = pan_right_, up = pan_up_, down = pan_down_;
     // The pointer counts only at the edge of a window in use, and not while it
     // is dragging the map.
-    if (!dragging_ && (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS)) {
-        if (const std::optional<SDL_Point> at = pointer_in_window()) {
-            const SDL_Point window = window_size();
-            left = left || at->x < kScrollEdge;
-            right = right || at->x >= window.x - kScrollEdge;
-            up = up || at->y < kScrollEdge;
-            down = down || at->y >= window.y - kScrollEdge;
-        }
+    if (!dragging_ && SDL_GetMouseFocus() == window_ &&
+        (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS)) {
+        const SDL_Point at = mouse_position();
+        const SDL_Point window = window_size();
+        left = left || at.x < kScrollEdge;
+        right = right || at.x >= window.x - kScrollEdge;
+        up = up || at.y < kScrollEdge;
+        down = down || at.y >= window.y - kScrollEdge;
     }
 
     // Up and down the screen the map moves half as fast, as it is drawn half as
@@ -778,22 +762,20 @@ void GameplayScene::update_audio(float dt) {
     }
 
     std::vector<audio::Market> markets;
+    const sim::Economy& economy = session_->economy();
     for (const world::PlacedBuilding& b : active_region().buildings()) {
         if (b.radius == 0) continue;
-        // Every market passes for a quiet one: how busy one is, and how far it
-        // scatters its sounds, is not worked out.
-        markets.push_back({static_cast<float>(b.x), static_cast<float>(b.y), 0.0f, 0.0f});
+        float activity = 0;
+        for (const sim::Market& market : economy.markets())
+            if (market.region == active_region_index_ && market.x == b.x && market.y == b.y)
+                activity = economy.activity(market);
+        // Heard from the middle of the building, over a width that goes with the
+        // market's radius.
+        markets.push_back({b.x + b.width / 2.0f, b.y + b.height / 2.0f, activity,
+                           static_cast<float>(b.radius)});
     }
-    // This runs every frame, but set_markets starts every market's noise script
-    // over, at a new random place. Calling it each time would reset the timers
-    // before they ever ran out, so it is called only when the region or the
-    // number of markets has changed.
-    if (active_region_index_ != ambient_region_ || markets.size() != ambient_markets_) {
-        ambient_region_ = active_region_index_;
-        ambient_markets_ = markets.size();
-        audio_->set_markets(markets);
-    }
-    audio_->update(dt);
+    audio_->set_markets(markets);
+    if (!session_->halted()) audio_->update(dt);
 }
 
 void GameplayScene::render() {

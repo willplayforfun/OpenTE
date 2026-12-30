@@ -57,9 +57,11 @@ public:
     /// is being watched and it belongs to the player or to nobody (`audible`).
     void map_event(Cue cue, int region, float tile_x, float tile_y, bool audible);
 
-    /// The markets whose noise can be heard, all on the listener's region.
+    /// The markets whose noise can be heard, all on the listener's region. May
+    /// be called every frame: a market carries on with its noise until it grows
+    /// busy or quiet enough to change it.
     void set_markets(const std::vector<Market>& markets);
-    /// Advances the market noise. Call once a frame while the game is shown.
+    /// Advances the market noise. Call once a frame while the game is running.
     void update(float dt);
 
     /// Loops the menu music, stopping anything else.

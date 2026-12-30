@@ -31,10 +31,6 @@ constexpr bool kLoopRegionMusic = false;
 constexpr const char* kMenuMusic = "musi.menu";
 constexpr const char* kVictoryMusic = "";  // not yet identified
 
-/// Market noise is complete but switched off: the scripts' time unit and how far
-/// a market scatters its sounds are not confirmed.
-constexpr bool kMarketAmbience = false;
-
 /// The scripts, and the activity from which each one is used.
 struct Track {
     const char* name;
@@ -164,16 +160,25 @@ void AudioSystem::map_event(Cue cue, int region, float tile_x, float tile_y, boo
 }
 
 void AudioSystem::set_markets(const std::vector<Market>& markets) {
-    ambiences_.clear();
+    std::vector<Ambience> next;
     for (const Market& market : markets) {
         int track = 0;
         for (int i = 0; i < static_cast<int>(tracks_.size()); ++i)
             if (kTracks[i].activity <= market.activity) track = i;
         if (tracks_.empty() || tracks_[track].empty()) continue;
-        // Each starts somewhere in its script, so markets do not sound in step.
+        const auto playing =
+            std::find_if(ambiences_.begin(), ambiences_.end(), [&](const Ambience& a) {
+                return a.market.tile_x == market.tile_x && a.market.tile_y == market.tile_y;
+            });
+        if (playing != ambiences_.end() && playing->track == track) {
+            next.push_back({market, track, playing->step, playing->wait});
+            continue;
+        }
+        // A script starts anywhere in itself, so markets do not sound in step.
         const std::size_t step = static_cast<std::size_t>(std::rand()) % tracks_[track].size();
-        ambiences_.push_back({market, track, step, step_wait(track, step)});
+        next.push_back({market, track, step, step_wait(track, step)});
     }
+    ambiences_ = std::move(next);
 }
 
 float AudioSystem::step_wait(int track, std::size_t step) const {
@@ -183,7 +188,6 @@ float AudioSystem::step_wait(int track, std::size_t step) const {
 }
 
 void AudioSystem::update(float dt) {
-    if (!kMarketAmbience) return;
     for (Ambience& a : ambiences_) {
         a.wait -= dt;
         if (a.wait > 0) continue;

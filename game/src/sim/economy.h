@@ -68,6 +68,8 @@ struct Market {
     int check_in = 0;  // ticks to skip before the next population check
     int founder = 0;   // the family that built it, 0 if none
     long long founded = 0;  // the tick it was built
+    /// Units a family has sold here to anyone but itself, since it was built.
+    long long trades = 0;
 };
 
 /// A good a building asks for, as its window lists it.
@@ -162,6 +164,9 @@ public:
 
     /// Oldest first.
     const std::vector<Market>& markets() const { return markets_; }
+    /// How busy a market is beside the others, 1 being the average: three parts
+    /// its trades to one part the demand its goods have gathered.
+    float activity(const Market& market) const;
     /// What each family has gained or paid since the last call.
     std::map<int, int> take_payments();
     /// Whether the building at a tile is making something.

@@ -220,7 +220,11 @@ bool SaveScene::handle_event(const SDL_Event& event) {
             scroll(-1);
         else if (event.key.keysym.sym == SDLK_DOWN)
             scroll(1);
-        else if (saving())
+        else if (saving() && (event.key.keysym.sym == SDLK_RETURN ||
+                              event.key.keysym.sym == SDLK_KP_ENTER)) {
+            // The name field always has the keys, so Enter is Save Game.
+            if (!event.key.repeat && shown(Part::Accept)) activate({Part::Accept});
+        } else if (saving())
             type(event);
         break;
     case SDL_MOUSEMOTION:

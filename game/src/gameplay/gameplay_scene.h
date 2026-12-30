@@ -131,8 +131,6 @@ private:
     /// Moves the terrain view for the pan keys and for a pointer at the edge of
     /// the window.
     void scroll_camera(float dt);
-    /// Where the pointer is for edge scrolling; empty if it is off the window.
-    std::optional<SDL_Point> pointer_in_window() const;
 
     // --- UI scaling (ui/scaling.h) ---
     // The HUD, panels and on-screen text are laid out on a canvas of the window
@@ -257,10 +255,6 @@ private:
     bool pan_up_    = false;
     bool pan_down_  = false;
     bool dragging_  = false;  // the map, by the middle button
-
-    // The region and number of markets the audio was last told of.
-    int         ambient_region_  = -1;
-    std::size_t ambient_markets_ = 0;
 
     bool wants_main_menu_ = false;
     bool wants_quick_save_ = false;

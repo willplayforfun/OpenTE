@@ -232,6 +232,25 @@ void Economy::sync(const world::World& world, const std::set<std::string>& techn
     }
 }
 
+float Economy::activity(const Market& market) const {
+    const auto gathered = [](const Market& m) {
+        double sum = 0;
+        for (const auto& [id, good] : m.goods) sum += static_cast<double>(good.demand);
+        return sum;
+    };
+    double trades = 0, demand = 0;
+    for (const Market& m : markets_) {
+        trades += static_cast<double>(m.trades);
+        demand += gathered(m);
+    }
+    const auto beside_average = [&](double own, double total) {
+        return total > 0 ? own * static_cast<double>(markets_.size()) / total : 0.0;
+    };
+    return static_cast<float>((3 * beside_average(static_cast<double>(market.trades), trades) +
+                               beside_average(gathered(market), demand)) /
+                              4);
+}
+
 bool Economy::available(const std::string& commodity,
                         const std::set<std::string>& technologies) const {
     const auto it = episode_->commodities.find(commodity);
@@ -897,6 +916,7 @@ void Economy::trade(Tick& tick) {
         match(good, buyers, [&](int buyer, const Offer& offer, int price) {
             if (tick.traders && (buyer < 0 || offer.seller < 0))
                 tick.traders->traded(commodity, buyer, offer, price);
+            if (offer.owner != 0 && buyers.owner_of(buyer) != offer.owner) ++tick.market.trades;
             if (Member* seller = member_of(offer.seller)) pay(*seller, price);
             Member* member = buyer == kLocalConsumer ? nullptr : member_of(buyer);
             if (!member) return;
