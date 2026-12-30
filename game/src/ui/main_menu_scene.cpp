@@ -47,6 +47,8 @@ MainMenuScene::MainMenuScene(SDL_Renderer* renderer,
     const auto fonts_dir = registry.game_data_dir() / "fonts";
 
     lbak_ = render::Texture::load(renderer_, ui_dir / "lbak.png");
+    dark_ = render::Texture::load(
+        renderer_, registry.game_data_dir() / "sprites" / "ui" / "a_ui" / "main" / "dark.png");
 
     fonts_.init(renderer_, fonts_dir);
 }
@@ -124,8 +126,9 @@ void MainMenuScene::render() {
 }
 
 void MainMenuScene::render_background() {
-    if (!lbak_.valid()) return;
-    SDL_RenderCopy(renderer_, lbak_.handle(), nullptr, nullptr);
+    const render::Texture& back = options_.is_open() && dark_.valid() ? dark_ : lbak_;
+    if (!back.valid()) return;
+    SDL_RenderCopy(renderer_, back.handle(), nullptr, nullptr);
 }
 
 void MainMenuScene::render_buttons() {

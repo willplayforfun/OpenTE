@@ -1,7 +1,8 @@
 #pragma once
 
-// A column of settings, as the options screens show them: headings, tick boxes
-// and values stepped up and down. Also the framed panel they sit on.
+// A column of settings, as the options screens show them: headings, tick boxes,
+// values stepped up and down and choices side by side. Also the framed panel
+// they sit on.
 
 #include <SDL.h>
 
@@ -10,7 +11,6 @@
 #include <vector>
 
 #include "audio/audio_system.h"
-#include "data/registry.h"
 #include "render/font_cache.h"
 #include "render/texture.h"
 #include "ui/button_press.h"
@@ -22,7 +22,8 @@ namespace opente::ui {
 /// One line of an `OptionList`. It reads and writes the setting it points at,
 /// which must outlive the list.
 struct OptionRow {
-    enum class Kind { Heading, Note, Toggle, Stepper };
+    enum class Kind { Heading, Note, Toggle, Stepper, Choice };
+    static constexpr int kMaxChoices = 8;
 
     Kind kind = Kind::Heading;
     std::string label;
@@ -31,9 +32,10 @@ struct OptionRow {
     bool* flag = nullptr;  // of a toggle
     bool inverted = false;  // ticked when the flag is false
 
-    int* value = nullptr;  // of a stepper
+    int* value = nullptr;  // of a stepper or a choice
     int min = 0, max = 0, step = 1;
     std::function<std::string(int)> show;  // how the value reads; as a number if empty
+    std::vector<std::string> choices;      // of a choice: what `min` and up are called
 
     static OptionRow heading(std::string label) { return {Kind::Heading, std::move(label)}; }
     static OptionRow note(std::string label) { return {Kind::Note, std::move(label)}; }
@@ -53,6 +55,16 @@ struct OptionRow {
         row.show = std::move(show);
         return row;
     }
+    /// All of the choices shown in a row; the value is `first` for the first of
+    /// them, and counts up. At most `kMaxChoices`.
+    static OptionRow choice(std::string label, int& value, int first,
+                            std::vector<std::string> choices) {
+        OptionRow row{Kind::Choice, std::move(label)};
+        row.value = &value;
+        row.min = first;
+        row.choices = std::move(choices);
+        return row;
+    }
 };
 
 /// The stone panel, stretched to `box` by repeating its middle.
@@ -65,7 +77,6 @@ void draw_text_button(SDL_Renderer* renderer, render::BitmapFont* font, const st
 
 class OptionList {
 public:
-    void init(SDL_Renderer* renderer, const data::DataRegistry& registry);
     /// Lays the rows out from the top of `area`.
     void set_rows(std::vector<OptionRow> rows, const Rect& area, render::FontCache& fonts);
     void clear() { set_rows_empty(); }
@@ -78,7 +89,10 @@ public:
 
 private:
     static constexpr int kNone = -1;
-    enum Part { kToggle, kLess, kMore, kParts };
+    /// What of a row is under the mouse; a choice's boxes count up from
+    /// `kFirstChoice`.
+    enum Part { kToggle, kLess, kMore, kFirstChoice,
+                kParts = kFirstChoice + OptionRow::kMaxChoices };
 
     struct Line {
         OptionRow row;
@@ -88,12 +102,12 @@ private:
 
     static Rect less_box(const Line& line);
     static Rect more_box(const Line& line);
+    static Rect choice_box(const Line& line, int choice);
     int hit(int x, int y) const;
     /// Acts on a clicked part. Whether a setting changed.
     bool activate(int id);
     void set_rows_empty();
 
-    render::Texture radio_;  // off and on, side by side
     std::vector<Line> lines_;
     ButtonPress<int, kNone> press_;
     HoldRepeat repeat_;

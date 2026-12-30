@@ -71,6 +71,8 @@ private:
     SDL_Renderer* renderer_ = nullptr;
 
     render::Texture lbak_;
+    /// The background with its right side shaded, behind the options.
+    render::Texture dark_;
     const data::DataRegistry* registry_ = nullptr;
     ConfirmDialog confirm_;
     audio::AudioSystem* audio_ = nullptr;

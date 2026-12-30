@@ -60,7 +60,6 @@ NewGameScene::NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& reg
     fonts_.init(renderer_, registry.game_data_dir() / "fonts");
     stone_ = render::Texture::load(
         renderer_, registry.game_data_dir() / "sprites" / "ui" / "main" / "brik.png");
-    options_.init(renderer_, registry);
 
     for (const auto& [id, episode] : registry.episodes())
         if (episode.list_order >= 0 && !episode.players.empty()) episodes_.push_back(id);
