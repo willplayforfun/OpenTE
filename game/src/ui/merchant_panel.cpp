@@ -331,8 +331,17 @@ bool MerchantPanel::handle_event(const SDL_Event& e) {
             return true;
         }
         if (view_ == View::Hire) {
-            for (std::size_t i = 0; i < candidates_.size(); ++i)
-                if (candidate_rect(i).contains(x, y)) candidate_ = candidates_[i].candidate;
+            for (std::size_t i = 0; i < candidates_.size(); ++i) {
+                if (!candidate_rect(i).contains(x, y)) continue;
+                const int candidate = candidates_[i].candidate;
+                // A double-click hires. Both clicks must be on the one candidate.
+                if (e.button.clicks == 2 && candidate == candidate_) {
+                    if (on_hire) on_hire(candidate);
+                    return true;  // hiring replaces the candidates
+                }
+                candidate_ = candidate;
+                break;
+            }
         } else if (view_ == View::Single) {
             const Rect list = route_scroll_.box();
             if (list.contains(x, y)) {
