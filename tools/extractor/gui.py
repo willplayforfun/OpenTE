@@ -505,7 +505,7 @@ class _ExtractorWindow:
             self._export_button.widget.grid_remove()
             self._import_button.tooltip = "Import an archive into this folder"
             return
-        outdated = "" if version == FORMAT_VERSION else " (differs from this extractor)"
+        outdated = "" if version == FORMAT_VERSION else (" (out of date)" if version < FORMAT_VERSION else " (newer)")
         self._data_label.configure(text=f"Found: Data Format v{version}{outdated}")
         self._data_label.grid()
         self._export_button.widget.grid()

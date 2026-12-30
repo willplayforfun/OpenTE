@@ -36,8 +36,10 @@ placement) only runs if no widget claimed the event. This is the standard
 
 ## Camera controls
 
-- **Pan**: arrow keys (continuous, while held) and/or edge-scroll (cursor
-  near viewport edge) and middle-mouse-drag. All adjust
+- **Pan**: the pan keys (continuous, while held), at the player's scroll speed:
+  that many screen pixels a second across and half as many up and down, the
+  same at every zoom (100 to 1500, default 800). Edge-scroll (cursor near the
+  viewport edge) and middle-mouse-drag are not implemented. Panning adjusts
   `Camera::world_pixel_offset` ([rendering.md](rendering.md)).
 - **Zoom**: mouse wheel adjusts `Camera::zoom`, clamped per config. The
   terrain under the cursor stays under the cursor.
@@ -46,13 +48,14 @@ placement) only runs if no widget claimed the event. This is the standard
 
 Game code asks `input::KeyBindings` (`game/src/input/key_bindings.*`) which
 action a key stands for, and never names a key itself. A new shortcut is a new
-`Action` with a default binding.
+`Action`, added before `QuickSave` in the enum, with its name, label and default
+keys in `kActions`.
 
 | Action | Default keys |
 |---|---|
 | `Back` | Esc |
 | `Confirm` | Return, keypad Enter |
-| `BuildMenu` | B |
+| `MerchantMenu`, `RouteMenu`, `BuildMenu`, `TechMenu` (the side panels) | E, R, B, T |
 | `Pause` | Space |
 | `TerrainView`, `RegionView`, `EpisodeView` | 1, 2, 3 |
 | `PanLeft`, `PanRight`, `PanUp`, `PanDown` | arrows, A D W S |
@@ -60,10 +63,16 @@ action a key stands for, and never names a key itself. A new shortcut is a new
 | `ToggleMerchantNames` | Shift+M |
 | `QuickSave` | Q |
 
-A key press prefers a binding whose modifier is held; a release ignores
-modifiers, so a panning key is let go of even if Shift went down meanwhile.
-The developer-window key is not in the table. There is no rebinding screen yet
-and bindings are not saved.
+A key press prefers the binding with the most modifiers that are all held; a
+release ignores modifiers, so a panning key is let go of even if Shift went down
+meanwhile.
+
+Every action can be rebound, `Back` and `Confirm` included, on the Options
+screen ([ui.md](ui.md) "Options"). Each has two slots for a key, with any of
+Ctrl, Alt and Shift. Bindings are saved with the settings, by action name and
+key name; an action the file does not mention gets its defaults, less any key
+the file gives to another action. The developer-window key is not in the table
+and cannot be bound.
 
 ## Tile picking
 

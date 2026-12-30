@@ -138,6 +138,54 @@ framework (so it can use `SDL_ttf` + the bundled font and the real
   directory" — exact strings are a polish item for
   [implementation/](../implementation/).
 
+## Options
+
+OpenTE's own design in the original's look, on the menu screens' 1024×768
+canvas. Which setting goes where depends on whose it is:
+
+- **A game's options** are fixed for that game (and in multiplayer apply to
+  every player). They are chosen on New Game's family screen.
+- **The player's settings** apply to every game, can be changed at any time and
+  take effect at once. They are on the main menu's Options screen.
+
+### Options screen (`ui/options_menu.*`)
+
+Options on the main menu replaces the menu's buttons with **Interface**,
+**Audio**, **Controls** and **Back**, over the Load Game screen's background
+(`a_ui.main.dark`, the right side shaded). A section's button opens its panel on
+the left, between the background's borders and clear of the shading; the same
+button closes it. The Back key closes the panel, then leaves the screen.
+
+| Section | Contents (default) |
+|---|---|
+| Interface, "Display" | Full screen (off); UI Scale, x1 to x4 side by side (x1) |
+| Interface, "Help" | Show game play tips (on) |
+| Interface, "UI" | Switch to the merchant list after hiring; close the route panel after saving; prevent overloading; warn if route edits are not saved; list all transporter types (all on) |
+| Audio | Sound and music volume (75) |
+| Controls | Scroll speed (800); the key list, two slots an action |
+
+In the key list a left click waits for a key, with any modifiers, and a right
+click empties the slot. A key another action has is taken only after a
+confirmation. Waiting is ended by the on-screen Cancel button, as every key,
+Esc included, can be bound. Reset to Defaults asks first. The help line reads
+"Left click to set binding; Right click to clear."
+
+With overloading not prevented, a stop may be overloaded while a route is being
+written, but the route still cannot be saved that way.
+
+### New Game options (`ui/new_game_scene.*`)
+
+An Options button between Cancel and Begin shows and hides a panel: Disable
+Combat, Turn off random events, Turn off historical events, and Disable opponent
+merchant families, greyed until there are opponents. The choices are remembered
+for the next new game.
+
+### Look (`ui/option_list.*`)
+
+The stone panel is the art `main.brik`, drawn at 100/255 brightness. Tick boxes
+are square and drawn in code. Settings are kept in `settings.json` in the
+player's folder, beside the saves (`core/settings.*`).
+
 ## HUD (always visible)
 
 **Pixel-exact layout is now fully RE'd — see `documentation/toolbar-re.md`.**

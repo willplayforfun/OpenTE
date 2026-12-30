@@ -85,8 +85,22 @@ forces, the rules, the encounter window, patrols and raids. Checked by
 `tests/combat_test.cpp`; the owner has checked the encounter window in game.
 
 **Preferences** (`sim/preferences.h`: combat, random events, historical events)
-belong to each game and are saved with it. The developer menu changes them in the
-game being played; the New Game screens do not offer them yet.
+belong to each game and are saved with it. They are chosen on the family screen
+of New Game; the developer menu changes them in the game being played.
+
+**Options** (`core/settings.*`, `ui/options_menu.*`, [ui.md](../spec/ui.md)
+"Options") are the player's own, apply to every game and are kept in
+`settings.json`. The owner asked for changes to the first version of the screen
+and has not yet confirmed the revised one; rebinding, the saved settings and the
+route and merchant toggles are untried in play and have no tests. Add further
+settings as they are wanted: a row in `OptionsMenu::show`, a field in
+`UserSettings` and its two lines in `settings.cpp`.
+
+**Game play tips** (`gameplay/tips.*`, [ui.md](../spec/ui.md) "Game play tips")
+are in, following the Options screen's setting. The owner has not yet tried
+them. Open: goods of an advance that must be bought arrive on purchase, while
+their announcement comes when the advance goes on sale (the RE project's
+`hints-re.md`).
 
 **Stages 2 and 3** (building and pathway placement) are implemented:
 legality, confirm flow, spawning, ground change, costs and starting money.
@@ -283,9 +297,9 @@ react.
   menu and region music, interface cues and buttons. Still silent
   ([audio.md](../spec/audio.md) "Cues and hooks"): merchants' earnings and
   combat; sliders, which wait for that widget; market ambience, implemented but
-  switched off; volume preferences.
-- Key rebinding screen and saved bindings ([input.md](../spec/input.md)
-  "Keyboard").
+  switched off.
+- ~~Options screen, saved settings and key rebinding~~ **Done**
+  ([ui.md](../spec/ui.md) "Options").
 - UI sprite extraction (`a_ui`/`d_ui`/`m_ui`) replacing flat-color
   placeholders ([ui.md](../spec/ui.md)).
 - Sprite atlas packing for performance ([rendering.md](../spec/rendering.md)).

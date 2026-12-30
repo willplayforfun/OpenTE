@@ -17,8 +17,8 @@ inline constexpr int kBaseH = 768;
 
 inline constexpr int kMaxUiScale = 4;
 
-/// The chosen UI scale, kept for the session. Set from the dev menu until there
-/// is a settings menu.
+/// The chosen UI scale: the player's setting. The developer menu can change it
+/// until the settings are next applied.
 inline int g_ui_scale = 1;
 
 /// The scale actually used: the chosen one, or less (possibly fractional) where

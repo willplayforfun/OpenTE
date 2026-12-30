@@ -21,7 +21,8 @@ The market ambience scripts (`soun.btrk`) go to `tables/ambient_tracks.json`.
 
 - Output 22050 Hz, 16 bit, stereo.
 - 6 sound channels. A sound is dropped if all are busy.
-- Music and sound volumes default to 75 on a 0..127 scale.
+- Music and sound volumes are the player's (`set_volumes`): 0 to 100 in steps of
+  5, default 75, applied on a 0..127 scale.
 
 ## Music
 
@@ -80,7 +81,3 @@ from the view centre and `d = max(|du|, |dv|)`: silent beyond 20, else volume
 Market ambience is implemented (`set_markets`, `update`; the region's markets
 are passed in) but switched off by `kMarketAmbience`. Each market plays one of
 five scripts by its activity, which is not worked out yet: every market is at 0.
-
-## Not yet implemented
-
-- Volume preferences.
