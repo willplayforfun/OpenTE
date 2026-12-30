@@ -1,0 +1,331 @@
+#include "ui/options_menu.h"
+
+#include <utility>
+#include <vector>
+
+#include "render/font.h"
+#include "ui/palette.h"
+#include "ui/scaling.h"
+#include "ui/text_layout.h"
+
+namespace opente::ui {
+
+namespace {
+
+using input::Action;
+using input::KeyBindings;
+using input::KeyChord;
+
+constexpr Rect kPanel = {24, 24, 604, 720};
+constexpr Rect kTitle = {kPanel.x, kPanel.y + 14, kPanel.w, 34};
+constexpr Rect kContent = {kPanel.x + 34, kPanel.y + 58, kPanel.w - 68, kPanel.h - 74};
+
+// The key list, under the scrolling speed.
+constexpr int kHeaderY = kContent.y + 36;
+constexpr int kKeysY = kHeaderY + 24;
+constexpr int kKeyRow = 28;
+constexpr int kSlotW = 150;
+constexpr int kSlotX = kContent.x + kContent.w - KeyBindings::kSlots * kSlotW;
+constexpr int kHintY = kKeysY + input::kActionCount * kKeyRow + 4;
+constexpr Rect kResetButton = {kContent.x, kPanel.y + kPanel.h - 42, 220, 28};
+constexpr Rect kCancelButton = {kContent.x + kContent.w - 160, kResetButton.y, 160, 28};
+
+constexpr Rect kColumn = {655, 135, 354, 30};  // as the main menu's buttons
+constexpr int kColumnStep = 52;
+
+const char* title_of(int section_button) {
+    constexpr const char* kNames[] = {"Interface", "Audio", "Controls", "Back"};
+    return kNames[section_button];
+}
+
+}  // namespace
+
+OptionsMenu::OptionsMenu(SDL_Renderer* renderer, const data::DataRegistry& registry,
+                         audio::AudioSystem& audio, input::KeyBindings& keys,
+                         core::UserSettings& settings, render::FontCache& fonts,
+                         std::function<void()> on_changed)
+    : renderer_(renderer),
+      registry_(&registry),
+      audio_(&audio),
+      keys_(&keys),
+      settings_(&settings),
+      fonts_(&fonts),
+      on_changed_(std::move(on_changed)),
+      confirm_(renderer, registry, audio, keys) {
+    stone_ = render::Texture::load(renderer,
+                                   registry.game_data_dir() / "sprites" / "ui" / "main" /
+                                       "brik.png");
+    list_.init(renderer, registry);
+}
+
+void OptionsMenu::open() {
+    open_ = true;
+    show(Section::None);
+    press_.reset();
+    hovered_ = kNone;
+}
+
+void OptionsMenu::show(Section section) {
+    section_ = section;
+    capturing_ = kNone;
+    hint_.clear();
+
+    core::UserSettings& s = *settings_;
+    const auto text = [this](const char* key, const char* fallback) {
+        return registry_->text(std::string("pref.labl.") + key, fallback);
+    };
+    std::vector<OptionRow> rows;
+    switch (section) {
+    case Section::Interface:
+        rows = {
+            OptionRow::heading("Display"),
+            OptionRow::toggle("Full screen", s.fullscreen),
+            OptionRow::stepper("Interface size in game", s.ui_scale, 1, kMaxUiScale, 1,
+                               [](int v) { return "x" + std::to_string(v); }),
+            OptionRow::note("A size too large for the window is reduced to fit."),
+            OptionRow::heading("Help"),
+            OptionRow::toggle(text("ptip", "Show game play tips"), s.tips),
+            OptionRow::heading("Panels"),
+            OptionRow::toggle(
+                text("hire", "After hiring a new merchant, switch panel to merchant list"),
+                s.roster_after_hiring),
+            OptionRow::toggle(text("clos", "Close route panel after saving a route"),
+                              s.close_route_after_saving),
+            OptionRow::toggle(
+                text("over", "Prevent overloading of transporters during route editing"),
+                s.prevent_overload),
+            OptionRow::toggle(text("save", "Warn if route edits are not saved"),
+                              s.warn_unsaved_route),
+            OptionRow::toggle(
+                text("tran", "Include all transporter types in route panel menus, even types "
+                             "unavailable at that market"),
+                s.list_all_transporters),
+        };
+        break;
+    case Section::Audio:
+        rows = {
+            OptionRow::stepper(text("svol", "Sound Volume"), s.sound_volume, 0,
+                               core::UserSettings::kMaxVolume, core::UserSettings::kVolumeStep),
+            OptionRow::stepper(text("mvol", "Music Volume"), s.music_volume, 0,
+                               core::UserSettings::kMaxVolume, core::UserSettings::kVolumeStep),
+        };
+        break;
+    case Section::Controls:
+        rows = {OptionRow::stepper(text("scro", "Scroll Speed"), s.scroll_speed,
+                                   core::UserSettings::kMinScrollSpeed,
+                                   core::UserSettings::kMaxScrollSpeed,
+                                   core::UserSettings::kScrollStep)};
+        break;
+    case Section::None:
+        break;
+    }
+    list_.set_rows(std::move(rows), kContent, *fonts_);
+}
+
+void OptionsMenu::back() {
+    if (section_ == Section::None)
+        open_ = false;
+    else
+        show(Section::None);
+}
+
+Rect OptionsMenu::button_rect(int button) const {
+    if (button <= kBack) {
+        // Back stands apart from the sections.
+        const int place = button == kBack ? button + 1 : button;
+        return shifted(kColumn, 0, place * kColumnStep);
+    }
+    if (button == kReset) return kResetButton;
+    if (button == kCancelCapture) return kCancelButton;
+    const int slot = button - kFirstSlot;
+    return {kSlotX + slot % KeyBindings::kSlots * kSlotW,
+            kKeysY + slot / KeyBindings::kSlots * kKeyRow, kSlotW - 6, kKeyRow - 4};
+}
+
+bool OptionsMenu::button_shown(int button) const {
+    if (button <= kBack) return true;
+    if (section_ != Section::Controls) return false;
+    return button != kCancelCapture || capturing_ != kNone;
+}
+
+int OptionsMenu::hit(int x, int y) const {
+    const int count = kFirstSlot + input::kActionCount * KeyBindings::kSlots;
+    for (int i = 0; i < count; ++i)
+        if (button_shown(i) && button_rect(i).contains(x, y)) return i;
+    return kNone;
+}
+
+void OptionsMenu::changed() {
+    if (on_changed_) on_changed_();
+}
+
+void OptionsMenu::activate(int button) {
+    hint_.clear();
+    switch (button) {
+    case kInterface: show(Section::Interface); break;
+    case kAudio: show(Section::Audio); break;
+    case kControls: show(Section::Controls); break;
+    case kBack: open_ = false; break;
+    case kReset:
+        capturing_ = kNone;
+        confirmed_ = [this] {
+            keys_->reset();
+            changed();
+        };
+        confirm_.open("Reset Keys", "Put every key back to its default?");
+        break;
+    case kCancelCapture: capturing_ = kNone; break;
+    default: capturing_ = button; break;
+    }
+}
+
+void OptionsMenu::assign(Action action, int slot, const KeyChord& chord) {
+    keys_->set(action, slot, chord);
+    changed();
+}
+
+void OptionsMenu::capture(const SDL_KeyboardEvent& event) {
+    const int index = capturing_ - kFirstSlot;
+    const Action action = static_cast<Action>(index / KeyBindings::kSlots);
+    const int slot = index % KeyBindings::kSlots;
+
+    switch (event.keysym.sym) {
+    // A modifier is waited past, for the key it goes with.
+    case SDLK_LSHIFT: case SDLK_RSHIFT: case SDLK_LCTRL: case SDLK_RCTRL:
+    case SDLK_LALT: case SDLK_RALT: case SDLK_LGUI: case SDLK_RGUI:
+        return;
+    default:
+        break;
+    }
+    if (event.keysym.scancode == SDL_SCANCODE_GRAVE) {
+        hint_ = "That key is kept for the developer window.";
+        return;
+    }
+    const KeyChord chord{event.keysym.sym, KeyBindings::mod_groups(event.keysym.mod)};
+    if (chord.key == SDLK_UNKNOWN || KeyChord{SDL_GetKeyFromName(SDL_GetKeyName(chord.key))}.key !=
+                                         chord.key) {
+        hint_ = "That key cannot be used.";  // it could not be saved by name
+        return;
+    }
+    capturing_ = kNone;
+    hint_.clear();
+
+    const std::optional<KeyBindings::Place> used = keys_->holder(chord);
+    // Moving a key between one action's own slots takes nothing from anyone.
+    if (!used || used->action == action) {
+        assign(action, slot, chord);
+        return;
+    }
+    confirmed_ = [this, action, slot, chord] { assign(action, slot, chord); };
+    confirm_.open("Key In Use", KeyBindings::describe(chord) + " is used for \"" +
+                                    KeyBindings::label(used->action) + "\". Use it for \"" +
+                                    KeyBindings::label(action) + "\" instead?");
+}
+
+void OptionsMenu::handle_event(const SDL_Event& event) {
+    if (confirm_.is_open()) {
+        const ConfirmDialog::Choice choice = confirm_.handle_event(event);
+        if (choice == ConfirmDialog::Choice::None) return;
+        const auto action = std::exchange(confirmed_, {});
+        if (choice == ConfirmDialog::Choice::Okay && action) action();
+        return;
+    }
+    if (event.type == SDL_KEYDOWN) {
+        if (event.key.repeat) return;
+        if (capturing_ != kNone)
+            capture(event.key);
+        else if (keys_->action(event.key) == Action::Back)
+            back();
+        return;
+    }
+    if (event.type == SDL_MOUSEMOTION) hovered_ = hit(event.motion.x, event.motion.y);
+    // The right button empties a key slot.
+    if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_RIGHT) {
+        const int button = hit(event.button.x, event.button.y);
+        if (button >= kFirstSlot) {
+            const int index = button - kFirstSlot;
+            capturing_ = kNone;
+            assign(static_cast<Action>(index / KeyBindings::kSlots), index % KeyBindings::kSlots,
+                   {});
+        }
+        return;
+    }
+    const int clicked =
+        press_.handle_event(event, *audio_, [this](int x, int y) { return hit(x, y); });
+    if (clicked != kNone) {
+        activate(clicked);
+        return;
+    }
+    if (list_.handle_event(event, *audio_)) changed();
+}
+
+void OptionsMenu::update(float dt) {
+    if (list_.update(dt, *audio_)) changed();
+}
+
+void OptionsMenu::render() {
+    render::BitmapFont* large = fonts_->get("seri", 24);
+    for (int i = kInterface; i <= kBack; ++i) {
+        const bool chosen = i < kBack && static_cast<int>(section_) == i + 1;
+        draw_text_button(renderer_, large, title_of(i), button_rect(i), false,
+                         chosen || hovered_ == i, press_.held(i));
+    }
+
+    if (section_ != Section::None) {
+        draw_stone_panel(renderer_, stone_, kPanel);
+        draw_line(renderer_, large, title_of(static_cast<int>(section_) - 1), kTitle, kGold, true,
+                  2);
+        list_.render(renderer_, *fonts_);
+        if (section_ == Section::Controls) render_keys();
+    }
+    confirm_.render(renderer_, *fonts_);
+}
+
+void OptionsMenu::render_keys() {
+    render::BitmapFont* font = fonts_->get("seri", 12);
+    if (!font) return;
+
+    draw_line(renderer_, fonts_->get("seri", 14), "Keys", {kContent.x, kHeaderY, 200, 22}, kGold,
+              false, 1);
+    for (int slot = 0; slot < KeyBindings::kSlots; ++slot)
+        draw_line(renderer_, font, slot == 0 ? "Key" : "Other key",
+                  {kSlotX + slot * kSlotW, kHeaderY, kSlotW - 6, 22}, kGold, true, 1);
+
+    for (int a = 0; a < input::kActionCount; ++a) {
+        const Action action = static_cast<Action>(a);
+        draw_line(renderer_, font, KeyBindings::label(action),
+                  {kContent.x, kKeysY + a * kKeyRow, kSlotX - kContent.x, kKeyRow - 4}, kTan,
+                  false, 1);
+        for (int slot = 0; slot < KeyBindings::kSlots; ++slot) {
+            const int button = kFirstSlot + a * KeyBindings::kSlots + slot;
+            const Rect box = button_rect(button);
+            const SDL_Rect rect = box.to_sdl();
+            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+            SDL_RenderFillRect(renderer_, &rect);
+            const bool lit = hovered_ == button || capturing_ == button;
+            const SDL_Color edge = lit ? kMenuGold : SDL_Color{96, 82, 56, 255};
+            SDL_SetRenderDrawColor(renderer_, edge.r, edge.g, edge.b, 255);
+            SDL_RenderDrawRect(renderer_, &rect);
+            const std::string name = capturing_ == button
+                                         ? "Press a key"
+                                         : KeyBindings::describe(keys_->chord(action, slot));
+            draw_line(renderer_, font, name, box, lit ? kWhite : kTan, true, 1);
+        }
+    }
+
+    const std::string hint =
+        !hint_.empty() ? hint_
+        : capturing_ != kNone ? "Press the key to use, with Shift, Ctrl or Alt if wanted."
+                              : "Click a key to change it; right-click to clear it.";
+    draw_line(renderer_, font, hint, {kContent.x, kHintY, kContent.w, 20},
+              hint_.empty() ? kTan : kWhite, true, 1);
+
+    render::BitmapFont* large = fonts_->get("seri", 14);
+    draw_text_button(renderer_, large, "Reset to Defaults", kResetButton, false,
+                     hovered_ == kReset, press_.held(kReset));
+    if (capturing_ != kNone)
+        draw_text_button(renderer_, large, "Cancel", kCancelButton, true,
+                         hovered_ == kCancelCapture, press_.held(kCancelCapture));
+}
+
+}  // namespace opente::ui

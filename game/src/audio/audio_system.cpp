@@ -22,7 +22,6 @@ constexpr int kEventGroup = 2;
 constexpr int kHearingRange = 20;  // tiles
 // Volume settings, for music and sounds, run from 0 to this.
 constexpr int kMaxVolumeSetting = 127;
-constexpr int kDefaultVolume = 75;
 
 constexpr int mixer_volume(int setting) { return setting * MIX_MAX_VOLUME / kMaxVolumeSetting; }
 
@@ -64,8 +63,7 @@ void AudioSystem::init(const data::DataRegistry& registry) {
     Mix_GroupChannels(0, kSoundChannels - 1, kInterfaceGroup);
     Mix_GroupChannels(kSoundChannels, kSoundChannels + kEventChannels - 1, kEventGroup);
     sources_.assign(kEventChannels, {});
-    Mix_Volume(-1, mixer_volume(kDefaultVolume));
-    Mix_VolumeMusic(mixer_volume(kDefaultVolume));
+    set_volumes(sound_volume_, music_volume_);
 
     for (const data::AudioEntry& entry : registry.manifest().audio) {
         const std::string path = (registry.game_data_dir() / entry.file).string();
@@ -111,8 +109,17 @@ void AudioSystem::play(Cue cue) {
     if (it == sounds_.end()) return;
     const int channel = Mix_GroupAvailable(kInterfaceGroup);
     if (channel < 0) return;
-    Mix_Volume(channel, mixer_volume(kDefaultVolume));
+    Mix_Volume(channel, mixer_volume(sound_volume_));
     Mix_PlayChannel(channel, it->second, 0);
+}
+
+void AudioSystem::set_volumes(int sound, int music) {
+    sound_volume_ = sound;
+    music_volume_ = music;
+    if (!open_) return;
+    // Map sounds still playing are set again by distance when the view moves.
+    Mix_Volume(-1, mixer_volume(sound_volume_));
+    Mix_VolumeMusic(mixer_volume(music_volume_));
 }
 
 void AudioSystem::set_listener(int region, float tile_x, float tile_y) {
@@ -134,7 +141,7 @@ bool AudioSystem::place(int channel, const Source& source) {
     const int percent =
         static_cast<int>(source.volume * (kHearingRange - distance) / kHearingRange);
     if (percent <= 0) return false;
-    Mix_Volume(channel, mixer_volume(kDefaultVolume) * percent / 100);
+    Mix_Volume(channel, mixer_volume(sound_volume_) * percent / 100);
     const int pan = std::clamp(64 + static_cast<int>(du * 64 / kHearingRange), 0, 127);
     Mix_SetPanning(channel, static_cast<Uint8>(std::min(255, (127 - pan) * 255 / 63)),
                    static_cast<Uint8>(std::min(255, pan * 255 / 64)));

@@ -22,13 +22,13 @@ constexpr const char* kWindowTitle = "OpenTE";
 constexpr const char* kAutosaveName = "Autosave";
 constexpr float kAutosaveSeconds = 300.0f;  // of running play
 
-/// Where this player's saves are.
-std::filesystem::path save_folder() {
+/// Where this player's saves and settings are.
+std::filesystem::path player_folder() {
     char* pref = SDL_GetPrefPath("OpenTE", "OpenTE");
-    if (!pref) return std::filesystem::path("saves");  // beside where the game was run
+    if (!pref) return {};  // beside where the game was run
     const std::string base = pref;
     SDL_free(pref);
-    return std::filesystem::path(std::u8string(base.begin(), base.end())) / "saves";
+    return std::filesystem::path(std::u8string(base.begin(), base.end()));
 }
 
 /// Tells the player why the game cannot start.
@@ -112,8 +112,12 @@ bool App::init(const std::filesystem::path& executable_path) {
     }
 
     audio_.init(*registry_);
-    save_store_ = std::make_unique<FolderSaveStore>(save_folder());
+    save_store_ = std::make_unique<FolderSaveStore>(player_folder() / "saves");
     saves_.emplace(*save_store_);
+    settings_file_ = player_folder() / "settings.json";
+    settings_ = read_settings(settings_file_);
+    keys_.from_json(settings_.keys);
+    apply_settings();
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -202,8 +206,13 @@ void App::show_main_menu() {
     new_game_.reset();
     save_scene_.reset();
     main_menu_.reset();
-    main_menu_ = std::make_unique<ui::MainMenuScene>(renderer_, *registry_, audio_, keys_,
-                                                     session_ != nullptr);
+    main_menu_ = std::make_unique<ui::MainMenuScene>(
+        renderer_, *registry_, audio_, keys_, settings_.user,
+        [this] {
+            apply_settings();
+            store_settings();
+        },
+        session_ != nullptr);
     audio_.play_menu_music();
     scene_manager_.set_scene(main_menu_.get());
 }
@@ -214,7 +223,9 @@ void App::show_new_game() {
     // Any game in progress was abandoned by the confirmation, so it ends here.
     gameplay_scene_.reset();  // it refers to the session
     session_.reset();
-    new_game_ = std::make_unique<ui::NewGameScene>(renderer_, *registry_, audio_, keys_);
+    new_game_ = std::make_unique<ui::NewGameScene>(renderer_, *registry_, audio_, keys_,
+                                                   settings_.new_game,
+                                                   [this] { store_settings(); });
     audio_.play_menu_music();
     scene_manager_.set_scene(new_game_.get());
 }
@@ -237,9 +248,31 @@ void App::play(std::unique_ptr<sim::GameSession> session) {
     save_scene_.reset();
     autosave_clock_ = 0.0f;
     audio_.stop_menu_music();
+    apply_settings();
     gameplay_scene_ = std::make_unique<gameplay::GameplayScene>(
-        window_, renderer_, *registry_, audio_, keys_, *session_);
+        window_, renderer_, *registry_, audio_, keys_, settings_.user, *session_);
     scene_manager_.set_scene(gameplay_scene_.get());
+}
+
+void App::apply_settings() {
+    const UserSettings& user = settings_.user;
+    audio_.set_volumes(user.sound_volume, user.music_volume);
+    ui::g_ui_scale = user.ui_scale;
+    const bool fullscreen = (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
+    if (fullscreen != user.fullscreen)
+        SDL_SetWindowFullscreen(window_, user.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    // Tips are the player's choice, whatever the game was saved with.
+    if (session_) {
+        sim::GamePreferences preferences = session_->preferences();
+        preferences.tips = user.tips;
+        session_->set_preferences(preferences);
+    }
+}
+
+void App::store_settings() {
+    settings_.keys = keys_.to_json();
+    if (!write_settings(settings_, settings_file_))
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "The settings could not be saved.");
 }
 
 void App::show_saves(bool saving) {

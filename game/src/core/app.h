@@ -9,6 +9,7 @@
 #include "audio/audio_system.h"
 #include "core/save_store.h"
 #include "core/scene_manager.h"
+#include "core/settings.h"
 #include "data/registry.h"
 #include "input/key_bindings.h"
 #include "sim/game_session.h"
@@ -45,6 +46,13 @@ private:
     void play(std::unique_ptr<sim::GameSession> session);
     void show_game();
 
+    // --- Settings ---
+
+    /// Puts the player's settings into effect.
+    void apply_settings();
+    /// Keeps the settings and the keys for the next run.
+    void store_settings();
+
     // --- Saved games ---
 
     void show_saves(bool saving);
@@ -61,6 +69,8 @@ private:
     std::optional<data::DataRegistry> registry_;
     audio::AudioSystem audio_;  // the scenes refer to it
     input::KeyBindings keys_;   // and to these
+    Settings settings_;
+    std::filesystem::path settings_file_;
     std::unique_ptr<FolderSaveStore> save_store_;
     std::optional<SaveLibrary> saves_;  // on the store
     float autosave_clock_ = 0.0f;       // seconds of play since the last one

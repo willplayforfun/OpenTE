@@ -28,14 +28,18 @@ const int MainMenuScene::kButtonCount =
 MainMenuScene::MainMenuScene(SDL_Renderer* renderer,
                               const data::DataRegistry& registry,
                               audio::AudioSystem& audio,
-                              const input::KeyBindings& keys,
+                              input::KeyBindings& keys,
+                              core::UserSettings& settings,
+                              std::function<void()> on_settings_changed,
                               bool game_active)
     : renderer_(renderer),
       registry_(&registry),
       confirm_(renderer, registry, audio, keys),
       audio_(&audio),
       keys_(&keys),
-      game_active_(game_active)
+      game_active_(game_active),
+      options_(renderer, registry, audio, keys, settings, fonts_,
+               std::move(on_settings_changed))
 {
     SDL_RenderSetLogicalSize(renderer_, kBaseW, kBaseH);
 
@@ -59,6 +63,11 @@ bool MainMenuScene::handle_event(const SDL_Event& event) {
             else if (pending_ == Pending::LoadGame) wants_load_ = true;
             else wants_new_game_ = true;
         }
+        return false;
+    }
+    if (options_.is_open()) {
+        options_.handle_event(event);
+        hovered_ = pressed_ = -1;
         return false;
     }
     switch (event.type) {
@@ -99,13 +108,18 @@ bool MainMenuScene::handle_event(const SDL_Event& event) {
     return false;
 }
 
-void MainMenuScene::update(float /*dt*/) {}
+void MainMenuScene::update(float dt) {
+    if (options_.is_open()) options_.update(dt);
+}
 
 void MainMenuScene::render() {
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
     SDL_RenderClear(renderer_);
     render_background();
-    render_buttons();
+    if (options_.is_open())
+        options_.render();
+    else
+        render_buttons();
     confirm_.render(renderer_, fonts_);
 }
 
@@ -176,6 +190,9 @@ void MainMenuScene::activate(int idx) {
         wants_resume_ = true;
     } else if (id == "save") {
         wants_save_ = true;
+    } else if (id == "opts") {
+        options_.open();
+        hovered_ = -1;
     } else if (id == "game") {
         if (!game_active_) {
             wants_new_game_ = true;
@@ -191,7 +208,7 @@ void MainMenuScene::activate(int idx) {
         pending_ = Pending::LoadGame;
         confirm_abandon();
     }
-    // tuto, high, opts, cred: not yet implemented.
+    // tuto, high, cred: not yet implemented.
 }
 
 void MainMenuScene::confirm_abandon() {

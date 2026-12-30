@@ -48,7 +48,7 @@ RoutesController::RoutesController(SDL_Renderer* renderer, const data::DataRegis
                                    sim::GameSession& session, render::SpriteCache& sprites,
                                    ui::UIManager& ui_manager, MessageStack& messages,
                                    audio::AudioSystem& audio, const input::KeyBindings& keys,
-                                   Tips& tips)
+                                   Tips& tips, const core::UserSettings& settings)
     : registry_(&registry),
       session_(&session),
       sprites_(&sprites),
@@ -56,6 +56,7 @@ RoutesController::RoutesController(SDL_Renderer* renderer, const data::DataRegis
       messages_(&messages),
       audio_(&audio),
       tips_(&tips),
+      settings_(&settings),
       dialog_(renderer, registry, audio, keys) {}
 
 void RoutesController::open_panel(int canvas_w, int canvas_h) {
@@ -256,7 +257,7 @@ void RoutesController::handle_dialog_event(const SDL_Event& ui_event) {
 }
 
 void RoutesController::leave_route(std::function<void()> action) {
-    if (!unsaved()) {
+    if (!settings_->warn_unsaved_route || !unsaved()) {
         action();
         return;
     }
@@ -398,9 +399,11 @@ void RoutesController::transporter_menu(int index) {
     };
     std::vector<Entry> entries;
     for (const std::string& id : options) entries.push_back({id, true});
-    for (const std::string& id :
-         session_->depotless_transporters(draft_, static_cast<std::size_t>(index)))
-        entries.push_back({id, false});
+    if (settings_->list_all_transporters) {
+        for (const std::string& id :
+             session_->depotless_transporters(draft_, static_cast<std::size_t>(index)))
+            entries.push_back({id, false});
+    }
     std::sort(entries.begin(), entries.end(), [&](const Entry& a, const Entry& b) {
         if (a.usable != b.usable) return a.usable;
         return registry_->transporter(a.id).name < registry_->transporter(b.id).name;
@@ -499,7 +502,10 @@ void RoutesController::change_cargo(int index, const std::string& good, bool add
         audio_->play(audio::Cue::CargoRemoved);
     } else if (stop.transporter.empty()) {
         say("rout.labl.notr", "uerr");
-    } else if (units(stop.cargo) + 1 > session_->capacity_of(stop.transporter)) {
+    } else if (settings_->prevent_overload &&
+               units(stop.cargo) + 1 > session_->capacity_of(stop.transporter)) {
+        // With this off a stop can be overloaded while it is being written; the
+        // route still cannot be saved that way.
         say("rout.labl.aerr", "uerr", "[1 transporter]",
             registry_->transporter(stop.transporter).name);
     } else {
@@ -519,7 +525,10 @@ void RoutesController::save() {
     saved_name_ = draft_.name;
     audio_->play(audio::Cue::RouteSaved);
     if (existing) say("rout.labl.savn", "tips");
-    if (on_saved) on_saved();
+    if (settings_->close_route_after_saving && on_saved)
+        on_saved();
+    else
+        refresh();
 }
 
 void RoutesController::remove_route() {

@@ -31,6 +31,7 @@
 #include "gameplay/side_panel.h"
 #include "gameplay/terrain_view.h"
 #include "gameplay/tips.h"
+#include "core/settings.h"
 #include "input/key_bindings.h"
 #include "render/anchored_sprite.h"
 #include "render/camera.h"
@@ -60,6 +61,7 @@ public:
                   const data::DataRegistry& registry,
                   audio::AudioSystem& audio,
                   const input::KeyBindings& keys,
+                  const core::UserSettings& settings,
                   sim::GameSession& session);
 
     ~GameplayScene();
@@ -200,6 +202,7 @@ private:
 
     audio::AudioSystem* audio_ = nullptr;
     const input::KeyBindings* keys_ = nullptr;
+    const core::UserSettings* settings_ = nullptr;
     sim::GameSession* session_ = nullptr;
     world::World*     world_   = nullptr;  // the session's
     std::string       dev_episode_;

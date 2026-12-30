@@ -25,6 +25,7 @@ find_package(imgui CONFIG REQUIRED)
 # The game itself, without SDL, so that it can be run and tested headless.
 add_library(opente_sim STATIC
     src/core/save_store.cpp
+    src/core/settings.cpp
     src/data/registry.cpp
     src/sim/abilities.cpp
     src/sim/advances.cpp
@@ -128,6 +129,8 @@ add_executable(opente
     src/ui/manager.cpp
     src/ui/merchant_panel.cpp
     src/ui/new_game_scene.cpp
+    src/ui/option_list.cpp
+    src/ui/options_menu.cpp
     src/ui/panel.cpp
     src/ui/route_panel.cpp
     src/ui/save_scene.cpp

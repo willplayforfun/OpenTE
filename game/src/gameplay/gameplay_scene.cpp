@@ -24,7 +24,6 @@ namespace opente::gameplay {
 
 namespace {
 
-constexpr float kPanSpeed = 600.0f;  // world-pixels/sec at zoom 1.0
 constexpr float kZoomStep = 0.1f;
 
 /// The pointer in the window.
@@ -41,12 +40,14 @@ GameplayScene::GameplayScene(SDL_Window* window,
                              const data::DataRegistry& registry,
                              audio::AudioSystem& audio,
                              const input::KeyBindings& keys,
+                             const core::UserSettings& settings,
                              sim::GameSession& session)
     : window_(window),
       renderer_(renderer),
       registry_(&registry),
       audio_(&audio),
       keys_(&keys),
+      settings_(&settings),
       session_(&session),
       world_(&session.world()),
       view_sprites_(renderer, registry),
@@ -60,9 +61,9 @@ GameplayScene::GameplayScene(SDL_Window* window,
       construction_(renderer, registry, session, view_sprites_, ui_manager_, messages_,
                     audio, tips_),
       advances_(registry, session, view_sprites_, ui_manager_, messages_, audio),
-      merchants_(registry, session, view_sprites_, ui_manager_, messages_, audio),
+      merchants_(registry, session, view_sprites_, ui_manager_, messages_, audio, settings),
       routes_(renderer, registry, session, view_sprites_, ui_manager_, messages_, audio, keys,
-              tips_),
+              tips_, settings),
       windows_({registry, session, view_sprites_, messages_, audio}, ui_manager_),
       combat_(registry, session, view_sprites_, audio),
       graduation_(registry, session, view_sprites_, audio)
@@ -673,11 +674,14 @@ void GameplayScene::update(float dt) {
     update_hint();
     // Keys let go while the question is up are never seen.
     if (question_open()) stop_panning();
-    const float distance = kPanSpeed * dt / camera_.zoom;
-    if (pan_left_)  camera_.world_pixel_offset.x -= distance;
-    if (pan_right_) camera_.world_pixel_offset.x += distance;
-    if (pan_up_)    camera_.world_pixel_offset.y -= distance;
-    if (pan_down_)  camera_.world_pixel_offset.y += distance;
+    // Up and down the screen the map moves half as fast, as it is drawn half as
+    // tall as it is wide.
+    const float across = settings_->scroll_speed * dt / camera_.zoom;
+    const float down = across / 2.0f;
+    if (pan_left_)  camera_.world_pixel_offset.x -= across;
+    if (pan_right_) camera_.world_pixel_offset.x += across;
+    if (pan_up_)    camera_.world_pixel_offset.y -= down;
+    if (pan_down_)  camera_.world_pixel_offset.y += down;
 }
 
 void GameplayScene::announce_house_events() {

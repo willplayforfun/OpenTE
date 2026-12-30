@@ -6,6 +6,7 @@
 #include <string>
 
 #include "audio/audio_system.h"
+#include "core/settings.h"
 #include "data/registry.h"
 #include "gameplay/message_stack.h"
 #include "gameplay/side_panel.h"
@@ -24,7 +25,8 @@ class MerchantsController : public SidePanel {
 public:
     MerchantsController(const data::DataRegistry& registry, sim::GameSession& session,
                         render::SpriteCache& sprites, ui::UIManager& ui_manager,
-                        MessageStack& messages, audio::AudioSystem& audio);
+                        MessageStack& messages, audio::AudioSystem& audio,
+                        const core::UserSettings& settings);
 
     void open_panel(int canvas_w, int canvas_h) override;
     void close_panel() override;
@@ -53,6 +55,7 @@ private:
     ui::UIManager* ui_manager_;
     MessageStack* messages_;
     audio::AudioSystem* audio_;
+    const core::UserSettings* settings_;
     ui::MerchantPanel* panel_ = nullptr;  // owned by ui_manager_
     int last_selected_ = -1;              // the roster line picked when last closed
 };

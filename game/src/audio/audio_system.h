@@ -36,6 +36,9 @@ public:
     void init(const data::DataRegistry& registry);
     void shutdown();
 
+    /// How loud effects and music are, each 0 to 100.
+    void set_volumes(int sound, int music);
+
     /// Plays an interface cue once. It is dropped if every channel is busy.
     void play(Cue cue);
 
@@ -101,6 +104,8 @@ private:
 
     const data::DataRegistry* registry_ = nullptr;
     bool open_ = false;
+    int sound_volume_ = 75;
+    int music_volume_ = 75;
     std::map<std::string, Mix_Chunk*> sounds_;
     std::map<std::string, std::string> music_files_;
     Mix_Music* music_ = nullptr;

@@ -33,13 +33,15 @@ MerchantsController::MerchantsController(const data::DataRegistry& registry,
                                          sim::GameSession& session,
                                          render::SpriteCache& sprites,
                                          ui::UIManager& ui_manager, MessageStack& messages,
-                                         audio::AudioSystem& audio)
+                                         audio::AudioSystem& audio,
+                                         const core::UserSettings& settings)
     : registry_(&registry),
       session_(&session),
       sprites_(&sprites),
       ui_manager_(&ui_manager),
       messages_(&messages),
-      audio_(&audio) {}
+      audio_(&audio),
+      settings_(&settings) {}
 
 void MerchantsController::open_panel(int canvas_w, int canvas_h) {
     if (panel_) return;
@@ -195,6 +197,8 @@ void MerchantsController::hire(int candidate) {
     }
     audio_->play(audio::Cue::Spend);
     refresh();
+    // Staying on the list of candidates lets several be hired in a row.
+    if (!settings_->roster_after_hiring) return;
     panel_->show(ui::MerchantPanel::View::Roster);
     // The newest merchant is the last one.
     panel_->select(static_cast<int>(session_->merchants().size()) - 1);

@@ -2,15 +2,18 @@
 
 #include <SDL.h>
 
+#include <functional>
 #include <string>
 
 #include "audio/audio_system.h"
 #include "core/scene.h"
+#include "core/settings.h"
 #include "data/registry.h"
 #include "input/key_bindings.h"
 #include "render/font_cache.h"
 #include "render/texture.h"
 #include "ui/confirm_dialog.h"
+#include "ui/options_menu.h"
 
 namespace opente::ui {
 
@@ -32,7 +35,9 @@ public:
     MainMenuScene(SDL_Renderer* renderer,
                   const data::DataRegistry& registry,
                   audio::AudioSystem& audio,
-                  const input::KeyBindings& keys,
+                  input::KeyBindings& keys,
+                  core::UserSettings& settings,
+                  std::function<void()> on_settings_changed,
                   bool game_active);
     ~MainMenuScene() override;
 
@@ -76,6 +81,8 @@ private:
     bool game_active_ = false;
 
     render::FontCache fonts_;
+    /// Takes the buttons' place while it is open.
+    OptionsMenu options_;
 
     int  hovered_  = -1;
     int  pressed_  = -1;

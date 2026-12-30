@@ -23,6 +23,11 @@ constexpr Rect kInfo = {771, 679, 114, 25};
 constexpr Rect kSelect = {903, 679, 106, 25};
 constexpr Rect kCancelFamily = {639, 743, 114, 25};
 constexpr Rect kBegin = {860, 743, 106, 25};
+constexpr Rect kOptions = {750, 743, 106, 25};  // between the two
+// Above those buttons.
+constexpr Rect kOptionsPanel = {556, 476, 452, 252};
+constexpr Rect kOptionsContent = {kOptionsPanel.x + 26, kOptionsPanel.y + 18,
+                                  kOptionsPanel.w - 52, kOptionsPanel.h - 36};
 
 constexpr Rect kInfoPanel = {34, 96, 542, 575};
 constexpr Rect kInfoText = {kInfoPanel.x + 14, kInfoPanel.y + 10, 512, 550};
@@ -42,14 +47,20 @@ enum Align { kLeft, kCentre, kRight };
 }  // namespace
 
 NewGameScene::NewGameScene(SDL_Renderer* renderer, const data::DataRegistry& registry,
-                           audio::AudioSystem& audio, const input::KeyBindings& keys)
+                           audio::AudioSystem& audio, const input::KeyBindings& keys,
+                           sim::GamePreferences& preferences, std::function<void()> on_changed)
     : renderer_(renderer),
       registry_(&registry),
       audio_(&audio),
       keys_(&keys),
-      sprites_(renderer, registry) {
+      sprites_(renderer, registry),
+      preferences_(&preferences),
+      on_changed_(std::move(on_changed)) {
     SDL_RenderSetLogicalSize(renderer_, kBaseW, kBaseH);
     fonts_.init(renderer_, registry.game_data_dir() / "fonts");
+    stone_ = render::Texture::load(
+        renderer_, registry.game_data_dir() / "sprites" / "ui" / "main" / "brik.png");
+    options_.init(renderer_, registry);
 
     for (const auto& [id, episode] : registry.episodes())
         if (episode.list_order >= 0 && !episode.players.empty()) episodes_.push_back(id);
@@ -97,6 +108,9 @@ NewGameScene::Hit NewGameScene::hit(int x, int y) const {
     }
     if (kCancelFamily.contains(x, y)) return {Part::Cancel};
     if (kBegin.contains(x, y)) return {Part::Begin};
+    if (kOptions.contains(x, y)) return {Part::Options};
+    // The panel hides what is under it.
+    if (options_shown_ && kOptionsPanel.contains(x, y)) return {};
     for (int colour = 1; colour <= kColours; ++colour)
         if (colour_slot(colour).contains(x, y)) return {Part::Colour, colour};
     const int families = static_cast<int>(selected_episode().players.size());
@@ -128,14 +142,19 @@ void NewGameScene::activate(const Hit& target) {
         colour_ = 1;
         break;
     case Part::Cancel:
-        if (screen_ == Screen::Family) screen_ = Screen::Episodes;
-        else wants_cancel_ = true;
+        if (screen_ == Screen::Family) {
+            screen_ = Screen::Episodes;
+            show_options(false);
+        } else {
+            wants_cancel_ = true;
+        }
         break;
+    case Part::Options: show_options(!options_shown_); break;
     case Part::Family: family_ = target.index; break;
     case Part::Colour: colour_ = target.index; break;
     case Part::Begin:
         chosen_ = sim::NewGameSettings{episodes_[static_cast<std::size_t>(selected_)],
-                                       family_, colour_};
+                                       family_, colour_, 0, *preferences_};
         break;
     case Part::Info:  // shows on hover
     case Part::None:
@@ -143,12 +162,40 @@ void NewGameScene::activate(const Hit& target) {
     }
 }
 
+void NewGameScene::show_options(bool show) {
+    options_shown_ = show;
+    if (!show) {
+        options_.clear();
+        return;
+    }
+    const auto text = [this](const char* key, const char* fallback) {
+        return registry_->text(std::string("pref.labl.") + key, fallback);
+    };
+    OptionRow opponents = OptionRow::toggle(
+        text("aiii", "Disable opponent merchant families"), no_opponents_, false);
+    opponents.enabled = false;
+    options_.set_rows(
+        {OptionRow::heading(text("ga_p", "Game Options")),
+         OptionRow::toggle(text("comb", "Disable Combat"), preferences_->combat, true),
+         OptionRow::toggle(text("revt", "Turn off random events"), preferences_->random_events,
+                           true),
+         OptionRow::toggle(text("fevt", "Turn off historical events"),
+                           preferences_->historical_events, true),
+         std::move(opponents),
+         OptionRow::note("There are no opponent families yet.")},
+        kOptionsContent, fonts_);
+}
+
 bool NewGameScene::handle_event(const SDL_Event& event) {
+    if (options_shown_ && options_.handle_event(event, *audio_) && on_changed_) on_changed_();
     switch (event.type) {
     case SDL_KEYDOWN:
-        // Escape goes back a screen, like Cancel.
+        // Escape closes the options, or goes back a screen like Cancel.
         if (keys_->action(event.key) == input::Action::Back && !event.key.repeat) {
-            activate({Part::Cancel});
+            if (options_shown_)
+                show_options(false);
+            else
+                activate({Part::Cancel});
             hovered_ = pressed_ = {};
         }
         break;
@@ -331,6 +378,14 @@ void NewGameScene::render_family() {
     render_button(registry_->text("newg.labl.exit", "Cancel"), kCancelFamily, kLeft,
                   Part::Cancel);
     render_button(registry_->text("newg.labl.begi", "Begin"), kBegin, kRight, Part::Begin);
+    render_button(registry_->text("pref.labl.titl", "Options"), kOptions, kCentre,
+                  Part::Options);
+    if (options_shown_) render_options();
+}
+
+void NewGameScene::render_options() {
+    draw_stone_panel(renderer_, stone_, kOptionsPanel);
+    options_.render(renderer_, fonts_);
 }
 
 }  // namespace opente::ui
