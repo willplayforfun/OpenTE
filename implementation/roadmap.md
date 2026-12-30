@@ -287,6 +287,8 @@ react.
 
 ## Stage 7 — Opponent AI
 
+The staged plan is [opponent-ai-plan.md](opponent-ai-plan.md).
+
 - [opponent-ai.md](../spec/opponent-ai.md), "Build order": a command interface
   shared with future multiplayer, several families in the simulation, family
   setup on the selection screen, then the New AI and last the Classic AI.

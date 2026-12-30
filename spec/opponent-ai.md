@@ -20,10 +20,11 @@ them.
 
 ## Choosing opponents
 
-The family selection screen of New Game is where a game's families are set up.
-It will also be the lobby before a multiplayer game.
+In single player, you pick your own family and colour on New Game's family
+selection screen. Its Options panel has a button that opens a full panel for
+setting each opponent. A multiplayer game is set up on screens of its own, not
+designed yet.
 
-- You pick your own family and colour there.
 - Every other family of the episode is set to **New**, **Classic** or **None**.
 - A New family also has a **difficulty**: Easy, Medium or Hard.
 - Kind, difficulty and personality are fixed once the game begins, and are
@@ -33,7 +34,8 @@ It will also be the lobby before a multiplayer game.
 ### Default opponent
 
 The player's settings hold a **default opponent**: None, Classic or New, with a
-difficulty for New. It is Classic until changed. There is no separate option to
+difficulty for New. It is Classic until changed, and is set in the main menu's
+Options. There is no separate option to
 turn opponent families off; choosing None does that.
 
 - **Single player:** every other family that the episode would fill with an
@@ -41,8 +43,14 @@ turn opponent families off; choosing None does that.
 - **Multiplayer:** the other families start empty, open for players to join.
   When the host adds an AI to one, it starts at the host's default.
 
-The host sets up the computer families and everyone in the lobby sees the
+The host sets up the computer families and everyone in the game's lobby sees the
 settings.
+
+## What you see of a rival
+
+- Its merchants are on the map. They cannot be clicked.
+- A market shows that they are there.
+- They appear in the market's buying and selling queues.
 
 ## Shared foundation
 
@@ -85,16 +93,21 @@ A New family is another player. Everything a human can do, it can do, and
 nothing else.
 
 1. **Same interface.** It reads the `PlayerView` and sends the commands a
-   remote player would send, at no more commands per tick than a player is
-   allowed.
+   remote player would send.
 2. **Same rules.** Prices, costs, bandits, advances, questions and waiting
    times apply to it as to a human.
 3. **Difficulty changes judgement, not rules.** No hidden money, goods, speed
    or information.
 4. **Profit is the motive.** A rival is a competing business, not a saboteur.
+5. **Human pace.** It is limited by a **reaction time** (from something
+   happening to its first action on it) and by **actions per minute** (one
+   command is one action). Both are measured in real time, whatever the game
+   speed or frame rate, and its reactions and planning stop while the game is
+   stopped.
 
 It has three parts over one memory. Each does a bounded amount of work per
-tick, and families are staggered, so cost does not grow in spikes.
+tick, and families are staggered, so cost does not grow in spikes. The memory is
+saved with the game, so that loading does not change how a rival behaves.
 
 ### Observer
 
@@ -159,7 +172,8 @@ room for them:
 
 | Setting | Easier | Harder |
 |---|---|---|
-| Time between decisions | long | short |
+| Reaction time | slow | fast |
+| Actions per minute | few | many |
 | Candidates examined | few | many |
 | Error added to estimates | large | small |
 | Own price effect and backhauls | ignored | used |
@@ -306,7 +320,8 @@ Do not fill these in by guesswork.
 ## Testing
 
 The AI needs no screen, so games can be run headless at full speed with every
-family computer-controlled. Record money over time, idle share of merchants,
+family computer-controlled. A headless run counts the real time it stands for at
+a chosen game speed, so that reaction time and actions per minute still apply. Record money over time, idle share of merchants,
 losing trades, refused commands and buildings never used, for several seeds per
 episode. A change to the New AI is judged on these.
 

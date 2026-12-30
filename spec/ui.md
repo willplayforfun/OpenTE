@@ -180,11 +180,11 @@ Combat, Turn off random events, Turn off historical events, and Disable opponent
 merchant families, greyed until there are opponents. The choices are remembered
 for the next new game.
 
-**Planned:** the family screen also sets up the other families (New, Classic or
-None, with a difficulty for New) and later serves as the multiplayer lobby. The
-"Disable opponent merchant families" option goes, and the player's settings
-gain a default opponent. See [opponent-ai.md](opponent-ai.md) "Choosing
-opponents". The layout of these controls is not designed yet.
+**Planned:** in place of "Disable opponent merchant families", a button in this
+panel opens a full panel that sets each other family to New, Classic or None,
+with a difficulty for New. This is for single player. The default opponent is set
+in the main menu's Options. See [opponent-ai.md](opponent-ai.md) "Choosing
+opponents". The panel's layout is not designed yet.
 
 ### Look (`ui/option_list.*`, `ui/menu_widgets.*`)
 

@@ -182,10 +182,10 @@ preclude it:
 
 ## Lobby UI
 
-The pre-game lobby is New Game's family selection screen, which also sets up the
-computer families ([opponent-ai.md](../spec/opponent-ai.md) "Choosing
-opponents"). The other families start empty; an AI the host adds starts at the
-host's default opponent setting.
+Multiplayer is set up on screens of its own, unlike single player's; their
+design is left for later. The other families start empty; an AI the host adds
+starts at the host's default opponent setting
+([opponent-ai.md](../spec/opponent-ai.md) "Choosing opponents").
 
 - **Host game**: pick episode/map ([world-and-maps.md](../spec/world-and-maps.md)
   `regions[]` already gives per-map starting regions/players), port, max
