@@ -304,7 +304,7 @@ user's preferences folder (it is user data, apart from `game_data/`):
   "info":  { "id": "...", "name": "...", "revision": 1, "saved_at": 0,
              "episode": "ep01", "family": "...", "year": -2500 },
   "state": { "...": "the whole GameSession" },
-  "view":  { "...": "camera and one-time tips; the simulation does not read it" }
+  "view":  { "...": "camera and tips given; the simulation does not read it" }
 }
 ```
 

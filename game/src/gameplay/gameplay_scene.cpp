@@ -57,7 +57,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
       region_view_(registry, view_sprites_),
       episode_view_(registry, view_sprites_),
       messages_(registry, view_sprites_, audio),
-      tips_(registry, session, messages_),
+      tips_(registry, session, messages_, settings),
       construction_(renderer, registry, session, view_sprites_, ui_manager_, messages_,
                     audio, tips_),
       advances_(registry, session, view_sprites_, ui_manager_, messages_, audio),
@@ -235,9 +235,9 @@ void GameplayScene::announce_trade_events() {
                               true);
             continue;
         }
-        // Impatience is a reminder, which the tips preference silences.
+        // Impatience is a reminder, which the tips setting silences.
         const bool impatient = event.kind == sim::TradeEvent::Kind::Impatient;
-        if (impatient && !session_->preferences().tips) continue;
+        if (impatient && !settings_->tips) continue;
         messages_.show_text(trade_event_message(*registry_, merchant, event),
                             impatient ? "warn" : "tips");
     }

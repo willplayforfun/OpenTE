@@ -2,12 +2,13 @@
 
 // Game play tips: advice given as messages when the player first comes to
 // something, and the reminders that go with them. All are silent while the
-// game's `tips` preference is off.
+// player's `tips` setting is off.
 
 #include <set>
 #include <string>
 #include <utility>
 
+#include "core/settings.h"
 #include "data/registry.h"
 #include "gameplay/message_stack.h"
 
@@ -17,8 +18,9 @@ namespace opente::gameplay {
 
 class Tips {
 public:
-    Tips(const data::DataRegistry& registry, sim::GameSession& session, MessageStack& messages)
-        : registry_(&registry), session_(&session), messages_(&messages) {}
+    Tips(const data::DataRegistry& registry, sim::GameSession& session, MessageStack& messages,
+         const core::UserSettings& settings)
+        : registry_(&registry), session_(&session), messages_(&messages), settings_(&settings) {}
 
     /// Gives the `uist.mess.<code>` tip, if it has not been given in this game.
     void once(const std::string& code);
@@ -49,6 +51,7 @@ private:
     const data::DataRegistry* registry_;
     sim::GameSession* session_;
     MessageStack* messages_;
+    const core::UserSettings* settings_;
     std::set<std::string> given_;
     std::set<int> idle_;
     long long looked_ = -1;  // the reminder period last seen; -1 before the first

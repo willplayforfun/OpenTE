@@ -63,8 +63,7 @@ static void from_json(const nlohmann::json& j, Offer& o) {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Player, family, region, colour, money, number)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Home, region, x, y)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GamePreferences, combat, random_events, historical_events,
-                                   tips)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GamePreferences, combat, random_events, historical_events)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Stop, market, transporter, cargo, guards)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Route, name, stops)
@@ -475,6 +474,8 @@ const std::vector<SaveUpgrade>& save_upgrades() {
          }},
         // To 8: game play tips can be turned off.
         {7, [](nlohmann::json& d) { d["state"]["preferences"]["tips"] = true; }},
+        // To 9: whether tips show is the player's setting, not the game's.
+        {8, [](nlohmann::json& d) { d["state"]["preferences"].erase("tips"); }},
     };
     return upgrades;
 }

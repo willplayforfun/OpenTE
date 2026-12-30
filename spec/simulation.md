@@ -284,7 +284,8 @@ with the one it last displaced. Then:
 So a town grows when what its people want is cheap and in surplus.
 
 When the count rose or fell, a sound plays at the market. The first dwelling lost
-in a game also shows the tip `uist.mess.ldwe`, whoever's market it is.
+in a game also gives the tip `uist.mess.ldwe`, whoever's market it is (see
+[ui.md](ui.md) "Game play tips").
 
 ### Placing a dwelling
 

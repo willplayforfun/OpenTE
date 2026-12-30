@@ -34,7 +34,7 @@ struct UserSettings {
 
 struct Settings {
     UserSettings user;
-    /// What a new game starts with. `tips` here is not used: see `UserSettings`.
+    /// What a new game starts with.
     sim::GamePreferences new_game;
     /// The key table as `input::KeyBindings` writes it; null for the defaults.
     nlohmann::json keys;

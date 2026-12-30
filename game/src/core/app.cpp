@@ -261,12 +261,6 @@ void App::apply_settings() {
     const bool fullscreen = (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
     if (fullscreen != user.fullscreen)
         SDL_SetWindowFullscreen(window_, user.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-    // Tips are the player's choice, whatever the game was saved with.
-    if (session_) {
-        sim::GamePreferences preferences = session_->preferences();
-        preferences.tips = user.tips;
-        session_->set_preferences(preferences);
-    }
 }
 
 void App::store_settings() {

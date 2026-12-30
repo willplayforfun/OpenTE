@@ -9,7 +9,6 @@ struct GamePreferences {
     bool combat = true;             // whether merchants can meet bandits
     bool random_events = true;      // whether events start by chance
     bool historical_events = true;  // whether the episode's set events happen
-    bool tips = true;               // game play tips and merchant reminders
 };
 
 }  // namespace opente::sim

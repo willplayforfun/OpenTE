@@ -192,6 +192,9 @@ void test_versions() {
     sim::upgrade_save(seven, sim::save_upgrades(), 8);
     check(seven["state"]["preferences"] == json({{"combat", false}, {"tips", true}}),
           "a version 7 save did not gain tips");
+    sim::upgrade_save(seven, sim::save_upgrades(), 9);
+    check(seven["state"]["preferences"] == json({{"combat", false}}),
+          "a version 8 save kept tips with the game");
     expect_error(Kind::Corrupted, "not JSON", [] { sim::decode_save("nonsense"); });
     expect_error(Kind::Corrupted, "not a save", [] { sim::decode_save("{}"); });
 }

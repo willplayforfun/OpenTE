@@ -15,7 +15,7 @@ constexpr const char* kOpening = "star";  // how the opening tip is remembered
 
 }  // namespace
 
-bool Tips::on() const { return session_->preferences().tips; }
+bool Tips::on() const { return settings_->tips; }
 
 void Tips::once(const std::string& code) {
     if (on() && given_.insert(code).second) messages_->show(code, kIcon);

@@ -322,8 +322,33 @@ Messages stack under the top bar at (10, 24), 10 px right of the side menu when
 it is open (owner confirmed): icon `d_ui` `bcmi.uerr` or
 `bcmi.tips` (32x32 at item offset 3,4), then white `seri`/12 text with a black
 outline from x=46. A single line is centred on the icon. Each lasts 15 seconds; clicking the icon dismisses it,
-shift-click dismisses all. Selecting a market or `dock` for the first time
-shows the tip `uist.mess.bmar` / `rivp`.
+shift-click dismisses all.
+
+### Game play tips
+
+Messages with the `bcmi.tips` icon, silenced by the player's "Show game play
+tips" setting. A new game opens with the episode's `epis.blur.<ep>.star`. The
+rest are `uist.mess.<code>`, each given once a game (the given ones are saved;
+loading a game does not repeat them):
+
+| Code | When |
+|---|---|
+| `bmar` | a market is first picked in the build menu |
+| `rivp` | the `dock` is first picked |
+| `fmar` | the player's first market is built |
+| `orou` | the route panel opens with more than one market in the world |
+| `rpau` | the game passes tick `pause_tip_tick` |
+| `rvic` | the game passes tick `victory_tip_tick` |
+| `ldwe` | a dwelling is first lost |
+| `cdwe` | a new good that dwellings want falls due |
+
+The setting also silences three messages that repeat:
+
+- `cann`, when an advance falls due (free or on sale): one for each good it
+  brings that some building demands, naming those buildings.
+- `mnor` (`warn` icon), every `no_route_reminder_ticks`, for each of the
+  player's merchants without a route now and at the look before.
+- `mimp` (`warn` icon), a merchant kept waiting at a market.
 
 While a building is being placed or a pathway is being built, every existing
 market's radius is drawn in yellow. A pending market's own radius is orange.
