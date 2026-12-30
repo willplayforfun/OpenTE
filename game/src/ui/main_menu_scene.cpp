@@ -14,7 +14,7 @@ const MainMenuScene::Button MainMenuScene::kButtons[] = {
     // id      rect                    label           pt  enabled
     {"game", {655, 135, 354, 30}, "New Game",    24, true },
     {"load", {655, 184, 354, 30}, "Load Game",   24, true },
-    {"tuto", {655, 239, 354, 30}, "Learn to Play", 24, true },
+    {"tuto", {655, 239, 354, 30}, "Learn to Play", 24, false},  // no tutorial yet
     {"quit", {655, 293, 354, 30}, "Quit",        24, true },
     {"save", {655, 344, 354, 30}, "Save Game",   24, false},  // needs a game
     {"resu", {655, 395, 354, 30}, "Resume",      24, false},  // needs a game
