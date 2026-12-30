@@ -350,6 +350,31 @@ inline void from_json(const nlohmann::json& j, Signpost& s) {
     s.force = j.value("force", 0);
 }
 
+/// An entry of the High Scores table the game comes with.
+struct ShippedScore {
+    int score = 0;
+    std::string name;
+    int family = 0;  // the family's 1-based `play` record
+};
+
+inline void from_json(const nlohmann::json& j, ShippedScore& s) {
+    j.at("score").get_to(s.score);
+    j.at("name").get_to(s.name);
+    j.at("family").get_to(s.family);
+}
+
+/// The goods whose sale in certain regions scores points.
+struct LuxurySales {
+    std::string made_in;  // a region the good must be made or sold in; empty for any
+    // The goods that count, by the market's region; under "" wherever it is.
+    std::map<std::string, std::vector<std::string>> markets;
+};
+
+inline void from_json(const nlohmann::json& j, LuxurySales& l) {
+    l.made_in = j.at("made_in").is_string() ? j.at("made_in").get<std::string>() : "";
+    j.at("markets").get_to(l.markets);
+}
+
 /// One family of an episode (`epis.<ep>.play.<n>`).
 struct EpisodePlayer {
     std::string family;
@@ -473,8 +498,10 @@ struct Episode {
     int ticks_per_year = 0;
     int list_order = -1;  // New Game list position; -1 if not listed
     bool no_ai = false;   // no opponent families
-    int victory_weight = 0;
-    int wealth_weight = 0;
+    // What the special victory points and wealth are multiplied by.
+    double victory_weight = 1.0;
+    double wealth_weight = 1.0;
+    LuxurySales luxury_sales;  // empty in the episodes that score none
     int late_tick = 0;  // from this tick `late_trade_ratio` replaces `trade_ratio`
     double trade_ratio = 0.0;
     double late_trade_ratio = 0.0;
@@ -518,8 +545,10 @@ inline void from_json(const nlohmann::json& j, Episode& e) {
     e.ticks_per_year = number("ticks_per_year", 0);
     e.list_order = number("list_order", -1);
     e.no_ai = j.value("no_ai", false);
-    e.victory_weight = number("victory_weight", 0);
-    e.wealth_weight = number("wealth_weight", 0);
+    e.victory_weight = number("victory_weight", 1.0);
+    e.wealth_weight = number("wealth_weight", 1.0);
+    const auto luxury = j.find("luxury_sales");
+    if (luxury != j.end() && luxury->is_object()) e.luxury_sales = luxury->get<LuxurySales>();
     e.late_tick = number("late_tick", 0);
     e.trade_ratio = number("trade_ratio", 0.0);
     e.late_trade_ratio = number("late_trade_ratio", 0.0);

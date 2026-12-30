@@ -81,6 +81,7 @@ GameplayScene::GameplayScene(SDL_Window* window,
     };
     dev_tools_.on_episode_selected = [this](const std::string& id) { dev_episode_ = id; };
     dev_tools_.on_region_selected = [this](int index) { activate_region(index); };
+    dev_tools_.on_end_episode = [this] { session_->end_episode(); };
     dev_tools_.on_zoom_selected = [this](float zoom) { set_zoom_centered(zoom); };
     dev_tools_.on_advance_preview = [this](const std::string& id) {
         if (!question_open()) advances_.preview_dialog(id);
@@ -817,7 +818,7 @@ void GameplayScene::render() {
             const SDL_Point window = window_size();
             const int canvas_w = static_cast<int>(std::lround(window.x / scale));
             const int canvas_h = static_cast<int>(std::lround(window.y / scale));
-            episode_view_.render(renderer_, ui_manager_.fonts(), canvas_w, canvas_h);
+            episode_view_.render(renderer_, ui_manager_.fonts(), *session_, canvas_w, canvas_h);
             // At the corner of the Episode Map's screen, centred on the canvas.
             render_hud_overlay((canvas_w + ui::kBaseW) / 2, (canvas_h + ui::kBaseH) / 2);
             break;

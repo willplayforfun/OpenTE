@@ -258,6 +258,18 @@ scores). The view buttons never look selected. Layout, colours, text styles
 and input are in the RE project's `documentation/map-views-re.md`;
 implemented in `game/src/gameplay/{region,episode}_map_view.*`.
 
+On the Episode Map the Scores panel shows the date and, for each family in
+`play` order, its name and rank in its colour, Wealth, Special and Total.
+
+## High Scores
+
+`ui/high_score_scene.*`, from the main menu or at the end of an episode: the
+episodes with scores on the right, the selected one's best five on the left
+(place, name, family, score, rank) over its darkened map. At game over a panel
+gives the score and rank, a good enough score is named in place, and the buttons
+are Main Menu and Continue Game. The score is entered on leaving, by either or
+by Escape.
+
 ## Dialogs
 
 ### Build menu

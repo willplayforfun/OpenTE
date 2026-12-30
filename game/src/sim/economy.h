@@ -10,6 +10,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "data/registry.h"
@@ -169,6 +170,8 @@ public:
     float activity(const Market& market) const;
     /// What each family has gained or paid since the last call.
     std::map<int, int> take_payments();
+    /// The sales by families to others since this was last asked.
+    std::vector<Sale> take_sales() { return std::exchange(sales_, {}); }
     /// Whether the building at a tile is making something.
     bool producing(int region, int x, int y) const;
     /// The market member standing at a tile; null if it is in no market.
@@ -255,6 +258,7 @@ private:
     std::set<Key> joined_;  // buildings that are in some market
     std::set<Key> seen_;    // buildings already taken up
     std::map<int, int> payments_;  // by family
+    std::vector<Sale> sales_;      // not yet taken
     std::vector<HouseEvent> house_events_;
     std::map<Key, Member> idle_;  // buildings with lines that are in no market
     std::map<Key, std::vector<std::string>> demands_;  // goods asked for, in order

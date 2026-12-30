@@ -158,22 +158,14 @@ loses the excess, cheapest first (owner, 2026-12-28).
 ### 13. Opponent AI decision logic
 
 - **Spec**: [opponent-ai.md](../spec/opponent-ai.md), entire document
-- **What the spec says**: The AI's main decision loop is partially decoded:
-  the merchant arrival/order-completion state machine and a 1000-tick
-  idle-merchant check are ported. The core "what to build/research/trade
-  next" strategy dispatcher is located but undecoded — a specific, bounded
-  gap (named functions and fields), not "the whole subsystem is unknown."
-- **Design decision**: The clone exposes a per-AI-player `ai_mode` setting:
-  - `ai_mode: classic` — faithful port, once the remaining functions are
-    decoded. Falls back to `modern` until then.
-  - `ai_mode: modern` — the clean-room design in
-    [opponent-ai.md](../spec/opponent-ai.md), kept as a permanent,
-    independently-developed alternative.
-- **What's needed**: Full decode of the strategy dispatcher functions to
-  make `ai_mode: classic` possible.
-- **Impact**: `ai_mode: modern` proceeds independently regardless. This
-  only blocks `classic` mode.
-- **Status**: **Open**.
+- **What the spec says**: a new design for computer families that act only
+  through the commands a remote player would send. It does not imitate the
+  original's AI.
+- **Original behaviour**: decoded except building placement; see the RE
+  project's `ai-re.md`.
+- **Deliberate deviation** (project owner): AI players must not cheat. Further
+  choices are listed under "Open decisions" in the spec.
+- **Status**: **Open** (designed, not built).
 
 ---
 
@@ -224,9 +216,21 @@ Choices made by the project owner; do not "fix" these.
 ## Gaps in the Region Map and Episode Map
 
 See `documentation/map-views-re.md` in the RE project. Missing because the
-systems behind them don't exist yet: the Episode Map's score rows and
-"Scores as of [date]" line; the right-click building windows other than the
-market's. For Escape in them, see "Escape and windows".
+systems behind them don't exist yet: the right-click building windows other than
+the market's. For Escape in them, see "Escape and windows".
+
+---
+
+## Scores and High Scores
+
+- **The victory texts of four episodes are corrected** (`ep02`, `ep03`, `ep09`,
+  `ep14`): the original scores the population bonus the other way round from
+  what it says (all the towns where it says the largest, and the reverse).
+  OpenTE scores as the original does and the extractor rewrites the texts.
+- **The High Scores table can be provided by a service**
+  (`core::HighScoreService`); without one it is kept locally, starting with the
+  scores the game comes with.
+- A name is ASCII, at most 40 characters and what fits its field.
 
 ---
 

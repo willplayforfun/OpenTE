@@ -18,10 +18,21 @@ inline constexpr int kLocalConsumer = 0;
 struct Offer {
     int seller = 0;  // the selling building's number in the economy
     int owner = 0;   // the seller's family, 0 if none
+    int origin = 0;  // index in the world of the region the unit was made in
+};
+
+/// A unit sold by a family to someone outside it: what the special victory
+/// points are counted from.
+struct Sale {
+    std::string commodity;
+    int region = 0;  // the market's, index in the world
+    int origin = 0;  // the region the unit was made in
+    int family = 0;  // the seller's
+    int price = 0;   // the market's, without any bonus
 };
 
 struct MarketGood {
-    int base = 0;       // the commodity's base price
+    int base = 0;      // the commodity's base price
     float price = 0;    // starts at `base`
     int pool = 0;       // coins waiting to be spent on this good by buildings
     int workshop_want = 0;  // coins' worth of inputs workshops want this tick

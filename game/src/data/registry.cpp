@@ -109,6 +109,9 @@ DataRegistry DataRegistry::load(const std::filesystem::path& game_data_dir) {
             registry.economy_ = table.get<EconomyConfig>();
         } else if (entry.id == "map_colors") {
             registry.map_colors_ = table.get<std::map<std::string, std::array<int, 3>>>();
+        } else if (entry.id == "high_scores") {
+            registry.shipped_scores_ =
+                table.get<std::map<std::string, std::vector<ShippedScore>>>();
         } else if (entry.id == "strings") {
             registry.strings_ = table.get<std::map<std::string, std::string>>();
         }

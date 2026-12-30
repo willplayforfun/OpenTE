@@ -407,6 +407,46 @@ abandon the cargo. The rules are in `sim/combat.*` and `sim/encounters.*`.
 - A beaten merchant loses cargo and guards, pays a ransom and is back beside the
   headquarters with the cheapest off-road transporter.
 
+## Scoring
+
+A family's total is its **wealth** plus its **special** points, each rounded
+after multiplying by the episode's `wealth_weight` or `victory_weight`.
+
+**Wealth**: money; each merchant's transporter at its full cost; the hire fees
+of the first N merchants of the episode's list, N being the number hired; half
+the build cost of every building owned except dwellings and depots; and goods.
+A good's value is its price averaged over all markets (those without it count
+nothing). A unit on offer counts that value plus the carrier's kickbacks on it;
+a unit merely carried counts only the kickbacks.
+
+**Sales that count.** A unit a family sells to anyone outside the family is
+worth the market's price, without bonuses. Each unit remembers the region it was
+made in, through resales; a merchant offers, or throws away, its latest first. A
+sale is "imported" when that region is not the market's.
+
+**Special points** (`sim::Bonus`):
+
+| Episode | Points |
+|---|---|
+| `ep02`, `ep09` | dwellings of all the markets in the home region |
+| `ep03`, `ep14` | dwellings of the largest market in the home region |
+| `ep04` | imported sales |
+| `ep05` | dwellings of markets outside home that the family built |
+| `ep06` | sales of military goods |
+| `ep07` | imported sales in Rome |
+| `ep08`, `ep12` | sales of the listed luxuries in the two listed regions |
+| `ep10` | sales of military goods and medicines in the home region |
+| `ep11` | regions where no family has sold more (ties count) |
+| `ep13` | sales of the listed luxuries made or sold in Zanzibar |
+| others | none |
+
+**Rank**: `min(total / rank + 1, 100)`, at least 1.
+
+**End of the episode.** When the year `end_year` is over the game pauses on the
+High Scores screen. It can be continued; it does not end again. Five scores are
+kept per episode; a new one must beat the lowest of five, and ranks behind its
+equals.
+
 ## Computer players
 
 How computer players trade and build is **deferred**; see

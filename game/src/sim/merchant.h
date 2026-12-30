@@ -2,6 +2,7 @@
 
 // A family's merchants. No SDL; see gameplay/ for how they are shown.
 
+#include <algorithm>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -78,6 +79,36 @@ struct Merchant {
     std::deque<Order> orders;     // what is left of this lap, next first
     std::deque<Hop> via;          // to call at before the next order's market
     std::map<std::string, int> cargo;   // goods carried, not counting those on offer
+    /// Where the units in `cargo` were made (region indices), latest bought
+    /// last. Units are lost and sold latest first. `cargo` is what counts: a
+    /// list may run long after a loss, until it is next used.
+    std::map<std::string, std::deque<int>> origins;
+    /// Takes on a unit made in region `origin`.
+    void load_unit(const std::string& good, int origin) {
+        line_up_origins(good);
+        origins[good].push_back(origin);
+        ++cargo[good];
+    }
+    /// Where the latest unit of a good was made, which is taken off `origins`;
+    /// the caller takes it out of `cargo`.
+    int take_origin(const std::string& good) {
+        line_up_origins(good);
+        std::deque<int>& list = origins[good];
+        if (list.empty()) return region;
+        const int origin = list.back();
+        list.pop_back();
+        return origin;
+    }
+    /// Makes a good's list as long as the number carried, taking units nothing
+    /// is known of to be from where the merchant is, and the oldest.
+    void line_up_origins(const std::string& good) {
+        const auto found = cargo.find(good);
+        const std::size_t count =
+            found == cargo.end() ? 0 : static_cast<std::size_t>(std::max(found->second, 0));
+        std::deque<int>& list = origins[good];
+        if (list.size() > count) list.resize(count);
+        while (list.size() < count) list.push_front(region);
+    }
     std::vector<std::string> guards;    // the kind of each guard, longest with it first
     int earnings = 0;             // gained less spent since last reset
     int lifetime_earnings = 0;    // the same since it was hired

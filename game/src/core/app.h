@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "audio/audio_system.h"
+#include "core/high_scores.h"
 #include "core/save_store.h"
 #include "core/scene_manager.h"
 #include "core/settings.h"
@@ -15,7 +16,12 @@
 #include "sim/game_session.h"
 
 // Forward-declare to avoid pulling in the full headers here.
-namespace opente::ui       { class MainMenuScene; class NewGameScene; class SaveScene; }
+namespace opente::ui {
+class HighScoreScene;
+class MainMenuScene;
+class NewGameScene;
+class SaveScene;
+}  // namespace opente::ui
 namespace opente::gameplay { class GameplayScene; }
 
 namespace opente::core {
@@ -45,6 +51,9 @@ private:
     /// Puts a game on screen in place of any other.
     void play(std::unique_ptr<sim::GameSession> session);
     void show_game();
+    /// The High Scores screen; `game_over` with the score of the game that has
+    /// just ended its episode.
+    void show_high_scores(bool game_over);
 
     // --- Settings ---
 
@@ -73,6 +82,7 @@ private:
     std::filesystem::path settings_file_;
     std::unique_ptr<FolderSaveStore> save_store_;
     std::optional<SaveLibrary> saves_;  // on the store
+    std::unique_ptr<HighScoreService> high_scores_;
     float autosave_clock_ = 0.0f;       // seconds of play since the last one
 
     // Declared after the SDL resources so scenes' textures are freed first.
@@ -82,6 +92,7 @@ private:
     std::unique_ptr<ui::MainMenuScene>       main_menu_;
     std::unique_ptr<ui::NewGameScene>        new_game_;
     std::unique_ptr<ui::SaveScene>           save_scene_;
+    std::unique_ptr<ui::HighScoreScene>      high_score_scene_;
 
     SceneManager scene_manager_;  // points at one of the scenes
 

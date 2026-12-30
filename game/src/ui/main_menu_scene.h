@@ -49,6 +49,7 @@ public:
     bool wants_resume() const              { return wants_resume_; }
     bool wants_load() const                { return wants_load_; }
     bool wants_save() const                { return wants_save_; }
+    bool wants_high_scores() const         { return wants_high_scores_; }
 
 private:
     struct Button {
@@ -93,6 +94,7 @@ private:
     bool wants_resume_      = false;
     bool wants_load_        = false;
     bool wants_save_        = false;
+    bool wants_high_scores_ = false;
 
     static const Button  kButtons[];
     static const int     kButtonCount;

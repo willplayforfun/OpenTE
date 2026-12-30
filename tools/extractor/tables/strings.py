@@ -59,6 +59,60 @@ def extract_ini_strings(path: Path) -> dict[str, str]:
     return strings
 
 
+# The population bonus of four episodes is scored the other way round from what
+# their texts say: these make the texts say what is scored. Each is a passage of
+# `epis.blur.<ep>.blur` and what replaces it.
+_POPULATION_BLURBS: dict[str, tuple[tuple[str, str], ...]] = {
+    "ep02": (
+        ("WEALTH AND CITY POPULATION", "WEALTH AND REGION POPULATION"),
+        ("the most populous city in each of the four homelands adds points for "
+         "each of its citizens",
+         "the towns of each of the four homelands add points for each of their "
+         "citizens"),
+        ("Build up the population of the largest town in your region",
+         "Build up the population of all the towns in your region"),
+    ),
+    "ep03": (
+        ("WEALTH AND REGION POPULATION", "WEALTH AND CITY POPULATION"),
+        ("the total population of all the towns in your homeland",
+         "the population of the largest town in your homeland"),
+    ),
+    "ep09": (
+        ("WEALTH AND CITY POPULATION", "WEALTH AND REGION POPULATION"),
+        ("Create and support a city in your home region",
+         "Create and support towns in your home region"),
+        ("the most populous city in each of the three home regions adds points",
+         "the towns of each of the three home regions add their population in "
+         "points"),
+    ),
+    "ep14": (
+        ("WEALTH & REGIONAL POPULATION", "WEALTH & CITY POPULATION"),
+        ("the total population of all the towns in your homeland",
+         "the population of the largest town in your homeland"),
+    ),
+}
+# Episodes whose one-line `spec` texts are each other's.
+_SWAPPED_SPECS = (("ep02", "ep03"), ("ep09", "ep14"))
+
+
+def correct_victory_texts(strings: dict[str, str]) -> None:
+    """Rewrites the victory conditions that misdescribe the population bonus. A
+    text in another wording, as in another language, is left as it is."""
+    for first, second in _SWAPPED_SPECS:
+        a, b = f"epis.blur.{first}.spec", f"epis.blur.{second}.spec"
+        if ("largest town" in strings.get(a, "")
+                and "entire population" in strings.get(b, "")):
+            strings[a], strings[b] = strings[b], strings[a]
+    for episode, passages in _POPULATION_BLURBS.items():
+        key = f"epis.blur.{episode}.blur"
+        text = strings.get(key)
+        if text is None or not all(old in text for old, _new in passages):
+            continue
+        for old, new in passages:
+            text = text.replace(old, new)
+        strings[key] = text
+
+
 def extract_strings(text_data: bytes, text_root: DirNode) -> dict[str, str]:
     """Walks ``text.{}``'s directory tree into a flat dotted-key -> string map.
 

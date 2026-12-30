@@ -21,7 +21,7 @@ namespace opente::data {
 /// The `format_version` of the game data this build reads. Goes up together with
 /// `FORMAT_VERSION` in the extractor's `manifest.py`, in the same commit, whenever
 /// the extractor's output changes in a way the game reads.
-inline constexpr int kGameDataFormatVersion = 18;
+inline constexpr int kGameDataFormatVersion = 19;
 
 struct SpriteEntry {
     std::string id;
@@ -116,6 +116,10 @@ public:
     const std::map<std::string, Building>& buildings() const { return buildings_; }
     const std::map<std::string, Episode>& episodes() const { return episodes_; }
     const std::map<std::string, std::string>& strings() const { return strings_; }
+    /// The High Scores table the game comes with, by episode, highest first.
+    const std::map<std::string, std::vector<ShippedScore>>& shipped_scores() const {
+        return shipped_scores_;
+    }
     /// A `game.colo` RGB triple (e.g. "unse"), black if unknown.
     std::array<int, 3> map_color(const std::string& id) const {
         const auto it = map_colors_.find(id);
@@ -137,6 +141,7 @@ private:
     std::map<std::string, Episode> episodes_;
     std::map<std::string, EventType> events_;
     std::map<std::string, std::string> strings_;
+    std::map<std::string, std::vector<ShippedScore>> shipped_scores_;
     std::map<std::string, std::array<int, 3>> map_colors_;
     EconomyConfig economy_;
     std::map<std::string, std::string> animations_;

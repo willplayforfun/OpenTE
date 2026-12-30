@@ -146,8 +146,30 @@ def _extract_players(data: bytes, play_dir: DirNode) -> list[dict[str, Any]]:
             for _tag, fields in iter_table_records(data, play_dir)]
 
 
+def _extract_luxury_sales(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
+    """`game.vict`: the goods whose sale in certain regions scores points.
+    Returns, by episode, `{"made_in": region or None, "markets": {region:
+    goods}}`: the goods that count in each market region, and for an episode with
+    `made_in` the region that a good must have been made in or sold in."""
+    node = require_dir(require_dir(root, "game"), "vict")
+    fields, _next_off = parse_record(data, node.offset)
+    sales: dict[str, dict[str, Any]] = {}
+    for episode in ("08", "12"):
+        sales[f"ep{episode}"] = {
+            "made_in": None,
+            "markets": {
+                fields[f"er{episode}"].value: flatten(fields[f"wl{episode}"].value),
+                fields[f"wr{episode}"].value: flatten(fields[f"el{episode}"].value),
+            },
+        }
+    sales["ep13"] = {"made_in": "zanz",
+                     "markets": {"": flatten(fields["ep13"].value)}}
+    return sales
+
+
 def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
     """Returns `{episode_id: {...}, ...}` for every episode in `epis`."""
+    luxury_sales = _extract_luxury_sales(data, root)
     episodes: dict[str, dict[str, Any]] = {}
     for ep_dir in subdirs(require_dir(root, "epis")):
         ep = ep_dir.tag
@@ -164,7 +186,7 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
             # Episode Map art (`a_ui/wmap/<map_art>/wmap`) and the Merchant
             # Prince rank value shown on its scores panel.
             "map_art": fv(ep_fields, "wmap"),
-            "rank": fv(ep_fields, "rank", 0),
+            "rank": fv(ep_fields, "rank", 1000),
             # Calendar: first and last year (negative is
             # BC) and ticks per year.
             "start_year": fv(ep_fields, "star", 0),
@@ -174,8 +196,9 @@ def extract_episodes(data: bytes, root: DirNode) -> dict[str, dict[str, Any]]:
             "list_order": fv(ep_fields, "newg"),
             "no_ai": bool(fv(ep_fields, "noai", 0)),
             # Score multipliers, and the trade ratios before and from tick `late`.
-            "victory_weight": fv(ep_fields, "vict", 0),
-            "wealth_weight": fv(ep_fields, "weal", 0),
+            "victory_weight": fv(ep_fields, "vict", 1.0),
+            "wealth_weight": fv(ep_fields, "weal", 1.0),
+            "luxury_sales": luxury_sales.get(ep),
             "late_tick": fv(ep_fields, "late", 0),
             "trade_ratio": fv(ep_fields, "itra", 0),
             "late_trade_ratio": fv(ep_fields, "ltra", 0),

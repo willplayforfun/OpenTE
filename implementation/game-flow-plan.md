@@ -1,6 +1,6 @@
 # Game flow plan
 
-Steps 1-4 are implemented (2026-12-26); 5-7 are not. Sources for every behaviour are in the
+All steps are implemented (1-4 on 2026-12-26, 5 and 6 on 2026-12-30). Sources for every behaviour are in the
 RE project's `game-flow-re.md`. Anything listed under "Needs the owner" is not
 to be guessed.
 
@@ -69,6 +69,5 @@ A workshop's flag waves while it is producing and hangs otherwise
 
 ## Left out of steps 1-4
 
-- Nothing happens after `endy` yet (step 5); yearly events and `itra`/`ltra`
-  have no consumer yet.
+- `itra`/`ltra` have no consumer yet.
 - There is no tutorial, so its main menu button is hidden.

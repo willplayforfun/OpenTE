@@ -776,7 +776,8 @@ void Economy::pay(Member& member, int coins) {
 
 void Economy::finish_unit(Tick& tick, Member& member, const std::string& commodity) {
     pay(member, -cost(tick, commodity));
-    tick.market.goods.at(commodity).sellers.push_back({member.number, member.owner});
+    tick.market.goods.at(commodity).sellers.push_back(
+        {member.number, member.owner, tick.market.region});
 }
 
 void Economy::run_resource(Tick& tick, Member& member) {
@@ -914,9 +915,14 @@ void Economy::trade(Tick& tick) {
             return member ? member->owner : 0;
         };
         match(good, buyers, [&](int buyer, const Offer& offer, int price) {
+            const int buyers_family = buyer == kLocalConsumer ? 0 : buyers.owner_of(buyer);
+            const bool outside = offer.owner != 0 && offer.owner != buyers_family;
+            if (outside)
+                sales_.push_back(
+                    {commodity, tick.market.region, offer.origin, offer.owner, price});
             if (tick.traders && (buyer < 0 || offer.seller < 0))
                 tick.traders->traded(commodity, buyer, offer, price);
-            if (offer.owner != 0 && buyers.owner_of(buyer) != offer.owner) ++tick.market.trades;
+            if (outside) ++tick.market.trades;
             if (Member* seller = member_of(offer.seller)) pay(*seller, price);
             Member* member = buyer == kLocalConsumer ? nullptr : member_of(buyer);
             if (!member) return;

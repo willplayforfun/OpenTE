@@ -248,7 +248,8 @@ void MerchantTrade::sell(Market& market) {
             const int keep = target == order->stop.cargo.end() ? 0 : target->second;
             for (; found != market.goods.end() && it->second > keep; --it->second) {
                 MarketGood& good = found->second;
-                good.sellers.push_back({number, merchant.owner});
+                good.sellers.push_back(
+                    {number, merchant.owner, merchant.take_origin(it->first)});
                 const int price = static_cast<int>(good.price);
                 if (c_.economy.dwellings_want(it->first))
                     good.pool += price * bonus(merchant, kMarketeering) / 100;
@@ -362,11 +363,9 @@ void MerchantTrade::take_back(Merchant& merchant, bool staying) {
     const int number = number_of(merchant);
     for (Market& market : c_.economy.trading_markets()) {
         for (auto& [id, good] : market.goods) {
-            const auto mine = std::remove_if(good.sellers.begin(), good.sellers.end(),
-                                             [&](const Offer& o) { return o.seller == number; });
-            const int count = static_cast<int>(good.sellers.end() - mine);
-            good.sellers.erase(mine, good.sellers.end());
-            if (count > 0) merchant.cargo[id] += count;
+            for (const Offer& offer : good.sellers)
+                if (offer.seller == number) merchant.load_unit(id, offer.origin);
+            std::erase_if(good.sellers, [&](const Offer& o) { return o.seller == number; });
             good.buyers.erase(std::remove(good.buyers.begin(), good.buyers.end(), number),
                               good.buyers.end());
         }

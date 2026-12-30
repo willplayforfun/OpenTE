@@ -55,10 +55,11 @@ static void from_json(const nlohmann::json& j, MarketRef& m) {
     j.at(2).get_to(m.y);
 }
 
-static void to_json(nlohmann::json& j, const Offer& o) { j = {o.seller, o.owner}; }
+static void to_json(nlohmann::json& j, const Offer& o) { j = {o.seller, o.owner, o.origin}; }
 static void from_json(const nlohmann::json& j, Offer& o) {
     j.at(0).get_to(o.seller);
     j.at(1).get_to(o.owner);
+    j.at(2).get_to(o.origin);
 }
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Player, family, region, colour, money, number)
@@ -72,7 +73,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Destination, region, tile)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Stay, x, y, width, height, signpost)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Hop, market, signpost)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Merchant, name, owner, roster_index, transporter, abilities,
-                                   route, orders, via, cargo, guards, earnings,
+                                   route, orders, via, cargo, origins, guards, earnings,
                                    lifetime_earnings, offer, region, x, y, direction, frame,
                                    tile, inside, destination, crossing, crossing_ticks, path,
                                    next_point, speed, step_x, step_y, steps_left)
@@ -261,6 +262,30 @@ struct SaveCodec {
         j.at("revision").get_to(a.revision_);
     }
 
+    // --- Sales that score ---
+
+    /// Each cell as `[region, family, tag, local, imported, exported]`.
+    static json write_sales(const SalesRecord& record) {
+        json cells = json::array();
+        for (const auto& [key, cell] : record.cells())
+            cells.push_back({std::get<0>(key), std::get<1>(key), std::get<2>(key), cell[0],
+                             cell[1], cell[2]});
+        return cells;
+    }
+
+    static void read_sales(const json& j, const world::World& world, SalesRecord& record) {
+        std::map<SalesRecord::Key, SalesRecord::Cell> cells;
+        for (const json& entry : j) {
+            const int region = entry.at(0).get<int>();
+            require(in_world(world, region), "a sale is nowhere");
+            SalesRecord::Cell& cell =
+                cells[{region, entry.at(1).get<int>(), entry.at(2).get<int>()}];
+            for (std::size_t kind = 0; kind < cell.size(); ++kind)
+                entry.at(3 + kind).get_to(cell[kind]);
+        }
+        record.set_cells(std::move(cells));
+    }
+
     // --- Merchants and the bandits they meet ---
 
     static void read_merchants(const json& j, const data::DataRegistry& registry,
@@ -354,6 +379,7 @@ struct SaveCodec {
                 {"economy", write_economy(s.economy_)},
                 {"events", write_events(s.events_)},
                 {"merchants", s.merchants_},
+                {"sales", write_sales(s.sales_)},
                 {"trade_events", s.trade_events_},
                 {"bandit_force", s.encounters_.force_},
                 {"encounters", s.encounters_.pending_}};
@@ -401,6 +427,7 @@ struct SaveCodec {
         s->events_ = Events(registry, s->episode_id_);
         read_events(registry, j.at("events"), world, s->events_);
         read_merchants(j.at("merchants"), registry, world, s->merchants_);
+        read_sales(j.at("sales"), world, s->sales_);
         s->encounters_ = Encounters(registry, s->episode_id_);
         read_encounters(j.at("bandit_force"), j.at("encounters"), registry, *s, s->encounters_);
         j.at("trade_events").get_to(s->trade_events_);
@@ -480,6 +507,17 @@ const std::vector<SaveUpgrade>& save_upgrades() {
         {9,
          [](nlohmann::json& d) {
              for (auto& market : d["state"]["economy"]["markets"]) market["trades"] = 0;
+         }},
+        // To 11: scoring. Where the units about were made was not kept, so each
+        // is taken to be from where it is, and no sale had been counted.
+        {10,
+         [](nlohmann::json& d) {
+             for (auto& market : d["state"]["economy"]["markets"])
+                 for (auto& good : market["goods"])
+                     for (auto& offer : good["sellers"]) offer.push_back(market["region"]);
+             for (auto& merchant : d["state"]["merchants"])
+                 merchant["origins"] = nlohmann::json::object();
+             d["state"]["sales"] = nlohmann::json::array();
          }},
     };
     return upgrades;

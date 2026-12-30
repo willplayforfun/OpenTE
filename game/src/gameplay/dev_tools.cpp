@@ -63,6 +63,7 @@ void DevTools::render_main(const State& state) {
     if (ImGui::Button("Test advance pop-up...")) show_advance_ = true;
     if (ImGui::Button("Send a merchant...")) show_send_ = true;
     if (ImGui::Button("Start an event...")) show_events_ = true;
+    if (ImGui::Button("End the episode now")) on_end_episode();
     render_preferences(state);
     ImGui::Separator();
 

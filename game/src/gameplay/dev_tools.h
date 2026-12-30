@@ -44,6 +44,7 @@ public:
     std::function<void(float zoom)> on_zoom_selected;
     std::function<void(const std::string& building_id)> on_spawn_selected;
     std::function<void(const std::string& advance_id)> on_advance_preview;
+    std::function<void()> on_end_episode;
     /// Changes the preferences of the game being played.
     std::function<void(const sim::GamePreferences&)> on_preferences_changed;
 

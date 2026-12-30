@@ -9,6 +9,7 @@
 #include "data/registry.h"
 #include "render/font_cache.h"
 #include "render/sprite_cache.h"
+#include "sim/game_session.h"
 #include "ui/widget.h"
 
 namespace opente::gameplay {
@@ -26,7 +27,7 @@ public:
     /// or -1.
     int region_at(int x, int y) const;
     void render(SDL_Renderer* renderer, render::FontCache& fonts,
-                int canvas_w, int canvas_h);
+                const sim::GameSession& session, int canvas_w, int canvas_h);
 
 private:
     ui::Rect screen(int x, int y, int w, int h) const {
@@ -35,7 +36,10 @@ private:
     ui::Rect region_button(const data::EpisodeRegion& region) const;
     void render_panel(SDL_Renderer* renderer, const ui::Rect& panel);
     void render_victory(SDL_Renderer* renderer, render::FontCache& fonts);
-    void render_scores(SDL_Renderer* renderer, render::FontCache& fonts);
+    void render_scores(SDL_Renderer* renderer, render::FontCache& fonts,
+                       const sim::GameSession& session);
+    void render_rows(SDL_Renderer* renderer, render::BitmapFont* font,
+                     const sim::GameSession& session, const ui::Rect& panel);
 
     const data::DataRegistry* registry_;
     render::SpriteCache* sprites_;

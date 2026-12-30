@@ -48,8 +48,9 @@ from .tables.config import extract_config
 from .tables.episodes import extract_episodes
 from .tables.events import extract_events
 from .tables.guards import extract_guards
+from .tables.high_scores import extract_high_scores
 from .tables.json_io import write_json
-from .tables.strings import extract_ini_strings, extract_strings
+from .tables.strings import correct_victory_texts, extract_ini_strings, extract_strings
 from .tables.technologies import extract_technologies
 from .tables.transporters import extract_transporters
 
@@ -338,9 +339,14 @@ def run(game_dir: GameDirectory, output_dir: Path,
     text_root = parse_tree(text_data, text_footer)
     strings = extract_strings(text_data, text_root)
     strings.update(extract_ini_strings(game_dir.path / "Ini" / "DetailDialog[].ini"))
+    correct_victory_texts(strings)
     write_json(output_dir / "tables" / "strings.json", strings)
     table_entries.append(TableEntry(id="strings", file="tables/strings.json"))
     print(f"  {len(strings)} strings written")
+
+    high_scores = extract_high_scores(game_dir.path / "scores.{}")
+    write_json(output_dir / "tables" / "high_scores.json", high_scores)
+    table_entries.append(TableEntry(id="high_scores", file="tables/high_scores.json"))
 
     anim_data, anim_footer = load(game_dir.data_dir / "anim.{}")
     anims = extract_anims(anim_data, parse_tree(anim_data, anim_footer))

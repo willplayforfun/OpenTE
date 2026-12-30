@@ -10,6 +10,7 @@
 
 #include "core/paths.h"
 #include "gameplay/gameplay_scene.h"
+#include "ui/high_score_scene.h"
 #include "ui/main_menu_scene.h"
 #include "ui/new_game_scene.h"
 #include "ui/save_scene.h"
@@ -119,6 +120,9 @@ bool App::init(const std::filesystem::path& executable_path) {
     audio_.init(*registry_);
     save_store_ = std::make_unique<FolderSaveStore>(player_folder() / "saves");
     saves_.emplace(*save_store_);
+    // An online service, when there is one to hook up to, is chosen here.
+    high_scores_ = std::make_unique<LocalHighScores>(player_folder() / "scores.json",
+                                                     registry_->shipped_scores());
     settings_file_ = player_folder() / "settings.json";
     settings_ = read_settings(settings_file_);
     keys_.from_json(settings_.keys);
@@ -177,6 +181,14 @@ void App::change_scene() {
         else if (main_menu_->wants_resume()) show_game();
         else if (main_menu_->wants_load()) show_saves(false);
         else if (main_menu_->wants_save()) show_saves(true);
+        else if (main_menu_->wants_high_scores()) show_high_scores(false);
+    } else if (high_score_scene_) {
+        if (high_score_scene_->wants_continue()) {
+            session_->set_speed(0);  // PAUSE, which lifts the end of episode's pause
+            show_game();
+        } else if (high_score_scene_->wants_main_menu()) {
+            show_main_menu();
+        }
     } else if (save_scene_) {
         if (save_scene_->wants_close()) {
             show_main_menu();
@@ -199,6 +211,9 @@ void App::change_scene() {
         if (gameplay_scene_->take_quick_save()) quick_save();
         if (!dev_episode.empty()) {
             begin_game({dev_episode});
+        } else if (session_->take_game_over()) {
+            gameplay_scene_->suspend();
+            show_high_scores(true);
         } else if (gameplay_scene_->wants_main_menu()) {
             gameplay_scene_->suspend();
             show_main_menu();
@@ -209,8 +224,24 @@ void App::change_scene() {
 // The menu screens set a logical size and clear it when destroyed, so the old
 // one goes before the new one is made.
 
+void App::show_high_scores(bool game_over) {
+    std::optional<ui::HighScoreScene::Result> result;
+    if (game_over) {
+        const int family = session_->human().number;
+        result = ui::HighScoreScene::Result{session_->episode_id(), family,
+                                            session_->score_of(family).total()};
+    }
+    scene_manager_.set_scene(nullptr);
+    main_menu_.reset();
+    high_score_scene_ = std::make_unique<ui::HighScoreScene>(
+        renderer_, *registry_, audio_, keys_, *high_scores_, std::move(result));
+    audio_.play_menu_music();
+    scene_manager_.set_scene(high_score_scene_.get());
+}
+
 void App::show_main_menu() {
     scene_manager_.set_scene(nullptr);
+    high_score_scene_.reset();
     new_game_.reset();
     save_scene_.reset();
     main_menu_.reset();
@@ -321,7 +352,8 @@ void App::quick_save() {
 }
 
 void App::autosave(float dt) {
-    const bool playing = gameplay_scene_ && !main_menu_ && !new_game_ && !save_scene_;
+    const bool playing =
+        gameplay_scene_ && !main_menu_ && !new_game_ && !save_scene_ && !high_score_scene_;
     if (!playing || session_->paused()) return;
     autosave_clock_ += dt;
     if (autosave_clock_ < kAutosaveSeconds || !gameplay_scene_->can_save()) return;
@@ -332,6 +364,7 @@ void App::autosave(float dt) {
 
 void App::show_game() {
     scene_manager_.set_scene(nullptr);
+    high_score_scene_.reset();
     main_menu_.reset();
     audio_.stop_menu_music();
     scene_manager_.set_scene(gameplay_scene_.get());
@@ -363,6 +396,7 @@ App::~App() {
     new_game_.reset();
     main_menu_.reset();
     save_scene_.reset();
+    high_score_scene_.reset();
     gameplay_scene_.reset();
 
     if (ImGui::GetCurrentContext()) {  // not there if `init` failed

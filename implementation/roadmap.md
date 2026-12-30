@@ -22,8 +22,11 @@ the original 100%. Get behaviour from data, disassembly, game text or the
 owner, and ask before implementing anything not established. Existing spec
 text has contained invented rules.
 
-**Game flow** steps 1-4 are done (New Game screens, Resume, clock and calendar);
-see [game-flow-plan.md](game-flow-plan.md) for what remains.
+**Game flow** is done: New Game screens, Resume, clock and calendar, saving,
+scoring (`sim/score.*`, Episode Map score rows), the Game Over and High Scores
+screen and Continue Game ([game-flow-plan.md](game-flow-plan.md)). The owner has
+not yet checked scoring or the High Scores screen. The score table sits behind
+`core::HighScoreService`, so an online leaderboard can replace the local one.
 Game state lives in `sim::GameSession`; its `advance` is the tick loop.
 
 **Ownership flags** are in (headquarters and workshops, `MapRenderer::render_flags`;
@@ -63,7 +66,6 @@ windows; the simulation as a whole has not been checked in play.
 implemented and checked by the owner; see [ui.md](../spec/ui.md) "Map views".
 Left to do, each waiting on a feature that doesn't exist yet or on decoding:
 
-- Scores list and "Scores as of [date]" (needs opponents and scoring).
 - Right-click detail windows for buildings (markets open already).
 - Pressed-state text offset on the Episode Map's region names.
 
@@ -284,11 +286,12 @@ react.
 
 ## Stage 7 — Opponent AI
 
-- Stages 1-3 of [opponent-ai.md](../spec/opponent-ai.md) (AI players exist
-  -> AI merchant trade loops -> AI strategic building/research decisions).
-- This is the largest "clean design, no RE reference" stage — expect
-  significant iteration/tuning. Track AI tuning constants in the same
-  `tuning-log.md` used elsewhere.
+- [opponent-ai.md](../spec/opponent-ai.md), "Build order": a command interface
+  shared with future multiplayer, then several families in the simulation, then
+  the AI (trader, investor, personalities). Proposed; its "Open decisions" are
+  to be settled first.
+- A clean design, so expect significant iteration; judge it with headless
+  games.
 
 ## Stage 8 — Save/load, audio, polish
 

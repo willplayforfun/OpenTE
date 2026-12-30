@@ -118,7 +118,7 @@ void GameSession::advance(double real_ms) {
     animation_ms_ += real_ms;
     pending_ms_ += real_ms * speed_ / kNormalSpeed;
     // At most two ticks a frame, so a long frame slows the game down.
-    for (int i = 0; i < 2 && !clock_stopped() && pending_ms_ >= kTickMs; ++i) {
+    for (int i = 0; i < 2 && !paused_ && !clock_stopped() && pending_ms_ >= kTickMs; ++i) {
         pending_ms_ -= kTickMs;
         step();
     }
@@ -127,7 +127,7 @@ void GameSession::advance(double real_ms) {
     // Merchants move on their own, quicker beat, under the same limit.
     walk_ms_ = std::min(walk_ms_ + real_ms * speed_ / kNormalSpeed, 2 * kTickMs);
     const TravelMap map = travel_map();
-    while (!clock_stopped() && walk_ms_ >= kStepMs) {
+    while (!paused_ && !clock_stopped() && walk_ms_ >= kStepMs) {
         walk_ms_ -= kStepMs;
         for (Merchant& merchant : merchants_) travel_step(map, merchant);
     }
@@ -267,6 +267,9 @@ void GameSession::step() {
     economy_.tick(world_, technologies_, random_, tick_, &merchants, &events_);
     for (const auto& [family, coins] : economy_.take_payments())
         if (Player* player = find_player(family)) player->money += coins;
+    for (const Sale& sale : economy_.take_sales())
+        if (const Player* seller = find_player(sale.family))
+            sales_.record(*registry_, episode_id_, seller->region, sale);
     // The new year's events start before the running ones are counted down, so
     // one started now has already had a tick of its time.
     if (tick_ % ticks_per_year_ == 0) {
@@ -289,7 +292,32 @@ void GameSession::step() {
             bandits_about())
             encounters_.set_out(encounter_context(), static_cast<int>(i), random_);
     }
-    // Not yet here: game over after `endy`.
+    // The last year is played in full.
+    if (tick_ % ticks_per_year_ == 0 && year() - 1 == episode().end_year) {
+        game_over_ = true;
+        paused_ = true;
+    }
+}
+
+Score GameSession::score_of(int family) const {
+    std::vector<Contender> families;
+    for (const Player& player : players_)
+        families.push_back({player.number, player.region, player.money});
+    const auto found =
+        std::find_if(families.begin(), families.end(),
+                     [&](const Contender& c) { return c.number == family; });
+    if (found == families.end()) return {};
+    return sim::score_of({*registry_, episode_id_, world_, economy_, merchants_, families,
+                          sales_},
+                         *found);
+}
+
+void GameSession::end_episode() {
+    const long long years = episode().end_year - episode().start_year + 1;
+    const long long last = years * ticks_per_year_ - 1;
+    if (tick_ < last) tick_ = last;
+    pending_ms_ = kTickMs;
+    paused_ = false;
 }
 
 EventContext GameSession::event_context() {

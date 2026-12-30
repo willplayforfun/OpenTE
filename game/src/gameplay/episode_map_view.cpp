@@ -1,6 +1,7 @@
 #include "gameplay/episode_map_view.h"
 
 #include "ui/number_format.h"
+#include "ui/rank_title.h"
 #include "ui/scaling.h"
 #include "ui/text_layout.h"
 
@@ -39,7 +40,7 @@ int EpisodeMapView::region_at(int x, int y) const {
 }
 
 void EpisodeMapView::render(SDL_Renderer* renderer, render::FontCache& fonts,
-                            int canvas_w, int canvas_h) {
+                            const sim::GameSession& session, int canvas_w, int canvas_h) {
     origin_x_ = (canvas_w - ui::kBaseW) / 2;
     origin_y_ = (canvas_h - ui::kBaseH) / 2;
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
@@ -85,7 +86,7 @@ void EpisodeMapView::render(SDL_Renderer* renderer, render::FontCache& fonts,
               on_victory ? kWhite : kCaptionColor, true, 2);
 
     if (on_victory) render_victory(renderer, fonts);
-    if (on_scores) render_scores(renderer, fonts);
+    if (on_scores) render_scores(renderer, fonts, session);
 }
 
 /// The default "transparency" panel style: the map at half brightness under
@@ -109,13 +110,17 @@ void EpisodeMapView::render_victory(SDL_Renderer* renderer, render::FontCache& f
     ui::draw_paragraph(renderer, font, blurb, box, kWhite, 2);
 }
 
-/// Only the fixed texts so far. The date and every family's wealth, special and
-/// total points belong here too, once there are opponents and scoring.
-void EpisodeMapView::render_scores(SDL_Renderer* renderer, render::FontCache& fonts) {
+void EpisodeMapView::render_scores(SDL_Renderer* renderer, render::FontCache& fonts,
+                                   const sim::GameSession& session) {
     const ui::Rect panel = screen(kScoresPanel.x, kScoresPanel.y,
                                   kScoresPanel.w, kScoresPanel.h);
     render_panel(renderer, panel);
     render::BitmapFont* font = fonts.get("clea", 11);
+
+    std::string date = registry_->text("worl.labl.scor", "Scores as of [1 date]");
+    ui::replace_token(date, "[1 date]", ui::format_year(*registry_, session.year()));
+    ui::draw_line(renderer, font, date, {panel.x + 26, panel.y + 24, 505, 25}, kWhite, true, 2);
+    render_rows(renderer, font, session, panel);
 
     ui::draw_paragraph(renderer, font, registry_->text("worl.labl.wsco"),
                    {panel.x + 328, panel.y + 95, 198, 185}, kWhite, 2);
@@ -128,6 +133,44 @@ void EpisodeMapView::render_scores(SDL_Renderer* renderer, render::FontCache& fo
     std::string rank = registry_->text("worl.labl.rank");
     ui::replace_token(rank, "[1 score]", ui::format_number(it->second.rank * 100));
     ui::draw_line(renderer, font, rank, {panel.x + 22, panel.y + 528, 505, 25}, kWhite, true, 2);
+}
+
+/// A block for each family: its name and rank in its colour, then what it is
+/// worth, what it has scored specially and the sum.
+void EpisodeMapView::render_rows(SDL_Renderer* renderer, render::BitmapFont* font,
+                                 const sim::GameSession& session, const ui::Rect& panel) {
+    const auto it = registry_->episodes().find(episode_id_);
+    if (it == registry_->episodes().end()) return;
+
+    constexpr int kRowH = 113;
+    int y = panel.y + 64 + 31;
+    for (const sim::Player& player : session.players()) {
+        const sim::Score score = session.score_of(player.number);
+        const int x = panel.x + 14 + 4;
+
+        const bool human = player.number == session.human().number;
+        std::string name = registry_->text(human ? "worl.labl.pnam" : "worl.labl.name",
+                                           human ? "[1 name], [2 rank]  (Player)"
+                                                 : "[1 name], [2 rank]");
+        name = ui::fill_placeholders(
+            name, {player.family, ui::rank_title(*registry_, it->second, score.total())});
+        const std::array<int, 3> rgb =
+            registry_->map_color("pla" + std::to_string(player.colour));
+        const SDL_Color colour{static_cast<Uint8>(rgb[0]), static_cast<Uint8>(rgb[1]),
+                               static_cast<Uint8>(rgb[2]), 255};
+        ui::draw_line(renderer, font, name, {x + 8, y + 8, 293, 25}, colour, false, 2);
+
+        const auto row = [&](int dy, const char* key, const char* label, int value) {
+            ui::draw_line(renderer, font, registry_->text(key, label), {x + 8, y + dy, 153, 25},
+                          kWhite, false, 2);
+            ui::draw_line(renderer, font, ui::format_number(value), {x + 168, y + dy, 133, 25},
+                          kWhite, false, 2);
+        };
+        row(32, "worl.labl.weal", "Wealth:", score.wealth);
+        row(56, "worl.labl.spec", "Special:", score.special);
+        row(80, "worl.labl.tota", "Total:", score.total());
+        y += kRowH;
+    }
 }
 
 }  // namespace opente::gameplay

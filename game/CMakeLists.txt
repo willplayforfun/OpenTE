@@ -25,6 +25,7 @@ find_package(imgui CONFIG REQUIRED)
 
 # The game itself, without SDL, so that it can be run and tested headless.
 add_library(opente_sim STATIC
+    src/core/high_scores.cpp
     src/core/save_store.cpp
     src/core/settings.cpp
     src/data/registry.cpp
@@ -41,6 +42,7 @@ add_library(opente_sim STATIC
     src/sim/market_names.cpp
     src/sim/merchant.cpp
     src/sim/save_game.cpp
+    src/sim/score.cpp
     src/sim/starting_buildings.cpp
     src/sim/trading.cpp
     src/sim/travel.cpp
@@ -73,6 +75,7 @@ opente_test(save_test)
 opente_test(events_test)
 opente_test(combat_test)
 opente_test(market_test)
+opente_test(score_test)
 
 add_executable(opente
     src/main.cpp
@@ -125,6 +128,7 @@ add_executable(opente
     src/ui/combat_dialog.cpp
     src/ui/confirm_dialog.cpp
     src/ui/graduation_dialog.cpp
+    src/ui/high_score_scene.cpp
     src/ui/hud.cpp
     src/ui/main_menu_scene.cpp
     src/ui/manager.cpp

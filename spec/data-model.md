@@ -281,8 +281,9 @@ The largest/most structurally complex table. Per episode:
     "ticks_per_year": 25,
     "list_order": 5,
     "no_ai": false,
-    "victory_weight": 0,
-    "wealth_weight": 0,
+    "victory_weight": 10000.0,
+    "wealth_weight": 1.0,
+    "luxury_sales": null,
     "late_tick": 5000,
     "trade_ratio": 0.2,
     "late_trade_ratio": 0.3,
@@ -354,10 +355,22 @@ Fields used by the map views: `map_art` (Episode Map art name,
 likely and how strong a bandit encounter on the way is). Each map JSON's `special_points` lists its signposts
 (`id` = `suid`, `kind`, `culture`, `x`, `y`).
 
+Scoring fields: `victory_weight` and `wealth_weight` multiply the special points
+and wealth (1.0 if unset), `rank` defaults to 1000, and `luxury_sales` (`ep08`,
+`ep12`, `ep13`, else null) is `{made_in, markets: {region: [commodity]}}`, the
+goods whose sale scores by market region; with `made_in` set the list is under
+`""` and the unit must be made or sold in that region.
+
 ### `tables/strings.json` (from `text.{}` and `Ini/DetailDialog[].ini`)
 
 A flat map of dotted keys to text. Keys from the `.ini` file, which holds some
-window text, are `ini.<Section>.<key>`.
+window text, are `ini.<Section>.<key>`. The victory texts of `ep02`, `ep03`,
+`ep09` and `ep14` are rewritten to match how their population bonus is scored.
+
+### `tables/high_scores.json` (from `scores.{}`)
+
+`{episode: [{score, name, family}]}`, highest first: the High Scores table the
+game is installed with. `family` is the 1-based `play` record.
 
 ### `tables/anims.json` (from `anim.{}` `bldg`)
 

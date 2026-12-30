@@ -23,6 +23,7 @@
 #include "sim/preferences.h"
 #include "sim/random.h"
 #include "sim/route.h"
+#include "sim/score.h"
 #include "sim/trading.h"
 #include "world/world.h"
 
@@ -242,6 +243,16 @@ public:
     /// While set, the clock stands still: a question is on screen.
     void hold_clock(bool held) { held_ = held; }
 
+    // --- Scores and the end of the episode ---
+
+    /// What a family is worth and has scored, as things stand.
+    Score score_of(int family) const;
+    /// True once, when the last year has just ended. The game is left paused and
+    /// can be played on.
+    bool take_game_over() { return std::exchange(game_over_, false); }
+    /// Skips to the end of the last year. For the developer tools.
+    void end_episode();
+
     /// PAUSE toggles; picking a speed also resumes.
     void set_speed(int code);
     int speed() const { return speed_; }
@@ -302,6 +313,8 @@ private:
     std::vector<Merchant> merchants_;
     std::vector<Route> routes_;
     std::vector<TradeEvent> trade_events_;
+    SalesRecord sales_;
+    bool game_over_ = false;  // not yet taken
     std::size_t human_ = 0;
     Home home_;
 

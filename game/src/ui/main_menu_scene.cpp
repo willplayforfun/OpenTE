@@ -193,6 +193,8 @@ void MainMenuScene::activate(int idx) {
         wants_resume_ = true;
     } else if (id == "save") {
         wants_save_ = true;
+    } else if (id == "high") {
+        wants_high_scores_ = true;
     } else if (id == "opts") {
         options_.open();
         hovered_ = -1;
@@ -211,7 +213,7 @@ void MainMenuScene::activate(int idx) {
         pending_ = Pending::LoadGame;
         confirm_abandon();
     }
-    // tuto, high, cred: not yet implemented.
+    // tuto, cred: not yet implemented.
 }
 
 void MainMenuScene::confirm_abandon() {
