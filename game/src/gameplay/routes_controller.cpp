@@ -47,18 +47,21 @@ void take_one(std::map<std::string, int>& counts, const std::string& id) {
 RoutesController::RoutesController(SDL_Renderer* renderer, const data::DataRegistry& registry,
                                    sim::GameSession& session, render::SpriteCache& sprites,
                                    ui::UIManager& ui_manager, MessageStack& messages,
-                                   audio::AudioSystem& audio, const input::KeyBindings& keys)
+                                   audio::AudioSystem& audio, const input::KeyBindings& keys,
+                                   Tips& tips)
     : registry_(&registry),
       session_(&session),
       sprites_(&sprites),
       ui_manager_(&ui_manager),
       messages_(&messages),
       audio_(&audio),
+      tips_(&tips),
       dialog_(renderer, registry, audio, keys) {}
 
 void RoutesController::open_panel(int canvas_w, int canvas_h) {
     if (panel_) return;
     session_->refresh_markets();
+    if (session_->economy().markets().size() > 1) tips_->once("orou");
     auto panel = std::make_unique<ui::RoutePanel>(*registry_, *sprites_, *audio_);
     panel->on_new = [this] { leave_route([this] { start_new(); }); };
     panel->on_save = [this] { save(); };

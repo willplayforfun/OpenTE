@@ -96,6 +96,7 @@ void Advances::arrive(const std::string& id, State& state) {
         state.stage = Stage::Open;
         set_all(state, Standing::Free);
         came_into_use(id);
+        due_.push_back(id);
         events_.push_back({AdvanceEvent::Kind::Free, id});
         ++revision_;
         return;
@@ -105,6 +106,7 @@ void Advances::arrive(const std::string& id, State& state) {
     if (!everyone && eligible.size() != 1) return;
     state.stage = Stage::OnSale;
     state.holder = everyone ? 0 : eligible.front();
+    due_.push_back(id);
     if (everyone)
         set_all(state, Standing::ForSale);
     else

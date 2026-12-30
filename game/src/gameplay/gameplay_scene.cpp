@@ -56,11 +56,13 @@ GameplayScene::GameplayScene(SDL_Window* window,
       region_view_(registry, view_sprites_),
       episode_view_(registry, view_sprites_),
       messages_(registry, view_sprites_, audio),
+      tips_(registry, session, messages_),
       construction_(renderer, registry, session, view_sprites_, ui_manager_, messages_,
-                    audio),
+                    audio, tips_),
       advances_(registry, session, view_sprites_, ui_manager_, messages_, audio),
       merchants_(registry, session, view_sprites_, ui_manager_, messages_, audio),
-      routes_(renderer, registry, session, view_sprites_, ui_manager_, messages_, audio, keys),
+      routes_(renderer, registry, session, view_sprites_, ui_manager_, messages_, audio, keys,
+              tips_),
       windows_({registry, session, view_sprites_, messages_, audio}, ui_manager_),
       combat_(registry, session, view_sprites_, audio),
       graduation_(registry, session, view_sprites_, audio)
@@ -163,14 +165,17 @@ nlohmann::json GameplayScene::view_state() const {
             {"x", center.x},
             {"y", center.y},
             {"zoom", camera_.zoom},
-            {"told_of_leavers", told_of_leavers_},
-            {"shown_tips", construction_.shown_tips()}};
+            {"shown_tips", tips_.given()},
+            {"idle_merchants", tips_.idle_merchants()}};
 }
 
 void GameplayScene::restore_view(const nlohmann::json& view) {
     try {
-        told_of_leavers_ = view.value("told_of_leavers", told_of_leavers_);
-        construction_.set_shown_tips(view.value("shown_tips", std::set<std::string>{}));
+        std::set<std::string> given = view.value("shown_tips", std::set<std::string>{});
+        // Older saves kept the tip on people leaving by itself.
+        if (view.value("told_of_leavers", false)) given.insert("ldwe");
+        tips_.set_given(std::move(given));
+        tips_.set_idle_merchants(view.value("idle_merchants", std::set<int>{}));
 
         const int region = view.at("region").get<int>();
         if (region < 0 || region >= world_->region_count()) return;
@@ -229,7 +234,11 @@ void GameplayScene::announce_trade_events() {
                               true);
             continue;
         }
-        messages_.show_text(trade_event_message(*registry_, merchant, event), "tips");
+        // Impatience is a reminder, which the tips preference silences.
+        const bool impatient = event.kind == sim::TradeEvent::Kind::Impatient;
+        if (impatient && !session_->preferences().tips) continue;
+        messages_.show_text(trade_event_message(*registry_, merchant, event),
+                            impatient ? "warn" : "tips");
     }
 }
 
@@ -648,9 +657,11 @@ void GameplayScene::update(float dt) {
     construction_.update(dt);
     update_audio(dt);
     session_->hold_clock(question_open());
+    tips_.show_opening();  // before the clock first runs
     if (!construction_.is_active()) session_->advance(dt * 1000.0);
     announce_house_events();
     announce_events();
+    tips_.update();
     messages_.update(dt);
     advances_.update(dt);
     merchants_.update(dt);
@@ -676,10 +687,7 @@ void GameplayScene::announce_house_events() {
                               event.region, static_cast<float>(event.x),
                               static_cast<float>(event.y),
                               event.owner == 0 || event.owner == session_->human().number);
-        if (!event.built && !told_of_leavers_) {
-            told_of_leavers_ = true;
-            messages_.show("ldwe", "tips");
-        }
+        if (!event.built) tips_.once("ldwe");
     }
 }
 

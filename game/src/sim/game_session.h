@@ -229,6 +229,8 @@ public:
     /// Offers an advance the human family has alone to the others.
     void offer_advance(const std::string& id);
     std::vector<AdvanceEvent> take_advance_events() { return advances_.take_events(); }
+    /// See `Advances::take_due`.
+    std::vector<std::string> take_due_advances() { return advances_.take_due(); }
     /// The human family's first merchant with two abilities to choose between.
     /// The clock stands still until the choice is made.
     std::optional<int> graduating() const;

@@ -575,6 +575,12 @@ struct EconomyConfig {
     // The least demand, in coins a tick, shown as each level from 1 up.
     std::vector<float> demand_levels;
     int merchant_impatience_ticks = 0;
+    // Game play tips: how often a merchant with no route is pointed out, and
+    // the ticks after which the advice on pausing and on the victory conditions
+    // is given.
+    int no_route_reminder_ticks = 0;
+    int pause_tip_tick = 0;
+    int victory_tip_tick = 0;
     // The share of a transporter's cost lost when it is traded in.
     float transporter_depreciation = 0;
     // Ticks without new demand after which a good's running total is dropped.
@@ -595,6 +601,9 @@ struct EconomyConfig {
 
 inline void from_json(const nlohmann::json& j, EconomyConfig& c) {
     j.at("merchant_impatience_ticks").get_to(c.merchant_impatience_ticks);
+    j.at("no_route_reminder_ticks").get_to(c.no_route_reminder_ticks);
+    j.at("pause_tip_tick").get_to(c.pause_tip_tick);
+    j.at("victory_tip_tick").get_to(c.victory_tip_tick);
     j.at("transporter_depreciation").get_to(c.transporter_depreciation);
     j.at("price_step_away_from_base").get_to(c.price_step_away_from_base);
     j.at("price_step_toward_base").get_to(c.price_step_toward_base);

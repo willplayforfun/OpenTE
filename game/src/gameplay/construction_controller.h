@@ -4,7 +4,6 @@
 
 #include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -13,6 +12,7 @@
 #include "gameplay/construction_mode.h"
 #include "gameplay/message_stack.h"
 #include "gameplay/side_panel.h"
+#include "gameplay/tips.h"
 #include "render/anchored_sprite.h"
 #include "render/area_overlay.h"
 #include "render/camera.h"
@@ -36,7 +36,7 @@ public:
     ConstructionController(SDL_Renderer* renderer, const data::DataRegistry& registry,
                            sim::GameSession& session, render::SpriteCache& sprites,
                            ui::UIManager& ui_manager, MessageStack& messages,
-                           audio::AudioSystem& audio);
+                           audio::AudioSystem& audio, Tips& tips);
 
     // The menu holds callbacks to this object.
     ConstructionController(const ConstructionController&) = delete;
@@ -44,10 +44,6 @@ public:
 
     /// Switches to another region, abandoning any construction.
     void set_region(int region_index);
-    /// The one-time tips already given.
-    const std::set<std::string>& shown_tips() const { return shown_tips_; }
-    void set_shown_tips(std::set<std::string> tips) { shown_tips_ = std::move(tips); }
-
     /// Whether something is being placed. Time stands still while it is.
     bool is_active() const { return mode_.is_active(); }
 
@@ -122,7 +118,7 @@ private:
     ui::ConsSkin menu_skin_;
     std::map<std::string, ui::SkinSprite> path_pictures_;  // by path type
     ui::BuildMenu* build_menu_ = nullptr;  // owned by ui_manager_
-    std::set<std::string> shown_tips_;
+    Tips* tips_;
     unsigned shown_revision_ = 0;  // of the advances the menu lists
 
     ConstructionMode mode_;

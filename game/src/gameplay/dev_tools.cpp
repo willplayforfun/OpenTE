@@ -95,6 +95,7 @@ void DevTools::render_preferences(const State& state) {
     bool changed = ImGui::Checkbox("Combat", &preferences.combat);
     changed |= ImGui::Checkbox("Random events", &preferences.random_events);
     changed |= ImGui::Checkbox("Historical events", &preferences.historical_events);
+    changed |= ImGui::Checkbox("Game play tips", &preferences.tips);
     if (changed) on_preferences_changed(preferences);
 }
 

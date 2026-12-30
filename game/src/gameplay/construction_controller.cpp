@@ -40,14 +40,15 @@ ConstructionController::ConstructionController(SDL_Renderer* renderer,
                                                sim::GameSession& session,
                                                render::SpriteCache& sprites,
                                                ui::UIManager& ui_manager, MessageStack& messages,
-                                               audio::AudioSystem& audio)
+                                               audio::AudioSystem& audio, Tips& tips)
     : renderer_(renderer),
       registry_(&registry),
       session_(&session),
       sprites_(&sprites),
       ui_manager_(&ui_manager),
       messages_(&messages),
-      audio_(&audio) {
+      audio_(&audio),
+      tips_(&tips) {
     load_build_menu_skin();
     if (const data::SpriteEntry* marker = sprites.entry("ui.m_ui.cons.endp"))
         path_marker_ = render::load_anchored_sprite(renderer, registry.game_data_dir(), *marker);
@@ -234,12 +235,10 @@ void ConstructionController::on_item_selected(const std::string& id) {
         cursor_plan_.reset();
         mode_.enter_building(id);
 
-        // Tips for the player, each shown once per game.
         const auto type = registry_->buildings().find(id);
-        const char* tip = nullptr;
-        if (type != registry_->buildings().end() && type->second.type == "mark") tip = "bmar";
-        if (data::building_tag(id) == "dock") tip = "rivp";
-        if (tip && shown_tips_.insert(tip).second) messages_->show(tip, "tips");
+        if (type != registry_->buildings().end() && type->second.type == "mark")
+            tips_->once("bmar");
+        if (data::building_tag(id) == "dock") tips_->once("rivp");
     }
     sync_build_menu();
 }
@@ -287,6 +286,9 @@ void ConstructionController::apply(const ConstructionResult& result) {
     if (!result.is_path) {
         spent = sim::build(*session_, *registry_, region_index_, result.id, result.tx, result.ty,
                            owner);
+        const auto type = registry_->buildings().find(result.id);
+        if (spent && type != registry_->buildings().end() && type->second.type == "mark")
+            tips_->once("fmar");
     } else if (path_plan_) {
         spent = sim::lay_path(*session_, *registry_, region_index_, *path_plan_, owner);
         if (!spent) messages_->show("path");

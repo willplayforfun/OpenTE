@@ -107,6 +107,7 @@ add_executable(opente
     src/gameplay/routes_controller.cpp
     src/gameplay/signpost_window.cpp
     src/gameplay/terrain_view.cpp
+    src/gameplay/tips.cpp
     src/input/key_bindings.cpp
     src/render/anchored_sprite.cpp
     src/render/area_overlay.cpp

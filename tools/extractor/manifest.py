@@ -15,7 +15,7 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-FORMAT_VERSION = 17
+FORMAT_VERSION = 18
 
 # The game looks for its data under these names.
 DATA_DIR_NAME = "game_data"

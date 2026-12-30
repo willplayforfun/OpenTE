@@ -11,6 +11,7 @@
 #include "gameplay/message_stack.h"
 #include "gameplay/popup.h"
 #include "gameplay/side_panel.h"
+#include "gameplay/tips.h"
 #include "input/key_bindings.h"
 #include "render/sprite_cache.h"
 #include "sim/route.h"
@@ -27,7 +28,7 @@ public:
     RoutesController(SDL_Renderer* renderer, const data::DataRegistry& registry,
                      sim::GameSession& session, render::SpriteCache& sprites,
                      ui::UIManager& ui_manager, MessageStack& messages,
-                     audio::AudioSystem& audio, const input::KeyBindings& keys);
+                     audio::AudioSystem& audio, const input::KeyBindings& keys, Tips& tips);
 
     void open_panel(int canvas_w, int canvas_h) override;
     /// Keeps the route being written, to be taken up again.
@@ -82,6 +83,7 @@ private:
     ui::UIManager* ui_manager_;
     MessageStack* messages_;
     audio::AudioSystem* audio_;
+    Tips* tips_;
     ui::ConfirmDialog dialog_;
     std::function<void()> confirmed_;
     ui::RoutePanel* panel_ = nullptr;  // owned by ui_manager_

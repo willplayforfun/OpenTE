@@ -30,6 +30,7 @@
 #include "gameplay/routes_controller.h"
 #include "gameplay/side_panel.h"
 #include "gameplay/terrain_view.h"
+#include "gameplay/tips.h"
 #include "input/key_bindings.h"
 #include "render/anchored_sprite.h"
 #include "render/camera.h"
@@ -75,7 +76,7 @@ public:
     // --- Saved games ---
 
     /// What of the view is kept with a save: where the camera is, and which
-    /// one-time explanations have been given.
+    /// tips have been given.
     nlohmann::json view_state() const;
     /// Takes up a saved view. Anything missing or unfit is left as it is.
     void restore_view(const nlohmann::json& view);
@@ -176,7 +177,7 @@ private:
     void update_hint();
     /// Tells the audio where the view is and which markets are around it.
     void update_audio(float dt);
-    /// Sounds the houses that came and went, and explains the first loss.
+    /// Sounds the houses that came and went, and gives the tip on a loss.
     void announce_house_events();
     /// Tells the player of the events that have started and ended.
     void announce_events();
@@ -222,6 +223,7 @@ private:
     RegionMapView          region_view_;
     EpisodeMapView         episode_view_;
     MessageStack           messages_;
+    Tips                   tips_;
     ConstructionController construction_;
     AdvancesController     advances_;
     MerchantsController    merchants_;
@@ -247,7 +249,6 @@ private:
     int         ambient_region_  = -1;
     std::size_t ambient_markets_ = 0;
 
-    bool told_of_leavers_ = false;  // the first house lost has been explained
     bool wants_main_menu_ = false;
     bool wants_quick_save_ = false;
 };

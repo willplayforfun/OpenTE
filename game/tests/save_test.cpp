@@ -188,6 +188,10 @@ void test_versions() {
                                   {"random_events", false},
                                   {"historical_events", true}}}}),
           "the preferences of a version 6 save were not carried over");
+    json seven = {{"version", 7}, {"state", {{"preferences", {{"combat", false}}}}}};
+    sim::upgrade_save(seven, sim::save_upgrades(), 8);
+    check(seven["state"]["preferences"] == json({{"combat", false}, {"tips", true}}),
+          "a version 7 save did not gain tips");
     expect_error(Kind::Corrupted, "not JSON", [] { sim::decode_save("nonsense"); });
     expect_error(Kind::Corrupted, "not a save", [] { sim::decode_save("{}"); });
 }

@@ -7,6 +7,7 @@
 #include <array>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "data/registry.h"
@@ -79,6 +80,10 @@ public:
 
     /// The advances that have come into use since the last call.
     std::vector<std::string> take_arrivals();
+    /// The advances that have fallen due since the last call, on sale or free,
+    /// whether or not anyone has them yet. Those of the first day are not given.
+    /// Not saved: take them every frame.
+    std::vector<std::string> take_due() { return std::exchange(due_, {}); }
     /// What has happened since the last call, oldest first.
     std::vector<AdvanceEvent> take_events();
     /// Changes whenever any standing does.
@@ -113,6 +118,7 @@ private:
     std::vector<int> families_;
     int human_ = 0;
     std::vector<std::string> arrivals_;
+    std::vector<std::string> due_;
     std::vector<AdvanceEvent> events_;
     unsigned revision_ = 0;
 };
