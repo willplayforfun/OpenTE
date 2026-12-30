@@ -200,6 +200,27 @@ void test_versions() {
     sim::upgrade_save(nine, sim::save_upgrades(), 10);
     check(nine["state"]["economy"]["markets"][0]["trades"] == 0,
           "a version 9 save did not gain its markets' trades");
+    // Before scoring, units did not know where they were made.
+    json ten = {
+        {"version", 10},
+        {"state",
+         {{"economy",
+           {{"markets",
+             json::array({{{"region", 2},
+                           {"goods", {{"barl", {{"sellers", json::array({{1, 3}})}}}}}}})}}},
+          {"merchants", json::array({{{"region", 1}, {"cargo", {{"barl", 2}}}}})}}}};
+    sim::upgrade_save(ten, sim::save_upgrades(), 11);
+    check(ten["state"]["economy"]["markets"][0]["goods"]["barl"]["sellers"][0] == json({1, 3, 2}),
+          "a unit on offer did not gain its region");
+    check(ten["state"]["merchants"][0]["origins"].empty() && ten["state"]["sales"].empty(),
+          "a version 10 save did not gain its sales");
+    ten["state"]["merchants"][0]["origins"] = {{"barl", {4}}};
+    ten["state"]["sales"] = json::array({{0, 1, 0, 10, 20, 30}});
+    sim::upgrade_save(ten, sim::save_upgrades(), 12);
+    check(ten["state"]["merchants"][0] == json({{"region", 1}, {"cargo", {{"barl", {1, 4}}}}}),
+          "a version 11 save's cargo did not take up its origins");
+    check(ten["state"]["sales"][0] == json({0, 1, 0, 10, 20}),
+          "a version 11 save kept what left a region");
     expect_error(Kind::Corrupted, "not JSON", [] { sim::decode_save("nonsense"); });
     expect_error(Kind::Corrupted, "not a save", [] { sim::decode_save("{}"); });
 }
@@ -247,19 +268,13 @@ void test_library(const data::DataRegistry& registry) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 2) {
-        std::cerr << "usage: save_test <path to game_data>\n";
-        return 2;
-    }
-    const data::DataRegistry registry = data::DataRegistry::load(argv[1]);
-    test_versions();
-    test_library(registry);
-    test_abilities(registry);
-    for (const auto& [id, episode] : registry.episodes()) {
-        test_episode(registry, id);
-        if (failures) break;
-    }
-    if (failures) return 1;
-    std::cout << "All save tests passed.\n";
-    return 0;
+    return run_on_data(argc, argv, "save_test", [](const data::DataRegistry& registry) {
+        test_versions();
+        test_library(registry);
+        test_abilities(registry);
+        for (const auto& [id, episode] : registry.episodes()) {
+            test_episode(registry, id);
+            if (failures) break;
+        }
+    });
 }

@@ -1,16 +1,20 @@
-// Scores, the end of an episode and the High Scores table.
+// Checks scoring against the extracted game data:
+//
+//   score_test <path to game_data>
+//
+// Covers scores, the end of an episode and the High Scores table.
 
 #include <filesystem>
-#include <iostream>
+#include <set>
 
 #include "core/high_scores.h"
 #include "sim/save_game.h"
 #include "sim/score.h"
+#include "sim/trading.h"
 #include "support.h"
 
 using namespace opente;
 using test::check;
-using test::failures;
 
 namespace {
 
@@ -52,7 +56,7 @@ void test_scores_and_end(const data::DataRegistry& registry) {
           "the last year is not played in full");
 
     // Played on, it does not end again.
-    session->set_speed(0);
+    session->resume();
     for (int i = 0; i < 200; ++i) session->advance(sim::GameSession::kTickMs);
     check(!session->take_game_over(), "the game ends a second time");
 
@@ -83,38 +87,41 @@ void test_high_scores() {
     std::filesystem::remove(file);
 }
 
-/// A save from before scoring takes its units to be from where they are.
-void test_upgrade() {
-    using json = nlohmann::json;
-    json ten = {
-        {"version", 10},
-        {"state",
-         {{"economy",
-           {{"markets",
-             json::array({{{"region", 2},
-                           {"goods", {{"barl", {{"sellers", json::array({{1, 3}})}}}}}}})}}},
-          {"merchants", json::array({json::object()})}}}};
-    sim::upgrade_save(ten, sim::save_upgrades(), 11);
-    const json& state = ten["state"];
-    check(state["economy"]["markets"][0]["goods"]["barl"]["sellers"][0] == json({1, 3, 2}),
-          "a unit on offer did not gain its region");
-    check(state["merchants"][0]["origins"].empty() && state["sales"].empty(),
-          "a version 10 save did not gain its sales");
+/// A unit a merchant buys is still from where it was made, wherever the
+/// merchant takes it.
+void test_bought_unit(const data::DataRegistry& registry) {
+    auto session = sim::GameSession::start(registry, {"ep03", 0, 1, 11, {}});
+    if (!session) {
+        check(false, "ep03 does not start");
+        return;
+    }
+    const std::string good = registry.episode("ep03").commodities.begin()->first;
+    sim::Economy economy;
+    const std::set<std::string> technologies;
+    std::vector<sim::Merchant> merchants(1);
+    const std::vector<sim::Route> routes;
+    std::vector<sim::TradeEvent> events;
+    sim::MerchantTrade trade({.map = {session->world(), registry, session->episode_id()},
+                              .economy = economy,
+                              .technologies = technologies,
+                              .merchants = merchants,
+                              .routes = routes,
+                              .money = [](int, int) {},
+                              .events = events,
+                              .knows = [](const data::Transporter&) { return true; },
+                              .paid = [](int) {}});
+    constexpr int kBuyer = -1, kSeller = 1, kMadeIn = 1;
+    trade.traded(good, kBuyer, {kSeller, 0, kMadeIn}, 10);
+    check(merchants[0].cargo.take(good) == kMadeIn, "a bought unit forgot where it was made");
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 2) {
-        std::cerr << "usage: score_test <path to game_data>\n";
-        return 2;
-    }
-    const data::DataRegistry registry = data::DataRegistry::load(argv[1]);
-    test_sales(registry);
-    test_scores_and_end(registry);
-    test_high_scores();
-    test_upgrade();
-    if (failures) return 1;
-    std::cout << "All score tests passed.\n";
-    return 0;
+    return test::run_on_data(argc, argv, "score_test", [](const data::DataRegistry& registry) {
+        test_sales(registry);
+        test_scores_and_end(registry);
+        test_high_scores();
+        test_bought_unit(registry);
+    });
 }

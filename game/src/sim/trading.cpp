@@ -242,16 +242,16 @@ void MerchantTrade::sell(Market& market) {
         change_guards(merchant, market, order->stop);
 
         const int number = number_of(merchant);
-        for (auto it = merchant.cargo.begin(); it != merchant.cargo.end();) {
-            const auto found = market.goods.find(it->first);
-            const auto target = order->stop.cargo.find(it->first);
+        for (const auto& [id, held] : merchant.cargo.counts()) {
+            const auto found = market.goods.find(id);
+            if (found == market.goods.end()) continue;
+            const auto target = order->stop.cargo.find(id);
             const int keep = target == order->stop.cargo.end() ? 0 : target->second;
-            for (; found != market.goods.end() && it->second > keep; --it->second) {
+            for (int left = held; left > keep; --left) {
                 MarketGood& good = found->second;
-                good.sellers.push_back(
-                    {number, merchant.owner, merchant.take_origin(it->first)});
+                good.sellers.push_back({number, merchant.owner, merchant.cargo.take(id)});
                 const int price = static_cast<int>(good.price);
-                if (c_.economy.dwellings_want(it->first))
+                if (c_.economy.dwellings_want(id))
                     good.pool += price * bonus(merchant, kMarketeering) / 100;
                 if (merchant.has_ability(kPriceGouging)) {
                     // More money waiting for the good than units of it on offer.
@@ -263,7 +263,6 @@ void MerchantTrade::sell(Market& market) {
                         pay(merchant, price * bonus(merchant, kPriceGouging) / 100);
                 }
             }
-            it = it->second > 0 ? std::next(it) : merchant.cargo.erase(it);
         }
     }
 }
@@ -275,7 +274,7 @@ void MerchantTrade::buy(Market& market) {
         const int number = number_of(merchant);
         for (const auto& [id, target] : order->stop.cargo) {
             const auto found = market.goods.find(id);
-            const int wanted = target - (merchant.cargo.count(id) ? merchant.cargo.at(id) : 0);
+            const int wanted = target - merchant.cargo.count(id);
             if (found == market.goods.end() || wanted <= 0) continue;
             MarketGood& good = found->second;
             if (merchant.has_ability(kHonestReputation)) {
@@ -297,22 +296,18 @@ bool MerchantTrade::wants(const Market& market, int number, const std::string& c
     const Order* order = order_at(*merchant, market);
     if (!order) return false;
     const auto target = order->stop.cargo.find(commodity);
-    const auto held = merchant->cargo.find(commodity);
     return target != order->stop.cargo.end() &&
-           target->second > (held == merchant->cargo.end() ? 0 : held->second);
+           target->second > merchant->cargo.count(commodity);
 }
 
 void MerchantTrade::traded(const std::string& commodity, int buyer, const Offer& offer,
                            int price) {
     if (Merchant* seller = offer.seller < 0 ? trader(offer.seller) : nullptr) {
-        // Some merchants are paid extra for selling to other families.
+        // Some merchants are paid extra for some goods, whoever buys them.
+        const data::Commodity& good = c_.map.registry.commodity(commodity);
         int extra = 0;
-        const int buyers_family = buyer < 0 ? family_of(buyer) : 0;
-        if (offer.owner != 0 && buyers_family != offer.owner) {
-            const data::Commodity& good = c_.map.registry.commodity(commodity);
-            if (good.military) extra += bonus(*seller, kMilitaryKickbacks);
-            if (good.food) extra += bonus(*seller, kFamineRelief);
-        }
+        if (good.military) extra += bonus(*seller, kMilitaryKickbacks);
+        if (good.food) extra += bonus(*seller, kFamineRelief);
         const int paid = price + price * extra / 100;
         pay(*seller, paid);
         if (paid > 0)
@@ -322,26 +317,22 @@ void MerchantTrade::traded(const std::string& commodity, int buyer, const Offer&
         pay(*bought, -price);
         if (price > 0)
             c_.events.push_back({.kind = TradeEvent::Kind::Spent, .merchant = index_of(*bought)});
-        ++bought->cargo[commodity];
+        bought->cargo.add(commodity, offer.origin);
     }
 }
 
 bool MerchantTrade::complete(const Merchant& merchant, const Order& order) const {
     if (offered(merchant) > 0) return false;
     const Market* market = c_.economy.market_hub(*order.stop.market);
-    int held = 0;
-    for (const auto& [id, count] : merchant.cargo) {
-        held += count;
+    for (const auto& [id, count] : merchant.cargo.counts()) {
         const auto target = order.stop.cargo.find(id);
         if (count > (target == order.stop.cargo.end() ? 0 : target->second)) return false;
     }
-    for (const auto& [id, target] : order.stop.cargo) {
-        const auto found = merchant.cargo.find(id);
-        if ((found == merchant.cargo.end() ? 0 : found->second) < target) return false;
-    }
+    for (const auto& [id, target] : order.stop.cargo)
+        if (merchant.cargo.count(id) < target) return false;
     const auto* stats =
         c_.map.registry.transporter_stats(merchant.transporter, c_.map.episode);
-    if (stats && held > stats->capacity) return false;
+    if (stats && merchant.cargo.total() > stats->capacity) return false;
     if (!market) return true;
     if (!order.stop.transporter.empty() && order.stop.transporter != merchant.transporter &&
         has_depot(c_.map.registry, c_.map.episode, *market, order.stop.transporter))
@@ -364,7 +355,7 @@ void MerchantTrade::take_back(Merchant& merchant, bool staying) {
     for (Market& market : c_.economy.trading_markets()) {
         for (auto& [id, good] : market.goods) {
             for (const Offer& offer : good.sellers)
-                if (offer.seller == number) merchant.load_unit(id, offer.origin);
+                if (offer.seller == number) merchant.cargo.add(id, offer.origin);
             std::erase_if(good.sellers, [&](const Offer& o) { return o.seller == number; });
             good.buyers.erase(std::remove(good.buyers.begin(), good.buyers.end(), number),
                               good.buyers.end());
@@ -375,19 +366,14 @@ void MerchantTrade::take_back(Merchant& merchant, bool staying) {
     const auto* stats =
         c_.map.registry.transporter_stats(merchant.transporter, c_.map.episode);
     if (!stats) return;
-    int excess = -stats->capacity;
-    for (const auto& [id, count] : merchant.cargo) excess += count;
-    while (excess > 0) {
-        auto cheapest = merchant.cargo.end();
-        for (auto it = merchant.cargo.begin(); it != merchant.cargo.end(); ++it)
-            if (cheapest == merchant.cargo.end() ||
-                c_.map.registry.commodity(it->first).base_price <
-                    c_.map.registry.commodity(cheapest->first).base_price)
-                cheapest = it;
-        const int dropped = std::min(excess, cheapest->second);
-        cheapest->second -= dropped;
-        excess -= dropped;
-        if (cheapest->second <= 0) merchant.cargo.erase(cheapest);
+    const auto cheaper = [&](const auto& a, const auto& b) {
+        return c_.map.registry.commodity(a.first).base_price <
+               c_.map.registry.commodity(b.first).base_price;
+    };
+    for (int excess = merchant.cargo.total() - stats->capacity; excess > 0; --excess) {
+        const Cargo::Units& units = merchant.cargo.units();
+        const std::string cheapest = std::min_element(units.begin(), units.end(), cheaper)->first;
+        merchant.cargo.take(cheapest);
     }
 }
 

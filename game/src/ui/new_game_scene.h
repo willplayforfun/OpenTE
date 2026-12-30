@@ -16,8 +16,10 @@
 #include "render/sprite_cache.h"
 #include "render/texture.h"
 #include "sim/game_session.h"
-#include "ui/hold_repeat.h"
+#include "ui/menu_mouse.h"
+#include "ui/menu_widgets.h"
 #include "ui/option_list.h"
+#include "ui/scroll_list.h"
 #include "ui/widget.h"
 
 namespace opente::ui {
@@ -49,14 +51,13 @@ private:
     enum class Part {
         None, Row, Up, Down, Cancel, Info, Select, Begin, Family, Colour, Options
     };
-    struct Hit {
-        Part part = Part::None;
-        int index = 0;
-        bool operator==(const Hit&) const = default;
-    };
+    using Hit = MenuHit<Part>;
 
     Hit hit(int x, int y) const;
     void activate(const Hit& target);
+    /// What a click does: two on the selected episode are the same as Select.
+    void click(const Hit& target, int clicks);
+    const std::string& selected_id() const;
     const data::Episode& selected_episode() const;
     Rect family_label(int index) const;
     void render_episodes();
@@ -65,7 +66,7 @@ private:
     void render_options();
     /// Shows or hides the panel of the game's options.
     void show_options(bool show);
-    void render_button(const std::string& label, const Rect& box, int align, Part part);
+    void render_button(const std::string& label, const Rect& box, TextAlign align, Part part);
 
     SDL_Renderer* renderer_;
     const data::DataRegistry* registry_;
@@ -85,17 +86,11 @@ private:
 
     std::vector<std::string> episodes_;  // ids, in list order
     Screen screen_ = Screen::Episodes;
-    int selected_ = 0;
-    int first_row_ = 0;
+    ScrollList list_;
     int family_ = 0;
     int colour_ = 1;
 
-    /// Whether pressing and releasing a part makes the button sounds.
-    static bool is_button(Part part);
-
-    Hit hovered_;
-    Hit pressed_;
-    HoldRepeat repeat_;  // of a held list arrow
+    MenuMouse<Part> mouse_{Part::Info};  // Info shows on hover, and clicks quietly
     bool wants_cancel_ = false;
     std::optional<sim::NewGameSettings> chosen_;
 };

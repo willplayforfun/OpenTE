@@ -145,7 +145,7 @@ ui::RosterRow MerchantsController::roster_row(int index) const {
     // What is on offer first, then what is held.
     row.cargo = goods(sim::goods_on_offer(session_->economy(), index));
     for (ui::RouteIcon& unit : row.cargo) unit.mark = ui::GoodMark::Selling;
-    const std::vector<ui::RouteIcon> held = goods(merchant.cargo);
+    const std::vector<ui::RouteIcon> held = goods(merchant.cargo.counts());
     row.cargo.insert(row.cargo.end(), held.begin(), held.end());
     for (const std::string& id : merchant.guards)
         row.guards.push_back({id, "ui.d_ui.guar." + id, registry_->guard(id).combat.name});

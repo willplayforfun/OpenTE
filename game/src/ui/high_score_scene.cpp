@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "render/font.h"
+#include "ui/episode_list.h"
 #include "ui/number_format.h"
 #include "ui/palette.h"
 #include "ui/rank_title.h"
@@ -14,11 +15,7 @@ namespace opente::ui {
 
 namespace {
 
-constexpr Rect kList = {640, 100, 369, 528};
-constexpr int kRowH = 66;
-constexpr int kRows = kList.h / kRowH;
 constexpr Rect kUp = {785, 60, 78, 27};
-constexpr Rect kDown = {786, 641, 76, 26};
 
 constexpr Rect kMainMenu = {640, 679, 369, 25};
 // At game over, with Continue Game beside it.
@@ -45,20 +42,6 @@ constexpr Rect kNameField = {5, 55, 487, 26};
 constexpr int kNameRowW = 353;
 constexpr int kMaxNameLength = 40;
 
-enum Align { kLeft, kCentre, kRight };
-
-/// One line of text against the left, middle or right of `box`, shadowed 2px.
-void line(SDL_Renderer* renderer, render::BitmapFont* font, const std::string& text,
-          const Rect& box, SDL_Color color, int align) {
-    if (!font) return;
-    Rect at = box;
-    if (align == kRight) {
-        at.w = font->measure_text(text.c_str());
-        at.x = box.x + box.w - at.w - 2;
-    }
-    draw_line(renderer, font, text, at, color, align == kCentre, 2);
-}
-
 }  // namespace
 
 HighScoreScene::HighScoreScene(SDL_Renderer* renderer, const data::DataRegistry& registry,
@@ -70,7 +53,8 @@ HighScoreScene::HighScoreScene(SDL_Renderer* renderer, const data::DataRegistry&
       keys_(&keys),
       scores_(&scores),
       sprites_(renderer, registry),
-      result_(std::move(result)) {
+      result_(std::move(result)),
+      list_(episode_list(kUp)) {
     SDL_RenderSetLogicalSize(renderer_, kBaseW, kBaseH);
     fonts_.init(renderer_, registry.game_data_dir() / "fonts");
 
@@ -81,17 +65,15 @@ HighScoreScene::HighScoreScene(SDL_Renderer* renderer, const data::DataRegistry&
     std::erase_if(episodes_, [&](const std::string& id) {
         return registry_->episodes().count(id) == 0;
     });
-    std::stable_sort(episodes_.begin(), episodes_.end(),
-                     [&](const std::string& a, const std::string& b) {
-                         return registry_->episodes().at(a).list_order <
-                                registry_->episodes().at(b).list_order;
-                     });
+    sort_by_list_order(registry, episodes_);
+    list_.set_count(static_cast<int>(episodes_.size()));
+    if (!episodes_.empty()) list_.select(0);
 
     if (!result_) return;
     const auto found = std::find(episodes_.begin(), episodes_.end(), result_->episode_id);
     if (found != episodes_.end()) {
-        selected_ = static_cast<int>(found - episodes_.begin());
-        first_row_ = std::clamp(selected_ - kRows / 2, 0, last_first_row());
+        list_.select(static_cast<int>(found - episodes_.begin()));
+        list_.reveal(list_.selected());
     }
     place_ = scores_->place(result_->episode_id, result_->score);
     if (const std::optional<std::string> known = scores_->player_name())
@@ -106,23 +88,22 @@ HighScoreScene::~HighScoreScene() {
     SDL_RenderSetLogicalSize(renderer_, 0, 0);
 }
 
-int HighScoreScene::last_first_row() const {
-    return std::max(static_cast<int>(episodes_.size()) - kRows, 0);
+std::string HighScoreScene::selected_id() const {
+    if (list_.selected() < 0) return "";
+    return episodes_[static_cast<std::size_t>(list_.selected())];
 }
 
 HighScoreScene::Hit HighScoreScene::hit(int x, int y) const {
-    if (first_row_ > 0 && kUp.contains(x, y)) return {Part::Up};
-    if (first_row_ < last_first_row() && kDown.contains(x, y)) return {Part::Down};
+    if (list_.on_up(x, y)) return {Part::Up};
+    if (list_.on_down(x, y)) return {Part::Down};
     if (!result_) {
         if (kMainMenu.contains(x, y)) return {Part::MainMenu};
     } else {
         if (kMainMenuHalf.contains(x, y)) return {Part::MainMenu};
         if (kContinue.contains(x, y)) return {Part::Continue};
     }
-    if (kList.contains(x, y)) {
-        const int row = first_row_ + (y - kList.y) / kRowH;
-        if (row < static_cast<int>(episodes_.size())) return {Part::Row, row};
-    }
+    const int row = list_.row_at(x, y);
+    if (row >= 0) return {Part::Row, row};
     return {};
 }
 
@@ -138,9 +119,9 @@ void HighScoreScene::leave(bool to_game) {
 
 void HighScoreScene::activate(const Hit& target) {
     switch (target.part) {
-    case Part::Row: selected_ = target.index; break;
-    case Part::Up: --first_row_; break;
-    case Part::Down: ++first_row_; break;
+    case Part::Row: list_.select(target.index); break;
+    case Part::Up: list_.scroll(-1); break;
+    case Part::Down: list_.scroll(1); break;
     case Part::MainMenu:
         audio_->play(audio::Cue::MenuClick);
         leave(false);
@@ -189,32 +170,10 @@ bool HighScoreScene::handle_event(const SDL_Event& event) {
     case SDL_TEXTINPUT:
         if (naming()) type(event);
         break;
-    case SDL_MOUSEMOTION:
-        hovered_ = hit(event.motion.x, event.motion.y);
-        break;
-    case SDL_MOUSEBUTTONDOWN:
-        if (event.button.button == SDL_BUTTON_LEFT) {
-            pressed_ = hit(event.button.x, event.button.y);
-            if (pressed_.part != Part::None) audio_->button_down();
-            if (pressed_.part == Part::Up || pressed_.part == Part::Down) {
-                activate(pressed_);  // the list's arrows act at once
-                repeat_.start();
-            }
-        }
-        break;
-    case SDL_MOUSEBUTTONUP:
-        if (event.button.button == SDL_BUTTON_LEFT) {
-            const Hit target = hit(event.button.x, event.button.y);
-            const bool arrow = pressed_.part == Part::Up || pressed_.part == Part::Down;
-            if (target == pressed_ && target.part != Part::None) {
-                audio_->button_up();
-                if (!arrow) activate(target);
-            }
-            pressed_ = {};
-            hovered_ = hit(event.button.x, event.button.y);
-        }
-        break;
     default:
+        mouse_.handle_event(
+            event, *audio_, [this](int x, int y) { return hit(x, y); },
+            [this](const Hit& target, int) { activate(target); });
         break;
     }
     return false;
@@ -222,42 +181,33 @@ bool HighScoreScene::handle_event(const SDL_Event& event) {
 
 void HighScoreScene::update(float dt) {
     scores_->poll();
-    const bool arrow = pressed_.part == Part::Up || pressed_.part == Part::Down;
-    // `hovered_` is as of the last movement, so the ends of the list are checked too.
-    const bool at_end = pressed_.part == Part::Up ? first_row_ <= 0
-                                                  : first_row_ >= last_first_row();
-    if (!arrow || !(hovered_ == pressed_) || at_end || !repeat_.due(dt)) return;
-    audio_->button_down();
-    activate(pressed_);
+    mouse_.update(dt, *audio_, list_.can_scroll(mouse_.held(Part::Up) ? -1 : 1),
+                  [this](const Hit& target, int) { activate(target); });
 }
 
 void HighScoreScene::render() {
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
     SDL_RenderClear(renderer_);
 
-    const std::string art =
-        episodes_.empty()
-            ? std::string("ep01")
-            : registry_->episodes().at(episodes_[static_cast<std::size_t>(selected_)]).map_art;
+    const std::string art = episodes_.empty()
+                                ? std::string("ep01")
+                                : registry_->episodes().at(selected_id()).map_art;
     blit(renderer_, sprites_, "ui.a_ui.wmap." + art + ".dark", 0, 0);
     dim(renderer_, kFrame);
     blit(renderer_, sprites_, "ui.a_ui.wmap.fram", kFrame.x, kFrame.y);
 
-    line(renderer_, fonts_.get("seri", 24), registry_->text("high.labl.titl", "High Scores:"),
-         kTitle, kMenuGold, kCentre);
+    draw_aligned_line(renderer_, fonts_.get("seri", 24),
+                      registry_->text("high.labl.titl", "High Scores:"), kTitle, kMenuGold,
+                      TextAlign::Centre);
     render_scores();
     if (result_) render_game_over();
     render_episodes();
 
-    if (!result_) {
-        render_button(registry_->text("high.labl.exit", "Main Menu"), kMainMenu, kCentre,
-                      Part::MainMenu);
-    } else {
-        render_button(registry_->text("high.labl.exit", "Main Menu"), kMainMenuHalf, kCentre,
-                      Part::MainMenu);
-        render_button(registry_->text("high.labl.resu", "Continue Game"), kContinue, kCentre,
+    render_button(registry_->text("high.labl.exit", "Main Menu"),
+                  result_ ? kMainMenuHalf : kMainMenu, Part::MainMenu);
+    if (result_)
+        render_button(registry_->text("high.labl.resu", "Continue Game"), kContinue,
                       Part::Continue);
-    }
 }
 
 void HighScoreScene::render_row(int y, int number, const core::HighScore& entry,
@@ -265,24 +215,24 @@ void HighScoreScene::render_row(int y, int number, const core::HighScore& entry,
     const auto at = [&](int x, int dy, int w, int h) {
         return Rect{kScores.x + x, y + dy, w, h};
     };
-    line(renderer_, fonts_.get("seri", 24), std::to_string(number) + ".", at(3, 9, 50, 32),
-         kMenuGold, kCentre);
-    line(renderer_, fonts_.get("seri", 18), entry.name, at(56, 0, kNameRowW, 33), kMenuGold,
-         kLeft);
+    const auto line = [&](const char* face, int size, const std::string& text, const Rect& box,
+                          TextAlign align) {
+        draw_aligned_line(renderer_, fonts_.get(face, size), text, box, kMenuGold, align);
+    };
+    line("seri", 24, std::to_string(number) + ".", at(3, 9, 50, 32), TextAlign::Centre);
+    line("seri", 18, entry.name, at(56, 0, kNameRowW, 33), TextAlign::Left);
     const int family = entry.family - 1;
     if (family >= 0 && family < static_cast<int>(episode.players.size()))
-        line(renderer_, fonts_.get("seri", 9),
-             episode.players[static_cast<std::size_t>(family)].family, at(56, 32, 177, 18),
-             kMenuGold, kLeft);
-    line(renderer_, fonts_.get("clea", 14), format_number(entry.score), at(408, 0, 97, 30),
-         kMenuGold, kRight);
-    line(renderer_, fonts_.get("seri", 11), rank_title(*registry_, episode, entry.score),
-         at(232, 30, 273, 20), kMenuGold, kRight);
+        line("seri", 9, episode.players[static_cast<std::size_t>(family)].family,
+             at(56, 32, 177, 18), TextAlign::Left);
+    line("clea", 14, format_number(entry.score), at(408, 0, 97, 30), TextAlign::Right);
+    line("seri", 11, rank_title(*registry_, episode, entry.score), at(232, 30, 273, 20),
+         TextAlign::Right);
 }
 
 void HighScoreScene::render_scores() {
     if (episodes_.empty()) return;
-    const std::string& id = episodes_[static_cast<std::size_t>(selected_)];
+    const std::string id = selected_id();
     const data::Episode& episode = registry_->episodes().at(id);
     std::vector<core::HighScore> entries = scores_->top(id);
     // The new score stands in its place while its name is typed.
@@ -304,72 +254,42 @@ void HighScoreScene::render_game_over() {
     const int top = kGameOver.y + (asking ? 0 : kNameBox.h / 2);
     const auto at = [&](const Rect& r) { return shifted(r, kGameOver.x, top); };
 
-    line(renderer_, fonts_.get("seri", 18), registry_->text("high.labl.gola", "Game Over"),
-         at(kGameOverTitle), kWhite, kCentre);
+    const auto line = [&](int size, const std::string& text, const Rect& box, SDL_Color color) {
+        draw_aligned_line(renderer_, fonts_.get("seri", size), text, box, color,
+                          TextAlign::Centre);
+    };
+    line(18, registry_->text("high.labl.gola", "Game Over"), at(kGameOverTitle), kWhite);
     const std::string score = fill_placeholders(
         registry_->text("high.labl.got1", "With a score of [1:score], you begin a career as a:"),
         {format_number(result_->score)});
-    line(renderer_, fonts_.get("seri", 10), score, at(kWithScore), kMenuGold, kCentre);
-    line(renderer_, fonts_.get("seri", 11), rank_title(*registry_, episode, result_->score),
-         at(kCareer), kMenuGold, kCentre);
+    line(10, score, at(kWithScore), kMenuGold);
+    line(11, rank_title(*registry_, episode, result_->score), at(kCareer), kMenuGold);
     if (!asking) return;
 
     const auto in_box = [&](const Rect& r) {
         return at(shifted(r, kNameBox.x, kNameBox.y));
     };
-    line(renderer_, fonts_.get("seri", 12), registry_->text("high.labl.hst1", "High Score!"),
-         in_box(kHighScore), kWhite, kCentre);
-    line(renderer_, fonts_.get("seri", 10),
-         registry_->text("high.labl.hst2", "Please enter your name for the records:"),
-         in_box(kEnterName), kMenuGold, kCentre);
+    line(12, registry_->text("high.labl.hst1", "High Score!"), in_box(kHighScore), kWhite);
+    line(10, registry_->text("high.labl.hst2", "Please enter your name for the records:"),
+         in_box(kEnterName), kMenuGold);
     const Rect field = in_box(kNameField);
-    const SDL_Rect edge = field.to_sdl();
-    SDL_SetRenderDrawColor(renderer_, kMenuGold.r, kMenuGold.g, kMenuGold.b, 255);
-    SDL_RenderDrawRect(renderer_, &edge);
-    line(renderer_, fonts_.get("seri", 14), name_ + "|",
-         {field.x + 8, field.y, field.w - 16, field.h}, kMenuGold, kLeft);
+    draw_outline(renderer_, field, kMenuGold);
+    draw_aligned_line(renderer_, fonts_.get("seri", 14), name_ + "|",
+                      {field.x + 8, field.y, field.w - 16, field.h}, kMenuGold,
+                      TextAlign::Left);
 }
 
 void HighScoreScene::render_episodes() {
-    const int count = static_cast<int>(episodes_.size());
-    for (int i = first_row_; i < std::min(first_row_ + kRows, count); ++i) {
-        const data::Episode& episode =
-            registry_->episodes().at(episodes_[static_cast<std::size_t>(i)]);
-        const int y = kList.y + (i - first_row_) * kRowH;
-        if (i == selected_) {
-            const SDL_Rect row{kList.x, y, kList.w, kRowH};
-            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
-            SDL_RenderFillRect(renderer_, &row);
-            SDL_SetRenderDrawColor(renderer_, kMenuGold.r, kMenuGold.g, kMenuGold.b, 255);
-            for (int inset = 0; inset < 2; ++inset) {
-                const SDL_Rect outline{row.x + inset, row.y + inset, row.w - 2 * inset,
-                                       row.h - 2 * inset};
-                SDL_RenderDrawRect(renderer_, &outline);
-            }
-        }
-        line(renderer_, fonts_.get("seri", 14), episode.name, {kList.x + 8, y + 9, 337, 20},
-             kMenuGold, kCentre);
-        line(renderer_, fonts_.get("sans", 10), episode.desc, {kList.x + 8, y + 30, 337, 20},
-             kMenuGold, kCentre);
-    }
-
-    if (first_row_ > 0)
-        blit_frame(renderer_, sprites_, "ui.a_ui.main.stup", pressed_.part == Part::Up, kUp);
-    if (first_row_ < last_first_row())
-        blit_frame(renderer_, sprites_, "ui.a_ui.main.stdn", pressed_.part == Part::Down, kDown);
+    list_.render(renderer_, sprites_, mouse_.held(Part::Up), mouse_.held(Part::Down),
+                 [this](int i, const Rect& row) {
+                     const std::string& id = episodes_[static_cast<std::size_t>(i)];
+                     draw_episode_row(renderer_, fonts_, registry_->episodes().at(id), row);
+                 });
 }
 
-void HighScoreScene::render_button(const std::string& label, const Rect& box, int align,
-                                   Part part) {
-    render::BitmapFont* font = fonts_.get("seri", 14);
-    if (!font) return;
-    Rect at = box;
-    if (pressed_.part == part) {
-        ++at.x;
-        ++at.y;
-    }
-    const bool lit = hovered_.part == part || pressed_.part == part;
-    line(renderer_, font, label, at, lit ? kWhite : kMenuGold, align);
+void HighScoreScene::render_button(const std::string& label, const Rect& box, Part part) {
+    draw_text_button(renderer_, fonts_.get("seri", 14), label, box, TextAlign::Centre,
+                     mouse_.over(part), mouse_.held(part));
 }
 
 }  // namespace opente::ui

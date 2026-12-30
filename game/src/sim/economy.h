@@ -165,9 +165,13 @@ public:
 
     /// Oldest first.
     const std::vector<Market>& markets() const { return markets_; }
-    /// How busy a market is beside the others, 1 being the average: three parts
-    /// its trades to one part the demand its goods have gathered.
-    float activity(const Market& market) const;
+    /// How busy each market is beside the others, 1 being the average, in the
+    /// order of `markets()`: three parts its trades to one part the demand its
+    /// goods have gathered.
+    std::vector<float> activities() const;
+    /// A good's price averaged over every market, those without it counting
+    /// nothing.
+    double mean_price(const std::string& commodity) const;
     /// What each family has gained or paid since the last call.
     std::map<int, int> take_payments();
     /// The sales by families to others since this was last asked.

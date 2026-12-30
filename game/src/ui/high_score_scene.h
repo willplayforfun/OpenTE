@@ -13,7 +13,9 @@
 #include "input/key_bindings.h"
 #include "render/font_cache.h"
 #include "render/sprite_cache.h"
-#include "ui/hold_repeat.h"
+#include "ui/menu_mouse.h"
+#include "ui/menu_widgets.h"
+#include "ui/scroll_list.h"
 #include "ui/widget.h"
 
 namespace opente::ui {
@@ -47,11 +49,7 @@ public:
 
 private:
     enum class Part { None, Row, Up, Down, MainMenu, Continue };
-    struct Hit {
-        Part part = Part::None;
-        int index = 0;
-        bool operator==(const Hit&) const = default;
-    };
+    using Hit = MenuHit<Part>;
 
     Hit hit(int x, int y) const;
     void activate(const Hit& target);
@@ -60,14 +58,15 @@ private:
     void type(const SDL_Event& event);
     /// Whether the player is asked for a name.
     bool naming() const { return place_.has_value() && asks_name_; }
-    int last_first_row() const;
+    /// The id of the episode whose scores show, "" if there is none.
+    std::string selected_id() const;
 
     void render_scores();
     void render_row(int y, int number, const core::HighScore& entry,
                     const data::Episode& episode);
     void render_game_over();
     void render_episodes();
-    void render_button(const std::string& label, const Rect& box, int align, Part part);
+    void render_button(const std::string& label, const Rect& box, Part part);
 
     SDL_Renderer* renderer_;
     const data::DataRegistry* registry_;
@@ -83,12 +82,9 @@ private:
     std::string name_;
 
     std::vector<std::string> episodes_;  // ids, in list order
-    int selected_ = 0;
-    int first_row_ = 0;
+    ScrollList list_;
 
-    Hit hovered_;
-    Hit pressed_;
-    HoldRepeat repeat_;  // of a held list arrow
+    MenuMouse<Part> mouse_;
 
     bool wants_main_menu_ = false;
     bool wants_continue_ = false;

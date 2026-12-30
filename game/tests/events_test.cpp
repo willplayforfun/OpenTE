@@ -6,7 +6,6 @@
 // checks what it does, then plays on for many years and tallies what happened
 // by itself.
 
-#include <filesystem>
 #include <iostream>
 #include <map>
 #include <set>
@@ -136,16 +135,7 @@ void test_turned_off(const data::DataRegistry& registry, const std::string& id) 
     check(!session->take_event_notices().empty(), id + ": no events once turned on again");
 }
 
-}  // namespace
-
-int main(int argc, char* argv[]) {
-    if (argc != 2) {
-        std::cerr << "usage: events_test <path to game_data>\n";
-        return 2;
-    }
-    const data::DataRegistry registry =
-        data::DataRegistry::load(std::filesystem::path(argv[1]));
-
+void test_all(const data::DataRegistry& registry) {
     std::map<std::string, int> tally;
     for (const auto& [id, episode] : registry.episodes()) soak(registry, id, tally);
     test_turned_off(registry, "ep06");
@@ -166,7 +156,10 @@ int main(int argc, char* argv[]) {
         std::cout << type << ": tried in " << where << ", " << tally[type]
                   << " by themselves\n";
     }
+}
 
-    std::cout << (failures ? "FAILED" : "OK") << '\n';
-    return failures ? 1 : 0;
+}  // namespace
+
+int main(int argc, char* argv[]) {
+    return run_on_data(argc, argv, "events_test", test_all);
 }

@@ -62,6 +62,14 @@ static void from_json(const nlohmann::json& j, Offer& o) {
     j.at(2).get_to(o.origin);
 }
 
+/// Each good's units as the regions they were made in.
+static void to_json(nlohmann::json& j, const Cargo& c) { j = c.units(); }
+static void from_json(const nlohmann::json& j, Cargo& c) {
+    c.clear();
+    for (const auto& [good, origins] : j.get<Cargo::Units>())
+        for (const int origin : origins) c.add(good, origin);
+}
+
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Player, family, region, colour, money, number)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Home, region, x, y)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GamePreferences, combat, random_events, historical_events)
@@ -73,7 +81,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Destination, region, tile)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Stay, x, y, width, height, signpost)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Hop, market, signpost)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Merchant, name, owner, roster_index, transporter, abilities,
-                                   route, orders, via, cargo, origins, guards, earnings,
+                                   route, orders, via, cargo, guards, earnings,
                                    lifetime_earnings, offer, region, x, y, direction, frame,
                                    tile, inside, destination, crossing, crossing_ticks, path,
                                    next_point, speed, step_x, step_y, steps_left)
@@ -264,12 +272,12 @@ struct SaveCodec {
 
     // --- Sales that score ---
 
-    /// Each cell as `[region, family, tag, local, imported, exported]`.
+    /// Each cell as `[region, family, tag, local, imported]`.
     static json write_sales(const SalesRecord& record) {
         json cells = json::array();
         for (const auto& [key, cell] : record.cells())
-            cells.push_back({std::get<0>(key), std::get<1>(key), std::get<2>(key), cell[0],
-                             cell[1], cell[2]});
+            cells.push_back(
+                {std::get<0>(key), std::get<1>(key), std::get<2>(key), cell[0], cell[1]});
         return cells;
     }
 
@@ -518,6 +526,27 @@ const std::vector<SaveUpgrade>& save_upgrades() {
              for (auto& merchant : d["state"]["merchants"])
                  merchant["origins"] = nlohmann::json::object();
              d["state"]["sales"] = nlohmann::json::array();
+         }},
+        // To 12: a merchant's cargo is kept as the region each unit was made in,
+        // and sales no longer count what left a region. A unit with no region is
+        // taken to be from where the merchant is, and the oldest.
+        {11,
+         [](nlohmann::json& d) {
+             for (auto& merchant : d["state"]["merchants"]) {
+                 nlohmann::json cargo = nlohmann::json::object();
+                 for (const auto& [good, count] : merchant["cargo"].items()) {
+                     nlohmann::json regions =
+                         merchant["origins"].value(good, nlohmann::json::array());
+                     const auto units = static_cast<std::size_t>(std::max(count.get<int>(), 0));
+                     while (regions.size() > units) regions.erase(regions.size() - 1);
+                     while (regions.size() < units)
+                         regions.insert(regions.begin(), merchant["region"]);
+                     if (units > 0) cargo[good] = std::move(regions);
+                 }
+                 merchant["cargo"] = std::move(cargo);
+                 merchant.erase("origins");
+             }
+             for (auto& cell : d["state"]["sales"]) cell.erase(5);
          }},
     };
     return upgrades;

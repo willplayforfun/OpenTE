@@ -9,6 +9,8 @@
 #include <stdexcept>
 #include <system_error>
 
+#include "core/replace_file.h"
+
 namespace opente::core {
 
 namespace fs = std::filesystem;
@@ -91,20 +93,9 @@ std::optional<std::string> FolderSaveStore::read(const std::string& key) const {
 }
 
 void FolderSaveStore::write(const std::string& key, const std::string& text) {
-    fs::create_directories(folder_);
     const fs::path path = path_of(key);
-    fs::path partial = path;
-    partial += ".tmp";
-
-    std::ofstream file(partial, std::ios::binary | std::ios::trunc);
-    file.write(text.data(), static_cast<std::streamsize>(text.size()));
-    file.close();
-    if (!file) {
-        std::error_code error;
-        fs::remove(partial, error);
-        throw std::runtime_error("could not write " + utf8_string(partial));
-    }
-    fs::rename(partial, path);  // replaces the old save in one step
+    if (!replace_file(path, text))
+        throw std::runtime_error("could not write " + utf8_string(path));
 }
 
 bool FolderSaveStore::remove(const std::string& key) {

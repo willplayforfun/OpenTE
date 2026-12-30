@@ -154,8 +154,8 @@ between different owners count toward trade statistics.
 
 | Ability id | Name | Effect in the market |
 |---|---|---|
-| 5 | Military Kickbacks | seller gets +20% on military goods (bonus money; the buyer pays the plain price) |
-| 6 | Famine Relief | seller gets +20% on food |
+| 5 | Military Kickbacks | seller gets +20% on military goods, whoever buys, its own family included (bonus money; the buyer pays the plain price) |
+| 6 | Famine Relief | seller gets +20% on food, likewise |
 | 7 | Price Gouging | see below |
 | 8 | Marketeering | each unit offered adds `trunc(price * 15 / 100)` to the pool, for goods dwellings demand |
 | 9 | Honest Reputation | joins the buyers' queue ahead of merchants without it |

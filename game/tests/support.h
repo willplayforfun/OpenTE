@@ -1,8 +1,10 @@
 #pragma once
 
-// What the tests share: counting failures, and setting up games to try things
-// in.
+// What the tests share: counting failures, running a test on the game data, and
+// setting up games to try things in.
 
+#include <exception>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -22,6 +24,29 @@ inline void check(bool ok, const std::string& what) {
     if (ok) return;
     ++failures;
     std::cerr << "FAIL: " << what << '\n';
+}
+
+/// Reports how the test `name` went; what its `main` returns.
+inline int finish(const std::string& name) {
+    if (failures != 0) std::cerr << name << ": " << failures << " failure(s)\n";
+    else std::cout << name << " passed\n";
+    return failures == 0 ? 0 : 1;
+}
+
+/// The `main` of a test that needs game data: gives `tests` the data named on
+/// the command line.
+template <class Tests>
+int run_on_data(int argc, char** argv, const std::string& name, Tests tests) {
+    if (argc != 2) {
+        std::cerr << "usage: " << name << " <path to game_data>\n";
+        return 2;
+    }
+    try {
+        tests(data::DataRegistry::load(std::filesystem::path(argv[1])));
+    } catch (const std::exception& e) {
+        check(false, e.what());
+    }
+    return finish(name);
 }
 
 /// Runs the clock, giving every merchant that asks the first ability it is

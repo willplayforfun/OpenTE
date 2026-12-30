@@ -11,6 +11,7 @@ namespace opente::core {
 class SceneManager {
 public:
     void set_scene(Scene* scene) { scene_ = scene; }
+    const Scene* current() const { return scene_; }
 
     bool handle_event(const SDL_Event& event);
     void update(float dt);

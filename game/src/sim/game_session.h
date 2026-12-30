@@ -255,6 +255,7 @@ public:
 
     /// PAUSE toggles; picking a speed also resumes.
     void set_speed(int code);
+    void resume() { paused_ = false; }
     int speed() const { return speed_; }
     bool paused() const { return paused_; }
     /// Whether nothing is moving: paused, or a question waits for the player.

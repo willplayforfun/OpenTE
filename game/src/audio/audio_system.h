@@ -106,8 +106,8 @@ private:
 
     const data::DataRegistry* registry_ = nullptr;
     bool open_ = false;
-    int sound_volume_ = 75;
-    int music_volume_ = 75;
+    int sound_volume_ = 0;  // silent until `set_volumes`
+    int music_volume_ = 0;
     std::map<std::string, Mix_Chunk*> sounds_;
     std::map<std::string, std::string> music_files_;
     Mix_Music* music_ = nullptr;

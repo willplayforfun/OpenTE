@@ -74,7 +74,7 @@ ui::CombatDialog::Content CombatController::describe(
     content.cargo_label = r.text("comb.labl.carl", "Current Cargo:");
     content.guards_label = r.text("comb.labl.defl", "Guards");
     content.bandits_label = r.text("comb.labl.attl", "Bandits");
-    for (const auto& [good, units] : merchant.cargo)
+    for (const auto& [good, units] : merchant.cargo.counts())
         content.cargo.insert(content.cargo.end(), static_cast<std::size_t>(units),
                              ui::commodity_icon(*sprites_, good));
     for (const std::string& id : merchant.guards)

@@ -39,9 +39,8 @@ Bonus bonus_of(const std::string& episode_id);
 /// for and the family that made them.
 class SalesRecord {
 public:
-    /// Whether a good was made in the region it was sold in, and if not which of
-    /// the two the sale is being counted for.
-    enum Kind { Local, ImportedHere, ExportedFromHere, kKinds };
+    /// Whether a good was made in the region it was sold in or brought there.
+    enum Kind { Local, ImportedHere, kKinds };
     enum Tag { Total, Arms, Medicine, Luxury, kTags };
     using Cell = std::array<long long, kKinds>;
     using Key = std::tuple<int, int, int>;  // region index, family, tag

@@ -1,18 +1,17 @@
 #pragma once
 
 // A column of settings, as the options screens show them: headings, tick boxes,
-// values stepped up and down and choices side by side. Also the framed panel
-// they sit on.
+// values stepped up and down and choices side by side.
 
 #include <SDL.h>
 
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "audio/audio_system.h"
 #include "render/font_cache.h"
-#include "render/texture.h"
 #include "ui/button_press.h"
 #include "ui/hold_repeat.h"
 #include "ui/widget.h"
@@ -23,7 +22,6 @@ namespace opente::ui {
 /// which must outlive the list.
 struct OptionRow {
     enum class Kind { Heading, Note, Toggle, Stepper, Choice };
-    static constexpr int kMaxChoices = 8;
 
     Kind kind = Kind::Heading;
     std::string label;
@@ -56,7 +54,7 @@ struct OptionRow {
         return row;
     }
     /// All of the choices shown in a row; the value is `first` for the first of
-    /// them, and counts up. At most `kMaxChoices`.
+    /// them, and counts up.
     static OptionRow choice(std::string label, int& value, int first,
                             std::vector<std::string> choices) {
         OptionRow row{Kind::Choice, std::move(label)};
@@ -67,19 +65,23 @@ struct OptionRow {
     }
 };
 
-/// The stone panel, stretched to `box` by repeating its middle.
-void draw_stone_panel(SDL_Renderer* renderer, const render::Texture& stone, const Rect& box);
+/// What of which row of an `OptionList` is at a point.
+struct OptionHit {
+    enum class Part { None, Toggle, Less, More, Choice };
 
-/// A button that is only its words: gold, white under the mouse, and shifted a
-/// pixel while pressed.
-void draw_text_button(SDL_Renderer* renderer, render::BitmapFont* font, const std::string& label,
-                      const Rect& box, bool centre, bool hovered, bool pressed);
+    Part part = Part::None;
+    int row = 0;
+    int choice = 0;  // which box of a choice
+
+    bool operator==(const OptionHit&) const = default;
+    bool stepper() const { return part == Part::Less || part == Part::More; }
+};
 
 class OptionList {
 public:
     /// Lays the rows out from the top of `area`.
     void set_rows(std::vector<OptionRow> rows, const Rect& area, render::FontCache& fonts);
-    void clear() { set_rows_empty(); }
+    void clear();
 
     /// Whether the event changed a setting.
     bool handle_event(const SDL_Event& event, audio::AudioSystem& audio);
@@ -88,12 +90,6 @@ public:
     void render(SDL_Renderer* renderer, render::FontCache& fonts) const;
 
 private:
-    static constexpr int kNone = -1;
-    /// What of a row is under the mouse; a choice's boxes count up from
-    /// `kFirstChoice`.
-    enum Part { kToggle, kLess, kMore, kFirstChoice,
-                kParts = kFirstChoice + OptionRow::kMaxChoices };
-
     struct Line {
         OptionRow row;
         Rect box;
@@ -103,16 +99,15 @@ private:
     static Rect less_box(const Line& line);
     static Rect more_box(const Line& line);
     static Rect choice_box(const Line& line, int choice);
-    int hit(int x, int y) const;
+    OptionHit hit(int x, int y) const;
     /// Acts on a clicked part. Whether a setting changed.
-    bool activate(int id);
-    void set_rows_empty();
+    bool activate(const OptionHit& target);
 
     std::vector<Line> lines_;
-    ButtonPress<int, kNone> press_;
+    ButtonPress<OptionHit, OptionHit{}> press_;
     HoldRepeat repeat_;
-    int held_ = kNone;  // the stepper button being held
-    int hovered_ = kNone;
+    OptionHit held_;  // the stepper button being held
+    OptionHit hovered_;
 };
 
 }  // namespace opente::ui

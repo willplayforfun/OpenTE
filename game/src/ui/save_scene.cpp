@@ -17,6 +17,13 @@ constexpr SDL_Color kFieldEdge = {194, 154, 43, 255};
 
 constexpr int kRowH = 77;
 constexpr Rect kNameField = {640, 576, 367, 33};
+
+/// The list of saves, shorter when saving to leave room for the name field.
+ScrollList save_list(bool saving) {
+    if (saving) return ScrollList({640, 139, 367, 385}, kRowH, {777, 108, 78, 27},
+                                  {777, 528, 76, 26});
+    return ScrollList({640, 115, 367, 462}, kRowH, {777, 84, 78, 27}, {777, 594, 76, 26});
+}
 }  // namespace
 
 SaveScene::SaveScene(SDL_Renderer* renderer, const data::DataRegistry& registry,
@@ -29,7 +36,8 @@ SaveScene::SaveScene(SDL_Renderer* renderer, const data::DataRegistry& registry,
       saves_(&saves),
       mode_(mode),
       sprites_(renderer, registry),
-      confirm_(renderer, registry, audio, keys) {
+      confirm_(renderer, registry, audio, keys),
+      list_(save_list(mode == Mode::Save)) {
     SDL_RenderSetLogicalSize(renderer_, kBaseW, kBaseH);
     fonts_.init(renderer_, registry.game_data_dir() / "fonts");
     refresh();
@@ -48,72 +56,52 @@ SaveScene::~SaveScene() {
 
 void SaveScene::refresh() {
     entries_ = saves_->list();
-    selected_ = -1;
-    scroll(0);
+    list_.set_count(static_cast<int>(entries_.size()));
+    list_.select(-1);
+}
+
+const core::SaveLibrary::Entry* SaveScene::selected() const {
+    if (list_.selected() < 0) return nullptr;
+    return &entries_[static_cast<std::size_t>(list_.selected())];
 }
 
 // --- Layout ---
 
-Rect SaveScene::list_box() const {
-    return saving() ? Rect{640, 139, 367, 385} : Rect{640, 115, 367, 462};
-}
-
-Rect SaveScene::box_of(Part part) const {
-    switch (part) {
-    case Part::Up:     return {777, saving() ? 108 : 84, 78, 27};
-    case Part::Down:   return {777, saving() ? 528 : 594, 76, 26};
+Rect SaveScene::box_of(Part button) const {
+    switch (button) {
     case Part::Accept: return saving() ? Rect{839, 640, 170, 25} : Rect{896, 640, 121, 25};
     case Part::Cancel: return {640, 640, saving() ? 114 : 81, 25};
     case Part::Delete: return {777, 640, 80, 25};
     case Part::None:
-    case Part::Row:    break;
+    case Part::Row:
+    case Part::Up:
+    case Part::Down:   break;  // the list's
     }
     return {};
 }
 
-int SaveScene::rows() const {
-    return list_box().h / kRowH;
-}
-
-bool SaveScene::shown(Part part) const {
-    switch (part) {
-    case Part::Up:     return first_row_ > 0;
-    case Part::Down:   return first_row_ + rows() < static_cast<int>(entries_.size());
-    case Part::Accept: return !saving() || !core::trimmed_save_name(name_).empty();
-    case Part::Delete: return !saving();
-    case Part::Cancel: return true;
-    case Part::None:
-    case Part::Row:    break;
-    }
-    return false;
+bool SaveScene::shown(Part button) const {
+    if (button == Part::Accept) return !saving() || !core::trimmed_save_name(name_).empty();
+    if (button == Part::Delete) return !saving();
+    return button == Part::Cancel;
 }
 
 SaveScene::Hit SaveScene::hit(int x, int y) const {
-    for (const Part part :
-         {Part::Up, Part::Down, Part::Accept, Part::Cancel, Part::Delete}) {
-        if (shown(part) && box_of(part).contains(x, y)) return {part};
-    }
-    const Rect list = list_box();
-    if (list.contains(x, y)) {
-        const int row = (y - list.y) / kRowH;
-        const int index = first_row_ + row;
-        if (row < rows() && index < static_cast<int>(entries_.size()))
-            return {Part::Row, index};
-    }
+    if (list_.on_up(x, y)) return {Part::Up};
+    if (list_.on_down(x, y)) return {Part::Down};
+    for (const Part button : {Part::Accept, Part::Cancel, Part::Delete})
+        if (shown(button) && box_of(button).contains(x, y)) return {button};
+    const int row = list_.row_at(x, y);
+    if (row >= 0) return {Part::Row, row};
     return {};
 }
 
 // --- Input ---
 
-void SaveScene::scroll(int by) {
-    const int last = std::max(0, static_cast<int>(entries_.size()) - rows());
-    first_row_ = std::clamp(first_row_ + by, 0, last);
-}
-
 void SaveScene::ask(Question question, const std::string& title, const std::string& body) {
     question_ = question;
     confirm_.open(title, body);
-    hovered_ = pressed_ = {};
+    mouse_.reset();
 }
 
 void SaveScene::report_failure(const std::string& title, const std::string& message) {
@@ -126,14 +114,14 @@ void SaveScene::activate(Hit target) {
     case Part::None:
         break;
     case Part::Row:
-        selected_ = target.index;
-        if (saving()) name_ = entries_[static_cast<std::size_t>(selected_)].info.name;
+        list_.select(target.index);
+        if (saving()) name_ = selected()->info.name;
         break;
     case Part::Up:
-        scroll(-1);
+        list_.scroll(-1);
         break;
     case Part::Down:
-        scroll(1);
+        list_.scroll(1);
         break;
     case Part::Cancel:
         audio_->play(audio::Cue::MenuClick);
@@ -153,27 +141,31 @@ void SaveScene::activate(Hit target) {
             } else {
                 save_ = name;
             }
-        } else if (selected_ >= 0) {
-            const core::SaveLibrary::Entry& entry =
-                entries_[static_cast<std::size_t>(selected_)];
-            if (entry.problem)
+        } else if (const core::SaveLibrary::Entry* entry = selected()) {
+            if (entry->problem)
                 audio_->play(audio::Cue::Error);
             else
-                load_ = entry.key;
+                load_ = entry->key;
         }
         break;
     case Part::Delete:
         audio_->play(audio::Cue::MenuClick);
-        if (selected_ >= 0) {
+        if (const core::SaveLibrary::Entry* entry = selected()) {
             std::string body = registry_->text(
                 "uist.misc.deme", "Are you sure you want to delete \"[1 gamename]\" ?");
-            replace_token(body, "[1 gamename]",
-                          entries_[static_cast<std::size_t>(selected_)].info.name);
+            replace_token(body, "[1 gamename]", entry->info.name);
             ask(Question::Delete, registry_->text("uist.misc.deti", "Delete Confirmation"),
                 body);
         }
         break;
     }
+}
+
+void SaveScene::click(const Hit& target, int clicks) {
+    if (!saving() && target.part == Part::Row && target.index == list_.selected() && clicks >= 2)
+        activate({Part::Accept});
+    else
+        activate(target);
 }
 
 void SaveScene::type(const SDL_Event& event) {
@@ -201,8 +193,8 @@ bool SaveScene::handle_event(const SDL_Event& event) {
         if (confirm_.handle_event(event) == ConfirmDialog::Choice::Okay) {
             if (question_ == Question::Overwrite) {
                 save_ = core::trimmed_save_name(name_);
-            } else if (question_ == Question::Delete && selected_ >= 0) {
-                saves_->remove(entries_[static_cast<std::size_t>(selected_)].key);
+            } else if (question_ == Question::Delete && selected()) {
+                saves_->remove(selected()->key);
                 refresh();
             }
         }
@@ -217,9 +209,9 @@ bool SaveScene::handle_event(const SDL_Event& event) {
         if (keys_->action(event.key) == input::Action::Back && !event.key.repeat)
             wants_close_ = true;
         else if (event.key.keysym.sym == SDLK_UP)
-            scroll(-1);
+            list_.scroll(-1);
         else if (event.key.keysym.sym == SDLK_DOWN)
-            scroll(1);
+            list_.scroll(1);
         else if (saving() && (event.key.keysym.sym == SDLK_RETURN ||
                               event.key.keysym.sym == SDLK_KP_ENTER)) {
             // The name field always has the keys, so Enter is Save Game.
@@ -227,47 +219,20 @@ bool SaveScene::handle_event(const SDL_Event& event) {
         } else if (saving())
             type(event);
         break;
-    case SDL_MOUSEMOTION:
-        hovered_ = hit(event.motion.x, event.motion.y);
-        break;
-    case SDL_MOUSEBUTTONDOWN:
-        if (event.button.button == SDL_BUTTON_LEFT) {
-            pressed_ = hit(event.button.x, event.button.y);
-            if (pressed_.part != Part::None) audio_->button_down();
-            if (pressed_.part == Part::Up || pressed_.part == Part::Down) {
-                activate(pressed_);  // the arrows act at once
-                repeat_.start();
-            }
-        }
-        break;
-    case SDL_MOUSEBUTTONUP:
-        if (event.button.button == SDL_BUTTON_LEFT) {
-            const Hit target = hit(event.button.x, event.button.y);
-            const bool arrow = pressed_.part == Part::Up || pressed_.part == Part::Down;
-            if (target == pressed_ && target.part != Part::None) {
-                audio_->button_up();
-                // Double-clicking the selected save is the same as Load Game.
-                if (!saving() && target.part == Part::Row && target.index == selected_ &&
-                    event.button.clicks >= 2)
-                    activate({Part::Accept});
-                else if (!arrow)
-                    activate(target);
-            }
-            pressed_ = {};
-            if (!confirm_.is_open()) hovered_ = hit(event.button.x, event.button.y);
-        }
-        break;
     default:
+        mouse_.handle_event(
+            event, *audio_,
+            // Nothing lights up behind a question.
+            [this](int x, int y) { return confirm_.is_open() ? Hit{} : hit(x, y); },
+            [this](const Hit& target, int clicks) { click(target, clicks); });
         break;
     }
     return false;
 }
 
 void SaveScene::update(float dt) {
-    const bool arrow = pressed_.part == Part::Up || pressed_.part == Part::Down;
-    if (!arrow || !(hovered_ == pressed_) || !shown(pressed_.part) || !repeat_.due(dt)) return;
-    audio_->button_down();
-    activate(pressed_);
+    mouse_.update(dt, *audio_, list_.can_scroll(mouse_.held(Part::Up) ? -1 : 1),
+                  [this](const Hit& target, int) { activate(target); });
 }
 
 // --- Drawing ---
@@ -289,62 +254,32 @@ std::string SaveScene::description(const core::SaveLibrary::Entry& entry) const 
 }
 
 void SaveScene::render_list() {
-    const Rect list = list_box();
-    const int count = static_cast<int>(entries_.size());
-    for (int i = first_row_; i < std::min(first_row_ + rows(), count); ++i) {
-        const core::SaveLibrary::Entry& entry = entries_[static_cast<std::size_t>(i)];
-        const int y = list.y + (i - first_row_) * kRowH;
-        if (i == selected_) {
-            const SDL_Rect row{list.x, y, list.w, kRowH};
-            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
-            SDL_RenderFillRect(renderer_, &row);
-            SDL_SetRenderDrawColor(renderer_, kMenuGold.r, kMenuGold.g, kMenuGold.b, 255);
-            for (int inset = 0; inset < 2; ++inset) {
-                const SDL_Rect edge{row.x + inset, row.y + inset, row.w - 2 * inset,
-                                    row.h - 2 * inset};
-                SDL_RenderDrawRect(renderer_, &edge);
-            }
-        }
-        draw_clipped_line(renderer_, fonts_.get("seri", 14), entry.info.name,
-                          {list.x + 15, y + 9, 337, 20}, kMenuGold, true, 2);
-        draw_clipped_line(renderer_, fonts_.get("sans", 10), entry.info.family,
-                          {list.x + 15, y + 30, 337, 20}, kMenuGold, true, 2);
-        draw_clipped_line(renderer_, fonts_.get("sans", 10), description(entry),
-                          {list.x + 15, y + 51, 337, 20}, kMenuGold, true, 2);
-    }
-
-    if (shown(Part::Up))
-        blit_frame(renderer_, sprites_, "ui.a_ui.main.stup", pressed_.part == Part::Up,
-                   box_of(Part::Up));
-    if (shown(Part::Down))
-        blit_frame(renderer_, sprites_, "ui.a_ui.main.stdn", pressed_.part == Part::Down,
-                   box_of(Part::Down));
+    list_.render(renderer_, sprites_, mouse_.held(Part::Up), mouse_.held(Part::Down),
+                 [this](int i, const Rect& row) {
+                     const core::SaveLibrary::Entry& entry =
+                         entries_[static_cast<std::size_t>(i)];
+                     const auto line = [&](const char* face, int size, int dy,
+                                           const std::string& text) {
+                         draw_clipped_line(renderer_, fonts_.get(face, size), text,
+                                           {row.x + 15, row.y + dy, 337, 20}, kMenuGold, true, 2);
+                     };
+                     line("seri", 14, 9, entry.info.name);
+                     line("sans", 10, 30, entry.info.family);
+                     line("sans", 10, 51, description(entry));
+                 });
 }
 
 void SaveScene::render_name_field() {
-    const SDL_Rect field = kNameField.to_sdl();
-    SDL_SetRenderDrawColor(renderer_, kFieldEdge.r, kFieldEdge.g, kFieldEdge.b, 255);
-    SDL_RenderDrawRect(renderer_, &field);
+    draw_outline(renderer_, kNameField, kFieldEdge);
     draw_clipped_line(renderer_, fonts_.get("seri", 14), name_ + "|",
                       {kNameField.x + 8, kNameField.y, kNameField.w - 16, kNameField.h},
                       kFieldText, false, 2);
 }
 
-void SaveScene::render_button(const std::string& label, Part part, Align align) {
-    render::BitmapFont* font = fonts_.get("seri", 14);
-    if (!font || !shown(part)) return;
-    const Rect box = box_of(part);
-    const int w = font->measure_text(label.c_str());
-    Rect line = box;
-    line.w = w;
-    if (align == Align::Centre) line.x += (box.w - w) / 2;
-    if (align == Align::Right) line.x += box.w - w - 4;
-    if (pressed_.part == part) {
-        ++line.x;
-        ++line.y;
-    }
-    const bool lit = hovered_.part == part || pressed_.part == part;
-    draw_line(renderer_, font, label, line, lit ? kWhite : kMenuGold, false, 2);
+void SaveScene::render_button(const std::string& label, Part part, TextAlign align) {
+    if (!shown(part)) return;
+    draw_text_button(renderer_, fonts_.get("seri", 14), label, box_of(part), align,
+                     mouse_.over(part), mouse_.held(part));
 }
 
 void SaveScene::render() {
@@ -355,12 +290,12 @@ void SaveScene::render() {
     render_list();
     if (saving()) {
         render_name_field();
-        render_button("Save Game", Part::Accept, Align::Right);
+        render_button("Save Game", Part::Accept, TextAlign::Right);
     } else {
-        render_button("Load Game", Part::Accept, Align::Right);
-        render_button("Delete", Part::Delete, Align::Centre);
+        render_button("Load Game", Part::Accept, TextAlign::Right);
+        render_button("Delete", Part::Delete, TextAlign::Centre);
     }
-    render_button("Cancel", Part::Cancel, Align::Left);
+    render_button("Cancel", Part::Cancel, TextAlign::Left);
     confirm_.render(renderer_, fonts_);
 }
 

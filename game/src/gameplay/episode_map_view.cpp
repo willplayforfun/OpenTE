@@ -1,6 +1,7 @@
 #include "gameplay/episode_map_view.h"
 
 #include "ui/number_format.h"
+#include "ui/player_colour.h"
 #include "ui/rank_title.h"
 #include "ui/scaling.h"
 #include "ui/text_layout.h"
@@ -154,11 +155,8 @@ void EpisodeMapView::render_rows(SDL_Renderer* renderer, render::BitmapFont* fon
                                                  : "[1 name], [2 rank]");
         name = ui::fill_placeholders(
             name, {player.family, ui::rank_title(*registry_, it->second, score.total())});
-        const std::array<int, 3> rgb =
-            registry_->map_color("pla" + std::to_string(player.colour));
-        const SDL_Color colour{static_cast<Uint8>(rgb[0]), static_cast<Uint8>(rgb[1]),
-                               static_cast<Uint8>(rgb[2]), 255};
-        ui::draw_line(renderer, font, name, {x + 8, y + 8, 293, 25}, colour, false, 2);
+        ui::draw_line(renderer, font, name, {x + 8, y + 8, 293, 25},
+                      ui::player_colour(*registry_, player.colour), false, 2);
 
         const auto row = [&](int dy, const char* key, const char* label, int value) {
             ui::draw_line(renderer, font, registry_->text(key, label), {x + 8, y + dy, 153, 25},

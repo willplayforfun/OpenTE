@@ -2,9 +2,10 @@
 
 #include <algorithm>
 #include <fstream>
-#include <system_error>
 
 #include <nlohmann/json.hpp>
+
+#include "core/replace_file.h"
 
 namespace opente::core {
 
@@ -80,18 +81,9 @@ void LocalHighScores::write() const {
             document[episode].push_back(
                 {{"score", entry.score}, {"name", entry.name}, {"family", entry.family}});
 
-    // Written beside the old file and then put in its place, so that a failure
-    // part way loses nothing.
-    std::error_code error;
-    std::filesystem::create_directories(file_.parent_path(), error);
-    std::filesystem::path partial = file_;
-    partial += ".tmp";
-    {
-        std::ofstream out(partial, std::ios::trunc);
-        out << document.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
-        if (!out.flush()) return;
-    }
-    std::filesystem::rename(partial, file_, error);
+    // A table that cannot be written is kept for this run only.
+    replace_file(file_,
+                 document.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + '\n');
 }
 
 }  // namespace opente::core

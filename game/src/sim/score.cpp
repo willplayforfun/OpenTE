@@ -46,9 +46,12 @@ double special_points(const ScoreContext& c, const Contender& family) {
     const auto sold = [&](int region, int who, SalesRecord::Tag tag, SalesRecord::Kind kind) {
         return c.sales.value(region, who, tag, kind);
     };
+    const auto sold_here = [&](int region, int who, SalesRecord::Tag tag) {
+        return sold(region, who, tag, SalesRecord::Local) +
+               sold(region, who, tag, SalesRecord::ImportedHere);
+    };
     const auto here = [&](int region, SalesRecord::Tag tag) {
-        return sold(region, family.number, tag, SalesRecord::Local) +
-               sold(region, family.number, tag, SalesRecord::ImportedHere);
+        return sold_here(region, family.number, tag);
     };
 
     long long points = 0;
@@ -98,27 +101,13 @@ double special_points(const ScoreContext& c, const Contender& family) {
             const bool beaten = std::any_of(
                 c.families.begin(), c.families.end(), [&](const Contender& other) {
                     return other.number != family.number &&
-                           sold(r, other.number, SalesRecord::Total, SalesRecord::Local) +
-                                   sold(r, other.number, SalesRecord::Total,
-                                        SalesRecord::ImportedHere) >
-                               mine;
+                           sold_here(r, other.number, SalesRecord::Total) > mine;
                 });
             if (!beaten) ++points;
         }
         break;
     }
     return static_cast<double>(points);
-}
-
-/// A good's price averaged over every market, those without it counting nothing.
-double mean_price(const Economy& economy, const std::string& commodity) {
-    long long sum = 0;
-    for (const Market& market : economy.markets()) {
-        const auto found = market.goods.find(commodity);
-        if (found != market.goods.end()) sum += static_cast<int>(found->second.price);
-    }
-    const std::size_t markets = economy.markets().size();
-    return markets ? static_cast<double>(sum) / static_cast<double>(markets) : 0.0;
 }
 
 /// The goods of a family's merchants. A unit on offer is worth its mean price,
@@ -137,10 +126,10 @@ double goods_value(const ScoreContext& c, int family) {
             if (good.food) percent += ability_bonus(c.registry, merchant, kFamineRelief);
             return percent / 100.0;
         };
-        for (const auto& [id, units] : merchant.cargo)
-            value += mean_price(c.economy, id) * kickback(id) * units;
+        for (const auto& [id, units] : merchant.cargo.counts())
+            value += c.economy.mean_price(id) * kickback(id) * units;
         for (const auto& [id, units] : goods_on_offer(c.economy, static_cast<int>(i)))
-            value += mean_price(c.economy, id) * (1.0 + kickback(id)) * units;
+            value += c.economy.mean_price(id) * (1.0 + kickback(id)) * units;
     }
     return value;
 }
@@ -231,12 +220,7 @@ void SalesRecord::record(const data::DataRegistry& registry, const std::string& 
     if (!counted) return;
 
     const auto add = [&](Tag tag) {
-        if (imported) {
-            cells_[{sale.region, sale.family, tag}][ImportedHere] += sale.price;
-            cells_[{sale.origin, sale.family, tag}][ExportedFromHere] += sale.price;
-        } else {
-            cells_[{sale.region, sale.family, tag}][Local] += sale.price;
-        }
+        cells_[{sale.region, sale.family, tag}][imported ? ImportedHere : Local] += sale.price;
     };
     add(Total);
     if (good.military) add(Arms);

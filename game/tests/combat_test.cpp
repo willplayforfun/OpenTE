@@ -115,7 +115,8 @@ std::string first_cargo(const data::DataRegistry& registry) {
 /// Arms the merchant and loads it, then brings bandits on it.
 bool ambush(const data::DataRegistry& registry, sim::GameSession& session, int guards) {
     sim::Merchant& merchant = *session.find_merchant(0);
-    merchant.cargo = {{first_cargo(registry), 4}};
+    merchant.cargo.clear();
+    for (int i = 0; i < 4; ++i) merchant.cargo.add(first_cargo(registry), merchant.region);
     merchant.guards.assign(static_cast<std::size_t>(guards),
                            registry.episode("ep02").guards.front());
     return session.force_encounter(0);
@@ -263,6 +264,5 @@ void in_game(const data::DataRegistry& registry) {
 int main(int argc, char** argv) {
     rules();
     if (argc > 1) in_game(data::DataRegistry::load(std::filesystem::path(argv[1])));
-    if (failures == 0) std::cout << "combat_test: all passed\n";
-    return failures == 0 ? 0 : 1;
+    return finish("combat_test");
 }

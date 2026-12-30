@@ -16,6 +16,7 @@
 #include "render/texture.h"
 #include "ui/button_press.h"
 #include "ui/confirm_dialog.h"
+#include "ui/menu_widgets.h"
 #include "ui/option_list.h"
 
 namespace opente::ui {
@@ -43,6 +44,10 @@ private:
     /// right, the two under the key list, and from `kFirstSlot` the key slots.
     enum Button { kNone = -1, kInterface, kAudio, kControls, kBack, kReset, kCancelCapture,
                   kFirstSlot };
+
+    /// The section a button down the right opens; `None` for Back.
+    static Section section_of(int button);
+    static const char* title_of(int button);
 
     void show(Section section);
     /// Back a step: from a section to the choice of them, then out.

@@ -182,6 +182,10 @@ preclude it:
 
 ## Lobby UI
 
+The pre-game lobby is New Game's family selection screen, which also sets up the
+computer families ([opponent-ai.md](../spec/opponent-ai.md) "Choosing
+opponents").
+
 - **Host game**: pick episode/map ([world-and-maps.md](../spec/world-and-maps.md)
   `regions[]` already gives per-map starting regions/players), port, max
   players. Shows connected-player list with ready/not-ready.
@@ -190,8 +194,8 @@ preclude it:
 - **Player list panel**: name, civilization/region, ready state, ping. Host
   can kick.
 - **Mid-game disconnect**: a leaving non-host player's region/entities pause
-  or fall under AI control ([opponent-ai.md](../spec/opponent-ai.md) — no new
-  AI design needed, just "this player slot is now AI-controlled"). Host
+  or fall under New AI control ([opponent-ai.md](../spec/opponent-ai.md), which
+  plays through the same commands as the player who left). Host
   leaving: see Host Migration above; until that's built, host leaving ends
   the session (with an autosave).
 

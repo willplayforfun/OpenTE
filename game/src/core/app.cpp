@@ -184,7 +184,7 @@ void App::change_scene() {
         else if (main_menu_->wants_high_scores()) show_high_scores(false);
     } else if (high_score_scene_) {
         if (high_score_scene_->wants_continue()) {
-            session_->set_speed(0);  // PAUSE, which lifts the end of episode's pause
+            session_->resume();  // the end of the episode paused it
             show_game();
         } else if (high_score_scene_->wants_main_menu()) {
             show_main_menu();
@@ -352,8 +352,7 @@ void App::quick_save() {
 }
 
 void App::autosave(float dt) {
-    const bool playing =
-        gameplay_scene_ && !main_menu_ && !new_game_ && !save_scene_ && !high_score_scene_;
+    const bool playing = gameplay_scene_ && scene_manager_.current() == gameplay_scene_.get();
     if (!playing || session_->paused()) return;
     autosave_clock_ += dt;
     if (autosave_clock_ < kAutosaveSeconds || !gameplay_scene_->can_save()) return;

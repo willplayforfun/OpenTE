@@ -20,10 +20,11 @@ constexpr int kEventChannels = 12;  // sounds on the map
 constexpr int kInterfaceGroup = 1;
 constexpr int kEventGroup = 2;
 constexpr int kHearingRange = 20;  // tiles
-// Volume settings, for music and sounds, run from 0 to this.
-constexpr int kMaxVolumeSetting = 127;
+// The volume setting that would be the mixer's loudest. The player's settings
+// stop at 100, short of it.
+constexpr int kFullVolumeSetting = 127;
 
-constexpr int mixer_volume(int setting) { return setting * MIX_MAX_VOLUME / kMaxVolumeSetting; }
+constexpr int mixer_volume(int setting) { return setting * MIX_MAX_VOLUME / kFullVolumeSetting; }
 
 /// Whether a region's music repeats.
 constexpr bool kLoopRegionMusic = false;

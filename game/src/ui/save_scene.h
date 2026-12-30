@@ -15,7 +15,9 @@
 #include "render/font_cache.h"
 #include "render/sprite_cache.h"
 #include "ui/confirm_dialog.h"
-#include "ui/hold_repeat.h"
+#include "ui/menu_mouse.h"
+#include "ui/menu_widgets.h"
+#include "ui/scroll_list.h"
 #include "ui/widget.h"
 
 namespace opente::ui {
@@ -49,31 +51,27 @@ public:
 
 private:
     enum class Part { None, Row, Up, Down, Accept, Cancel, Delete };
-    struct Hit {
-        Part part = Part::None;
-        int index = 0;
-        bool operator==(const Hit&) const = default;
-    };
+    using Hit = MenuHit<Part>;
     enum class Question { Overwrite, Delete, Failure };
-    enum class Align { Left, Centre, Right };
 
     bool saving() const { return mode_ == Mode::Save; }
-    Rect list_box() const;
-    Rect box_of(Part part) const;
-    int rows() const;  // how many are in sight
-    /// Whether a button or arrow is there to be pressed.
-    bool shown(Part part) const;
+    Rect box_of(Part button) const;
+    /// Whether a button is there to be pressed.
+    bool shown(Part button) const;
     Hit hit(int x, int y) const;
+    /// The selected save, or null.
+    const core::SaveLibrary::Entry* selected() const;
 
     void refresh();
-    void scroll(int by);
     void activate(Hit target);
+    /// What a click does: two on the selected save are the same as Load Game.
+    void click(const Hit& target, int clicks);
     void type(const SDL_Event& event);
     void ask(Question question, const std::string& title, const std::string& body);
 
     void render_list();
     void render_name_field();
-    void render_button(const std::string& label, Part part, Align align);
+    void render_button(const std::string& label, Part part, TextAlign align);
     std::string description(const core::SaveLibrary::Entry& entry) const;
 
     SDL_Renderer* renderer_;
@@ -89,13 +87,10 @@ private:
     Question question_ = Question::Failure;
 
     std::vector<core::SaveLibrary::Entry> entries_;
-    int first_row_ = 0;
-    int selected_ = -1;
+    ScrollList list_;
     std::string name_;  // in the name field
 
-    Hit hovered_;
-    Hit pressed_;
-    HoldRepeat repeat_;
+    MenuMouse<Part> mouse_;
 
     bool wants_close_ = false;
     std::optional<std::string> save_;

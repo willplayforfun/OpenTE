@@ -38,18 +38,9 @@ int top_speed(const TravelMap& map, const Merchant& merchant) {
 
 std::vector<combat::Cargo> cargo_of(const EncounterContext& context, const Merchant& merchant) {
     std::vector<combat::Cargo> cargo;
-    const std::vector<Market>& markets = context.economy.markets();
-    for (const auto& [id, quantity] : merchant.cargo) {
+    for (const auto& [id, quantity] : merchant.cargo.counts()) {
         const data::Commodity& good = context.map.registry.commodity(id);
-        int total = 0;
-        for (const Market& market : markets) {
-            const auto found = market.goods.find(id);
-            if (found != market.goods.end())
-                total += static_cast<int>(found->second.price);
-        }
-        const float average =
-            markets.empty() ? 0.0f
-                            : static_cast<float>(total) / static_cast<float>(markets.size());
+        const float average = static_cast<float>(context.economy.mean_price(id));
         cargo.push_back({quantity, good.base_price, average, good.military, good.food});
     }
     return cargo;

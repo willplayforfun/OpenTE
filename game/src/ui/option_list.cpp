@@ -3,12 +3,15 @@
 #include <algorithm>
 
 #include "render/font.h"
+#include "ui/menu_widgets.h"
 #include "ui/palette.h"
 #include "ui/text_layout.h"
 
 namespace opente::ui {
 
 namespace {
+
+using Part = OptionHit::Part;
 
 constexpr int kHeadingHeight = 34;
 constexpr int kRowHeight = 28;
@@ -21,38 +24,6 @@ constexpr int kLabelIndent = 26;   // of a toggle's label, past its box
 constexpr int kStepSize = 22;      // a stepper's buttons
 constexpr int kValueWidth = 66;    // between them
 constexpr int kStepperWidth = 2 * kStepSize + kValueWidth;
-constexpr int kStoneBorder = 14;   // the part of the panel's art that frames it
-// How bright the stone is drawn, out of 255: dim, so that the text on it stands out.
-constexpr Uint8 kStoneShade = 100;
-constexpr SDL_Color kBoxEdge = {96, 82, 56, 255};
-
-/// The stretches of source and destination along one axis: a border, the middle
-/// repeated, and the other border.
-struct Stretch {
-    int src, dst, len;
-};
-std::vector<Stretch> stretches(int src_len, int dst_len) {
-    std::vector<Stretch> out{{0, 0, kStoneBorder}};
-    const int middle = src_len - 2 * kStoneBorder;
-    for (int at = kStoneBorder; at < dst_len - kStoneBorder; at += middle)
-        out.push_back({kStoneBorder, at, std::min(middle, dst_len - kStoneBorder - at)});
-    out.push_back({src_len - kStoneBorder, dst_len - kStoneBorder, kStoneBorder});
-    return out;
-}
-
-void outline(SDL_Renderer* renderer, const Rect& box, SDL_Color color) {
-    const SDL_Rect rect = box.to_sdl();
-    SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, 255);
-    SDL_RenderDrawRect(renderer, &rect);
-}
-
-/// A black box with an edge, as tick boxes and choices are drawn on.
-void well(SDL_Renderer* renderer, const Rect& box, SDL_Color edge) {
-    const SDL_Rect rect = box.to_sdl();
-    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-    SDL_RenderFillRect(renderer, &rect);
-    outline(renderer, box, edge);
-}
 
 /// The mark in a ticked box of `kBoxSize`, three pixels thick.
 void tick(SDL_Renderer* renderer, const Rect& box, SDL_Color color) {
@@ -66,38 +37,15 @@ void tick(SDL_Renderer* renderer, const Rect& box, SDL_Color color) {
 
 }  // namespace
 
-void draw_stone_panel(SDL_Renderer* renderer, const render::Texture& stone, const Rect& box) {
-    if (!stone.valid()) {
-        const SDL_Rect rect = box.to_sdl();
-        SDL_SetRenderDrawColor(renderer, 40, 34, 28, 255);
-        SDL_RenderFillRect(renderer, &rect);
-        return;
-    }
-    SDL_SetTextureColorMod(stone.handle(), kStoneShade, kStoneShade, kStoneShade);
-    for (const Stretch& row : stretches(stone.height(), box.h)) {
-        for (const Stretch& column : stretches(stone.width(), box.w)) {
-            const SDL_Rect src{column.src, row.src, column.len, row.len};
-            const SDL_Rect dst{box.x + column.dst, box.y + row.dst, column.len, row.len};
-            SDL_RenderCopy(renderer, stone.handle(), &src, &dst);
-        }
-    }
-}
-
-void draw_text_button(SDL_Renderer* renderer, render::BitmapFont* font, const std::string& label,
-                      const Rect& box, bool centre, bool hovered, bool pressed) {
-    const Rect line = shifted(box, pressed ? 1 : 0, pressed ? 1 : 0);
-    draw_line(renderer, font, label, line, hovered || pressed ? kWhite : kMenuGold, centre, 2);
-}
-
-void OptionList::set_rows_empty() {
+void OptionList::clear() {
     lines_.clear();
     press_.reset();
-    held_ = hovered_ = kNone;
+    held_ = hovered_ = {};
 }
 
 void OptionList::set_rows(std::vector<OptionRow> rows, const Rect& area,
                           render::FontCache& fonts) {
-    set_rows_empty();
+    clear();
     int y = area.y;
     for (OptionRow& row : rows) {
         Line line{std::move(row), {area.x, y, area.w, kRowHeight}, {}};
@@ -133,34 +81,32 @@ Rect OptionList::choice_box(const Line& line, int choice) {
             kChoiceW, kStepSize};
 }
 
-int OptionList::hit(int x, int y) const {
+OptionHit OptionList::hit(int x, int y) const {
     for (int i = 0; i < static_cast<int>(lines_.size()); ++i) {
         const Line& line = lines_[static_cast<std::size_t>(i)];
         if (!line.row.enabled) continue;
         if (line.row.kind == OptionRow::Kind::Toggle && line.box.contains(x, y))
-            return i * kParts + kToggle;
+            return {Part::Toggle, i};
         if (line.row.kind == OptionRow::Kind::Choice) {
             for (int c = 0; c < static_cast<int>(line.row.choices.size()); ++c)
-                if (choice_box(line, c).contains(x, y)) return i * kParts + kFirstChoice + c;
+                if (choice_box(line, c).contains(x, y)) return {Part::Choice, i, c};
         }
         if (line.row.kind != OptionRow::Kind::Stepper) continue;
-        if (less_box(line).contains(x, y)) return i * kParts + kLess;
-        if (more_box(line).contains(x, y)) return i * kParts + kMore;
+        if (less_box(line).contains(x, y)) return {Part::Less, i};
+        if (more_box(line).contains(x, y)) return {Part::More, i};
     }
-    return kNone;
+    return {};
 }
 
-bool OptionList::activate(int id) {
-    OptionRow& row = lines_[static_cast<std::size_t>(id / kParts)].row;
-    if (id % kParts == kToggle) {
+bool OptionList::activate(const OptionHit& target) {
+    OptionRow& row = lines_[static_cast<std::size_t>(target.row)].row;
+    if (target.part == Part::Toggle) {
         *row.flag = !*row.flag;
         return true;
     }
-    const int next =
-        id % kParts >= kFirstChoice
-            ? row.min + id % kParts - kFirstChoice
-            : std::clamp(*row.value + (id % kParts == kMore ? row.step : -row.step), row.min,
-                         row.max);
+    const int step = target.part == Part::More ? row.step : -row.step;
+    const int next = target.part == Part::Choice ? row.min + target.choice
+                                                 : std::clamp(*row.value + step, row.min, row.max);
     if (next == *row.value) return false;
     *row.value = next;
     return true;
@@ -168,26 +114,23 @@ bool OptionList::activate(int id) {
 
 bool OptionList::handle_event(const SDL_Event& event, audio::AudioSystem& audio) {
     if (event.type == SDL_MOUSEMOTION) hovered_ = hit(event.motion.x, event.motion.y);
-    const int clicked = press_.handle_event(event, audio, [this](int x, int y) {
-        return hit(x, y);
-    });
-    if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) held_ = kNone;
+    const OptionHit clicked =
+        press_.handle_event(event, audio, [this](int x, int y) { return hit(x, y); });
+    if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) held_ = {};
     if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
         // A stepper acts as it is pressed, and again while held.
-        const int id = hit(event.button.x, event.button.y);
-        if (id != kNone && (id % kParts == kLess || id % kParts == kMore)) {
-            held_ = id;
+        const OptionHit target = hit(event.button.x, event.button.y);
+        if (target.stepper()) {
+            held_ = target;
             repeat_.start();
-            return activate(id);
+            return activate(target);
         }
     }
-    if (clicked != kNone && clicked % kParts != kLess && clicked % kParts != kMore)
-        return activate(clicked);
-    return false;
+    return clicked.part != Part::None && !clicked.stepper() && activate(clicked);
 }
 
 bool OptionList::update(float dt, audio::AudioSystem& audio) {
-    if (held_ == kNone || hovered_ != held_ || !repeat_.due(dt)) return false;
+    if (held_.part == Part::None || !(hovered_ == held_) || !repeat_.due(dt)) return false;
     if (!activate(held_)) return false;
     audio.button_down();
     return true;
@@ -201,7 +144,7 @@ void OptionList::render(SDL_Renderer* renderer, render::FontCache& fonts) const 
         render::BitmapFont* font = fonts.get("seri", heading ? 14 : 12);
         if (!font) continue;
 
-        const bool lit = hovered_ != kNone && hovered_ / kParts == i;
+        const bool lit = hovered_.part != Part::None && hovered_.row == i;
         SDL_Color color = heading ? kGold : kTan;
         if (row.kind == OptionRow::Kind::Toggle && lit) color = kWhite;
         if (!row.enabled || row.kind == OptionRow::Kind::Note) color = kGrey;
@@ -213,7 +156,7 @@ void OptionList::render(SDL_Renderer* renderer, render::FontCache& fonts) const 
             const bool ticked = *row.flag != row.inverted;
             const Rect box{line.box.x, line.box.y + (line.box.h - kBoxSize) / 2, kBoxSize,
                            kBoxSize};
-            well(renderer, box, !row.enabled ? kGrey : lit ? kWhite : kMenuGold);
+            draw_well(renderer, box, !row.enabled ? kGrey : lit ? kWhite : kMenuGold);
             if (ticked) tick(renderer, box, row.enabled ? kMenuGold : kGrey);
         }
         stack_lines(*font, line.text, text, true,
@@ -224,24 +167,22 @@ void OptionList::render(SDL_Renderer* renderer, render::FontCache& fonts) const 
         if (row.kind == OptionRow::Kind::Choice) {
             for (int c = 0; c < static_cast<int>(row.choices.size()); ++c) {
                 const Rect box = choice_box(line, c);
-                const int id = i * kParts + kFirstChoice + c;
                 const bool chosen = *row.value == row.min + c;
-                const bool over = hovered_ == id;
-                well(renderer, box, chosen ? kMenuGold : over ? kWhite : kBoxEdge);
-                if (chosen) outline(renderer, {box.x + 1, box.y + 1, box.w - 2, box.h - 2},
-                                    kMenuGold);
+                const bool over = hovered_ == OptionHit{Part::Choice, i, c};
+                draw_well(renderer, box, chosen ? kMenuGold : over ? kWhite : kBoxEdge,
+                          chosen ? 2 : 1);
                 draw_line(renderer, font, row.choices[static_cast<std::size_t>(c)], box,
                           chosen || over ? kWhite : kTan, true, 1);
             }
         }
         if (row.kind != OptionRow::Kind::Stepper) continue;
         const Rect less = less_box(line), more = more_box(line);
-        for (const Part part : {kLess, kMore}) {
-            const Rect& box = part == kLess ? less : more;
-            const int id = i * kParts + part;
-            outline(renderer, box, hovered_ == id ? kWhite : kMenuGold);
-            draw_text_button(renderer, font, part == kLess ? "-" : "+", box, true,
-                             hovered_ == id, held_ == id);
+        for (const Part part : {Part::Less, Part::More}) {
+            const Rect& box = part == Part::Less ? less : more;
+            const OptionHit button{part, i};
+            draw_outline(renderer, box, hovered_ == button ? kWhite : kMenuGold);
+            draw_text_button(renderer, font, part == Part::Less ? "-" : "+", box,
+                             TextAlign::Centre, hovered_ == button, held_ == button);
         }
         const std::string value = row.show ? row.show(*row.value) : std::to_string(*row.value);
         draw_line(renderer, font, value,

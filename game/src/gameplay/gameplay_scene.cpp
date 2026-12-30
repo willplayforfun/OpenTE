@@ -764,12 +764,12 @@ void GameplayScene::update_audio(float dt) {
 
     std::vector<audio::Market> markets;
     const sim::Economy& economy = session_->economy();
+    const std::vector<float> activities = economy.activities();
     for (const world::PlacedBuilding& b : active_region().buildings()) {
         if (b.radius == 0) continue;
-        float activity = 0;
-        for (const sim::Market& market : economy.markets())
-            if (market.region == active_region_index_ && market.x == b.x && market.y == b.y)
-                activity = economy.activity(market);
+        const sim::Market* market = economy.market_hub(active_region_index_, b.x, b.y);
+        const float activity =
+            market ? activities[static_cast<std::size_t>(market - economy.markets().data())] : 0;
         // Heard from the middle of the building, over a width that goes with the
         // market's radius.
         markets.push_back({b.x + b.width / 2.0f, b.y + b.height / 2.0f, activity,

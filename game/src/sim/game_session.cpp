@@ -563,8 +563,7 @@ void GameSession::drop_cargo(int merchant, const std::string& good, bool on_offe
         }
         return;
     }
-    const auto found = m->cargo.find(good);
-    if (found != m->cargo.end() && --found->second <= 0) m->cargo.erase(found);
+    m->cargo.take(good);
 }
 
 std::vector<TradeEvent> GameSession::take_trade_events() {

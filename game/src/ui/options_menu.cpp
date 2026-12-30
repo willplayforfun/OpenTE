@@ -34,12 +34,25 @@ constexpr Rect kCancelButton = {kContent.x + kContent.w - 160, kResetButton.y, 1
 constexpr Rect kColumn = {655, 135, 354, 30};  // as the main menu's buttons
 constexpr int kColumnStep = 52;
 
-const char* title_of(int section_button) {
-    constexpr const char* kNames[] = {"Interface", "Audio", "Controls", "Back"};
-    return kNames[section_button];
+}  // namespace
+
+OptionsMenu::Section OptionsMenu::section_of(int button) {
+    switch (button) {
+    case kInterface: return Section::Interface;
+    case kAudio:     return Section::Audio;
+    case kControls:  return Section::Controls;
+    default:         return Section::None;
+    }
 }
 
-}  // namespace
+const char* OptionsMenu::title_of(int button) {
+    switch (button) {
+    case kInterface: return "Interface";
+    case kAudio:     return "Audio";
+    case kControls:  return "Controls";
+    default:         return "Back";
+    }
+}
 
 OptionsMenu::OptionsMenu(SDL_Renderer* renderer, const data::DataRegistry& registry,
                          audio::AudioSystem& audio, input::KeyBindings& keys,
@@ -53,9 +66,7 @@ OptionsMenu::OptionsMenu(SDL_Renderer* renderer, const data::DataRegistry& regis
       fonts_(&fonts),
       on_changed_(std::move(on_changed)),
       confirm_(renderer, registry, audio, keys) {
-    stone_ = render::Texture::load(renderer,
-                                   registry.game_data_dir() / "sprites" / "ui" / "main" /
-                                       "brik.png");
+    stone_ = load_stone(renderer, registry);
 }
 
 void OptionsMenu::open() {
@@ -173,7 +184,7 @@ void OptionsMenu::activate(int button) {
     case kAudio:
     case kControls: {
         // The open section's button closes it again.
-        const Section chosen = static_cast<Section>(button + 1);
+        const Section chosen = section_of(button);
         show(section_ == chosen ? Section::None : chosen);
         break;
     }
@@ -282,16 +293,17 @@ void OptionsMenu::update(float dt) {
 
 void OptionsMenu::render() {
     render::BitmapFont* large = fonts_->get("seri", 24);
+    const char* title = nullptr;  // of the open section
     for (int i = kInterface; i <= kBack; ++i) {
-        const bool chosen = i < kBack && static_cast<int>(section_) == i + 1;
-        draw_text_button(renderer_, large, title_of(i), button_rect(i), false,
+        const bool chosen = section_ != Section::None && section_of(i) == section_;
+        if (chosen) title = title_of(i);
+        draw_text_button(renderer_, large, title_of(i), button_rect(i), TextAlign::Left,
                          chosen || hovered_ == i, press_.held(i));
     }
 
-    if (section_ != Section::None) {
+    if (title) {
         draw_stone_panel(renderer_, stone_, kPanel);
-        draw_line(renderer_, large, title_of(static_cast<int>(section_) - 1), kTitle, kGold, true,
-                  2);
+        draw_line(renderer_, large, title, kTitle, kGold, true, 2);
         list_.render(renderer_, *fonts_);
         if (section_ == Section::Controls) render_keys();
     }
@@ -316,13 +328,8 @@ void OptionsMenu::render_keys() {
         for (int slot = 0; slot < KeyBindings::kSlots; ++slot) {
             const int button = kFirstSlot + a * KeyBindings::kSlots + slot;
             const Rect box = button_rect(button);
-            const SDL_Rect rect = box.to_sdl();
-            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
-            SDL_RenderFillRect(renderer_, &rect);
             const bool lit = hovered_ == button || capturing_ == button;
-            const SDL_Color edge = lit ? kMenuGold : SDL_Color{96, 82, 56, 255};
-            SDL_SetRenderDrawColor(renderer_, edge.r, edge.g, edge.b, 255);
-            SDL_RenderDrawRect(renderer_, &rect);
+            draw_well(renderer_, box, lit ? kMenuGold : kBoxEdge);
             const std::string name = capturing_ == button
                                          ? "Press a key"
                                          : KeyBindings::describe(keys_->chord(action, slot));
@@ -338,10 +345,10 @@ void OptionsMenu::render_keys() {
               hint_.empty() ? kGrey : kWhite, true, 1);
 
     render::BitmapFont* large = fonts_->get("seri", 14);
-    draw_text_button(renderer_, large, "Reset to Defaults", kResetButton, false,
+    draw_text_button(renderer_, large, "Reset to Defaults", kResetButton, TextAlign::Left,
                      hovered_ == kReset, press_.held(kReset));
     if (capturing_ != kNone)
-        draw_text_button(renderer_, large, "Cancel", kCancelButton, true,
+        draw_text_button(renderer_, large, "Cancel", kCancelButton, TextAlign::Centre,
                          hovered_ == kCancelCapture, press_.held(kCancelCapture));
 }
 

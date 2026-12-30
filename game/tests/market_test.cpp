@@ -4,8 +4,6 @@
 //
 // Covers outdated goods and the demand a good gathers over time.
 
-#include <filesystem>
-#include <iostream>
 #include <string>
 
 #include "sim/market.h"
@@ -74,19 +72,8 @@ void test_gathered_demand() {
 }  // namespace
 
 int main(int argc, char* argv[]) {
-    if (argc < 2) {
-        std::cerr << "usage: market_test <path to game_data>\n";
-        return 2;
-    }
-    try {
-        const auto registry = data::DataRegistry::load(std::filesystem::path(argv[1]));
+    return run_on_data(argc, argv, "market_test", [](const data::DataRegistry& registry) {
         test_outdated(registry);
         test_gathered_demand();
-    } catch (const std::exception& e) {
-        std::cerr << "FAIL: " << e.what() << '\n';
-        return 1;
-    }
-    if (failures != 0) std::cerr << failures << " failure(s)\n";
-    else std::cout << "market_test passed\n";
-    return failures == 0 ? 0 : 1;
+    });
 }

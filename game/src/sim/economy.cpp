@@ -232,7 +232,7 @@ void Economy::sync(const world::World& world, const std::set<std::string>& techn
     }
 }
 
-float Economy::activity(const Market& market) const {
+std::vector<float> Economy::activities() const {
     const auto gathered = [](const Market& m) {
         double sum = 0;
         for (const auto& [id, good] : m.goods) sum += static_cast<double>(good.demand);
@@ -246,9 +246,23 @@ float Economy::activity(const Market& market) const {
     const auto beside_average = [&](double own, double total) {
         return total > 0 ? own * static_cast<double>(markets_.size()) / total : 0.0;
     };
-    return static_cast<float>((3 * beside_average(static_cast<double>(market.trades), trades) +
-                               beside_average(gathered(market), demand)) /
-                              4);
+    std::vector<float> activities;
+    for (const Market& m : markets_)
+        activities.push_back(static_cast<float>(
+            (3 * beside_average(static_cast<double>(m.trades), trades) +
+             beside_average(gathered(m), demand)) /
+            4));
+    return activities;
+}
+
+double Economy::mean_price(const std::string& commodity) const {
+    long long sum = 0;
+    for (const Market& market : markets_) {
+        const auto found = market.goods.find(commodity);
+        if (found != market.goods.end()) sum += static_cast<int>(found->second.price);
+    }
+    return markets_.empty() ? 0.0
+                            : static_cast<double>(sum) / static_cast<double>(markets_.size());
 }
 
 bool Economy::available(const std::string& commodity,
