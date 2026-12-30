@@ -17,6 +17,7 @@ import struct
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from ..containers.container import ChildEntry, DirNode, read_record
 
@@ -126,22 +127,35 @@ def _pixel_format_from_str_rel(str_rel: int) -> str:
     return "4444"
 
 
+def _keyed_rgba(rgb: tuple[int, int, int]) -> tuple[int, int, int, int]:
+    """Makes `rgb` opaque, or transparent if it is the colour key."""
+    return (*rgb, 0 if rgb == _TRANSPARENT_KEY_RGB else 255)
+
+
+class _ColourCache(dict):
+    """Maps a 16-bit pixel value to its 4 RGBA bytes, converting each value the
+    first time it is looked up."""
+
+    def __init__(self, convert: Callable[[int], tuple[int, int, int, int]]) -> None:
+        super().__init__()
+        self._convert = convert
+
+    def __missing__(self, value: int) -> bytes:
+        rgba = self[value] = bytes(self._convert(value))
+        return rgba
+
+
+# One cache per pixel format, shared by every sprite.
+_COLOUR_CACHES = {
+    "565": _ColourCache(lambda c: _keyed_rgba(_rgb565_to_rgb(c))),
+    "555": _ColourCache(lambda c: _keyed_rgba(_rgb555_to_rgb(c))),
+    "4444": _ColourCache(_argb4444_to_rgba),
+}
+
+
 def _colorize_16bpp(pixels: bytes, fmt: str) -> bytes:
     values = struct.unpack_from(f"<{len(pixels) // 2}H", pixels, 0)
-    rgba = bytearray(len(values) * 4)
-    cache: dict[int, tuple[int, int, int, int]] = {}
-    for i, c in enumerate(values):
-        colour = cache.get(c)
-        if colour is None:
-            if fmt == "4444":
-                colour = _argb4444_to_rgba(c)
-            else:
-                rgb = _rgb565_to_rgb(c) if fmt == "565" else _rgb555_to_rgb(c)
-                alpha = 0 if rgb == _TRANSPARENT_KEY_RGB else 255
-                colour = (*rgb, alpha)
-            cache[c] = colour
-        rgba[i * 4:i * 4 + 4] = bytes(colour)
-    return bytes(rgba)
+    return b"".join(map(_COLOUR_CACHES[fmt].__getitem__, values))
 
 
 # 8bpp pixel bytes 0-3 are not colours but drawing codes:
@@ -231,7 +245,7 @@ def write_png_rgba(path: Path, width: int, height: int, rgba: bytes) -> None:
     for y in range(height):
         raw.append(0)  # filter type 0 (none)
         raw.extend(rgba[y * stride:(y + 1) * stride])
-    compressed = zlib.compress(bytes(raw), level=9)
+    compressed = zlib.compress(bytes(raw), level=6)
 
     def chunk(tag: bytes, payload: bytes) -> bytes:
         body = tag + payload
