@@ -57,8 +57,9 @@ inline int bridge_variant(const TileConnectivity& c) {
 ///
 /// DeepWater/ShallowWater are derived from the tile's texture page
 /// (`mapp.terr` low nibble: page 1 = deep, page 2 = seas/shallow), so they
-/// agree with the renderer's `texture_index <= 2` water test. Buildable vs
-/// Impassable is only a rough guess from the height band so far.
+/// agree with the renderer's `texture_index <= 2` water test. Nothing reads the
+/// difference between Buildable and Impassable: where a building can stand is
+/// decided by the texture page (world/terrain.h).
 enum class TerrainType : std::uint8_t {
     DeepWater    = 0,
     ShallowWater = 1,

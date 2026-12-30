@@ -7,9 +7,9 @@ are defined here:
   `_terrain_type_for_value`): each byte packs (high_nibble=band,
   low_nibble=texture_page). Water vs land is keyed off the texture page
   (page 1 = `deep` -> deep_water, page 2 = `seas` -> shallow_water), matching
-  the renderer's `own_index <= 2` water test and altitude data. The land
-  buildable/impassable split (pages 3-13) is only a rough guess so far
-  (top band -> impassable).
+  the renderer's `own_index <= 2` water test and altitude data. Land is split
+  into buildable and impassable by the top band, which the game does not read:
+  it decides where buildings can stand from the texture page.
 - **`terrain.data` "base64-rle" encoding** (`_encode_terrain_rle`): a
   flat sequence of `(type_byte: uint8, run_length: uint16 LE)` pairs
   covering the row-major `width*height` grid, base64-encoded.
@@ -72,8 +72,8 @@ def _terrain_type_for_value(value: int) -> int:
         return _DEEP_WATER
     if page == 2:
         return _SHALLOW_WATER
-    # Land pages (3-13). A rough guess so far: the top band (bytes 96-102,
-    # high_nibble=6) is impassable, the rest buildable.
+    # Land pages (3-13). The top band (bytes 96-102, high_nibble=6) is marked
+    # impassable and the rest buildable; the game treats the two alike.
     if value <= 95:
         return _BUILDABLE
     return _IMPASSABLE

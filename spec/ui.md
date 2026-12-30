@@ -412,6 +412,11 @@ advance the family has alone has a License button when there are rivals. A
 button that would do nothing is not shown. Flag marks show who has an exclusive
 advance.
 
+Pointing at a heading, a button or its label, or a row shows a hint in the
+bottom bar (`prog.hint.*`). A row's hint says how the advance stands: for sale,
+for licence, another family's, the family's alone, offered for licence, or
+simply usable.
+
 **Pop-up** "A New Advance": when a paid advance goes on sale and the family can
 pay, with Purchase and Reject. Above its text it lists the prerequisites,
 pathways, transporters and buildings, but no commodities. It opens in the middle of the screen and cannot be

@@ -130,8 +130,10 @@ A merchant buys everything on its order as fast as it can, without waiting for
 the goods it brought to sell, so it can hold more than fits in the cargo it will
 leave with.
 
-**Open:** if it is redirected while goods are still unsold and they no longer
-all fit, whether the excess (cheapest goods first) is lost.
+A merchant that leaves takes its unsold goods back. What does not fit is lost,
+the cheapest goods (lowest base price) first. This includes a merchant sent
+elsewhere in the middle of trading; one given a route that starts where it
+stands keeps everything.
 
 ### Matching and sales
 

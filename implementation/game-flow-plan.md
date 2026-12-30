@@ -71,4 +71,4 @@ A workshop's flag waves while it is producing and hangs otherwise
 
 - Nothing happens after `endy` yet (step 5); yearly events and `itra`/`ltra`
   have no consumer yet.
-- Load Game and Tutorial do nothing.
+- There is no tutorial, so its main menu button is hidden.

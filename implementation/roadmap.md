@@ -39,7 +39,7 @@ buildings.
 **Advances** (`sim/advances.*`, see [simulation.md](../spec/simulation.md) and
 [ui.md](../spec/ui.md) "Advances"): panel, pop-up, messages and build-menu lock
 are in; the owner has checked the pop-up (the dev tools can show any
-advance's), not yet the panel's last fixes. Missing: the panel's hover hints,
+advance's), not yet the panel's last fixes or its hover hints. Missing:
 computer families as buyers. `ep02.twhe` never arrives (its prerequisite is not
 in the episode).
 
@@ -110,9 +110,11 @@ placement and its messages in game.
 Deliberate deviations: build mode stays active after a pathway; the building
 footprint turns red on illegal spots.
 
-Not done: difficulty choice (medium is used),
-11 buildings without a sprite (`mon1`/`mon2` markets and caravansary,
-`eur3`/`eur4` school).
+Each episode has one difficulty, so there is no choice of it. 11 buildings have
+no sprite because the original has no art for them and no game can show them:
+the `mon1`/`mon2` markets and `mon2` caravansary (no map uses either set) and
+the `eur3`/`eur4` school (no episode on those maps has the advance that brings
+schools).
 
 Build and run: VS Code tasks in `.vscode/tasks.json` (Windows, Linux).
 They need the `VCPKG_ROOT` environment variable to point at vcpkg. From a
@@ -225,7 +227,6 @@ starting money, market radius highlights and on-screen messages. The rules are
 in [input.md](../spec/input.md) and the RE project's
 `building-placement-re.md`; the owner has tested it in game.
 
-Carried forward: difficulty choice, the 11 missing sprites.
 
 ## Stage 3 — Pathways & connectivity — DONE
 
@@ -300,10 +301,8 @@ react.
   switched off.
 - ~~Options screen, saved settings and key rebinding~~ **Done**
   ([ui.md](../spec/ui.md) "Options").
-- UI sprite extraction (`a_ui`/`d_ui`/`m_ui`) replacing flat-color
-  placeholders ([ui.md](../spec/ui.md)).
+- ~~UI sprite extraction and multi-region/multi-episode support~~ **Done**.
 - Sprite atlas packing for performance ([rendering.md](../spec/rendering.md)).
-- Multi-region/multi-episode support (Stage 1 was single-region).
 
 ## Temporary/placeholder inventory
 
@@ -314,9 +313,9 @@ delete them — git history retains the record).
 
 | Placeholder | Introduced in | Real implementation tracked by |
 |---|---|---|
-| Terrain band -> buildable/impassable land split is a guess (water is settled) | Stage 1 | [world-and-maps.md](../spec/world-and-maps.md) Open questions |
 | ~~Road/trail tiles use flat debug overlay, not real connection-sprite variants~~ **RESOLVED** — Stage D network decal pass fully implemented: `TileConnectivity` struct, three LUT arrays (`kTrailLUT`/`kCanalLUT`/`kRailLUT`), per-culture network atlases (`terrain.<c>.trail1`/`trail2`/`canal`/`rail`) extracted and loaded, `render_network_decal()` / `draw_network_conn()` in `terrain_renderer.cpp`. Construction-mode preview uses `render_preview_path()` (rasterizes segments on-the-fly, no Region mutation). | Stage 3 | [rendering.md](../spec/rendering.md) |
-| Merchant orders issued manually, no AI | Stage 5 | [opponent-ai.md](../spec/opponent-ai.md) |
+| No computer families or their merchants | Stage 5 | [opponent-ai.md](../spec/opponent-ai.md) |
+| "Learn to Play" hidden on the main menu: there is no tutorial | Main menu | `ui/main_menu_scene.cpp` |
 | Shore-overlay UV mapping (`kShoreUvIndex` cell -> diamond-quad UV rect) is a documented square-to-diamond approximation pending visual validation against the original; edge-blend (`tran` atlas, Stage B) per-direction corner rotation (`kEdgeBlendK`) is now derived from `0x42acf0`'s disassembly but the vertex-to-screen-corner and array-slot-to-direction conventions are assumed, not confirmed -- pending visual validation; ~~"decal" pass (Stage D) deferred indefinitely pending Stage 3 pathway rendering~~ **Stage D DONE** (see row above) | Stage 1 (terrain-blending-plan.md Stages A-C/D/E done) | [rendering.md](../spec/rendering.md#texture-edge-blending-and-shore-overlays), [terrain-blending-plan.md](terrain-blending-plan.md) |
 
 **Note (2026-06-11):** Stage 1's map extraction and Stage 4's

@@ -321,11 +321,10 @@ user's preferences folder (it is user data, apart from `game_data/`):
 
 ## Open questions / RE gaps
 
-- **OPEN — which land is impassable**
-  ([`implementation/spec-deviations.md`](../implementation/spec-deviations.md)
-  item 8): water is settled by the texture page. Among land tiles the
-  extractor treats the top band of `mapp.terr` values (`96-102`) as impassable
-  and the rest as buildable, which is a **guess**.
+- ~~**Which land can be built on**~~ **Resolved** — the texture page decides it
+  ([input.md](input.md) "Placement legality"), as it decides water and desert.
+  The `buildable`/`impassable` values of `terrain.data` come from an early guess
+  and nothing reads the difference.
 - ~~**Pre-existing trails from terrain data**~~ **Resolved** — the original
   pre-populates connectivity at map load from explicit per-tile
   `mapp.path`/`mapp.brid` arrays (map-editor-authored pre-built

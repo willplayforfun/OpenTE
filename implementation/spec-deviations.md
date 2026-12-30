@@ -92,15 +92,10 @@ market") counts any footprint tile in the radius.
   bytes (e.g. `0x22`) were previously classified `Buildable`, so the shore
   overlay's `terrain_at` self-gate didn't skip them and drew coast against
   their seas neighbors.
-- **Still open (land split)**: Among land pages (3-13), the buildable vs
-  impassable split is still a coarse band placeholder — the top band
-  (high_nibble=6, bytes 96-102) is treated as impassable, everything else
-  buildable. This hasn't been cross-referenced against the placement code's
-  buildability allowlist.
-- **Impact**: A wrong land split misclassifies buildability for high-band
-  tiles; water classification is now believed correct.
-- **Status**: **Partially resolved** — water done; land buildable/impassable
-  split still a guess.
+- **Resolved (land)**: placement allows texture pages 4, 5, 6, 9 and 10 (and
+  open sea for water buildings), from `game/src/world/terrain.h`. The
+  extractor's buildable/impassable band split is left over and nothing reads it.
+- **Status**: **Resolved**.
 
 ### 9. Pre-existing trail connectivity at map load
 
@@ -117,8 +112,8 @@ market") counts any footprint tile in the radius.
   implemented `connectivity` RLE-grid schema.
 - **Impact**: none remaining for load-time data. The bridge *visual* (a
   separate sprite pass) is now implemented too — see
-  [bridge-plan.md](bridge-plan.md) WP4/WP5. Construction auto-bridging
-  (WP3/WP6) is still open.
+  [bridge-plan.md](bridge-plan.md) WP4/WP5. Construction auto-bridging is done
+  (`game/src/world/pathway.cpp`).
 - **Status**: **Resolved** — extractor emits the grid (`mapp.path`
   overwrite + `mapp.brid` bytes-4/5 overwrite, matching the EXE loader at
   `0x461c8e`/`0x461dad`), `Region` loads it, Stage-D renders from it.
@@ -157,9 +152,8 @@ completeness but lower priority than Tiers 1-3.
 
 ### 12. Open market points
 
-The rules are specified in [simulation.md](../spec/simulation.md). Still marked
-**Open** there: whether a redirected merchant loses cargo that no longer fits.
-**Status**: **Open**.
+**Resolved.** A merchant sent elsewhere with unsold goods that no longer fit
+loses the excess, cheapest first (owner, 2026-12-28).
 
 ### 13. Opponent AI decision logic
 
@@ -198,8 +192,8 @@ Choices made by the project owner; do not "fix" these.
 - **The UI scales to other window sizes** (2026-12-26); the original is laid
   out for a fixed 1024×768 screen, and OpenTE matches it at that size. The HUD,
   panels and on-screen text (not the map) are scaled by a factor the player
-  picks (1-4, default 1; "UI Scale" under Options, Interface),
-  reduced to a fraction if needed to keep a 1024×768 canvas, and leftover space is filled by repeating a band of each background
+  picks (1, 1.5, 2, 3 or 4, default 1; "UI Scale" under Options, Interface),
+  reduced if needed to keep a 1024×768 canvas, and leftover space is filled by repeating a band of each background
   (`game/src/ui/scaling.h`). The construction list grows taller. The window
   cannot be made smaller than 1024×768. The main menu is unchanged (stretched
   to fit, with letterboxing). The Episode Map is treated the same way, whatever
