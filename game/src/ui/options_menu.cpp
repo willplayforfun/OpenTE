@@ -88,6 +88,9 @@ void OptionsMenu::show(Section section) {
     std::vector<OptionRow> rows;
     std::vector<std::string> scales;
     ui_scale_choice_ = 0;
+    // Classic opponents are not offered yet, and a default of Classic gives Modern.
+    opponent_choice_ =
+        s.default_opponent == static_cast<int>(core::Opponent::None) ? 0 : 1;
     for (const float scale : core::UserSettings::kUiScales) {
         char name[8];
         std::snprintf(name, sizeof(name), "x%g", scale);
@@ -102,9 +105,8 @@ void OptionsMenu::show(Section section) {
             OptionRow::toggle("Lock cursor to window", s.lock_cursor),
             OptionRow::choice("UI Scale", ui_scale_choice_, 0, std::move(scales)),
             OptionRow::heading("New Games"),
-            OptionRow::choice("Default opponent", s.default_opponent, 0,
-                              {"None", "Classic", "New"}),
-            OptionRow::choice("Difficulty of New opponents", s.default_difficulty, 0,
+            OptionRow::choice("Default opponent", opponent_choice_, 0, {"None", "Modern"}),
+            OptionRow::choice("Difficulty of Modern opponents",s.default_difficulty, 0,
                               {"Easy", "Medium", "Hard"}),
             OptionRow::heading("Help"),
             OptionRow::toggle(text("ptip", "Show game play tips"), s.tips),
@@ -285,9 +287,16 @@ void OptionsMenu::handle_event(const SDL_Event& event) {
         return;
     }
     if (list_.handle_event(event, *audio_)) {
-        if (section_ == Section::Interface)
+        if (section_ == Section::Interface) {
             settings_->ui_scale =
                 core::UserSettings::kUiScales[static_cast<std::size_t>(ui_scale_choice_)];
+            // Left as it is unless changed, so that a stored Classic is kept.
+            const bool none = settings_->default_opponent ==
+                              static_cast<int>(core::Opponent::None);
+            if (none != (opponent_choice_ == 0))
+                settings_->default_opponent = static_cast<int>(
+                    opponent_choice_ == 0 ? core::Opponent::None : core::Opponent::Modern);
+        }
         changed();
     }
 }

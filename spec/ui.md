@@ -181,8 +181,8 @@ merchant families, greyed until there are opponents. The choices are remembered
 for the next new game.
 
 **Planned:** in place of "Disable opponent merchant families", a button in this
-panel opens a full panel that sets each other family to New, Classic or None,
-with a difficulty for New. This is for single player. The default opponent is set
+panel opens a full panel that sets each other family to Modern, Classic or None,
+with a difficulty for Modern. This is for single player. The default opponent is set
 in the main menu's Options. See [opponent-ai.md](opponent-ai.md) "Choosing
 opponents". The panel's layout is not designed yet.
 

@@ -136,7 +136,10 @@ void NewGameScene::activate(const Hit& target) {
         screen_ = Screen::Family;
         family_ = 0;
         colour_ = 1;
-        opponent_.fill(user_->default_opponent);
+        // Classic opponents are not offered yet, and a default of Classic gives
+        // Modern.
+        opponent_.fill(user_->default_opponent ==
+                       static_cast<int>(core::Opponent::None) ? 0 : 1);
         difficulty_.fill(user_->default_difficulty);
         break;
     case Part::Cancel:
@@ -208,11 +211,11 @@ void NewGameScene::fill_opponents() {
             if (i == family_) continue;
             const auto at = static_cast<std::size_t>(i);
             rows.push_back(OptionRow::heading(episode.players[at].family));
-            rows.push_back(OptionRow::choice("Opponent", opponent_[at], 0,
-                                             {"None", "Classic", "New"}));
+            rows.push_back(
+                OptionRow::choice("Opponent", opponent_[at], 0, {"None", "Modern"}));
             OptionRow difficulty = OptionRow::choice("Difficulty", difficulty_[at], 0,
                                                      {"Easy", "Medium", "Hard"});
-            difficulty.enabled = opponent_[at] == static_cast<int>(core::Opponent::New);
+            difficulty.enabled = opponent_[at] != 0;
             rows.push_back(std::move(difficulty));
         }
     }
@@ -236,10 +239,8 @@ void NewGameScene::handle_opponents(const SDL_Event& event) {
 std::vector<sim::Rival> NewGameScene::rivals() const {
     std::vector<sim::Rival> rivals;
     for (std::size_t i = 0; i < opponent_.size(); ++i) {
-        const auto picked = static_cast<core::Opponent>(opponent_[i]);
-        rivals.push_back({.present = picked != core::Opponent::None,
-                          .kind = picked == core::Opponent::Classic ? sim::FamilyKind::Classic
-                                                                    : sim::FamilyKind::New,
+        rivals.push_back({.present = opponent_[i] != 0,
+                          .kind = sim::FamilyKind::Modern,
                           .difficulty = static_cast<sim::Difficulty>(difficulty_[i])});
     }
     return rivals;

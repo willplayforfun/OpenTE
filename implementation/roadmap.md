@@ -291,8 +291,8 @@ The staged plan is [opponent-ai-plan.md](opponent-ai-plan.md).
 
 - [opponent-ai.md](../spec/opponent-ai.md), "Build order": a command interface
   shared with future multiplayer, several families in the simulation, family
-  setup on the selection screen, then the New AI and last the Classic AI.
-- The New AI is a clean design, so expect significant iteration; judge it with
+  setup on the selection screen, then the Modern AI and last the Classic AI.
+- The Modern AI is a clean design, so expect significant iteration; judge it with
   headless games.
 
 ## Stage 8 — Save/load, audio, polish

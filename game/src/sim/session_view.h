@@ -2,6 +2,7 @@
 
 // A family's view of a running game. No SDL.
 
+#include "sim/depot_route.h"
 #include "sim/game_session.h"
 #include "sim/player_view.h"
 
@@ -62,6 +63,7 @@ public:
         return session_->hire_candidates(family_);
     }
     int hire_price() const override { return session_->hire_price(family_); }
+    int ransom() const override { return session_->ransom(family_); }
     std::optional<int> graduating() const override { return session_->graduating(family_); }
     std::optional<EncounterView> encounter() const override {
         return session_->encounter(family_);
@@ -88,11 +90,64 @@ public:
         return sim::markets_linked({session_->world(), *registry_, session_->episode_id()},
                                    session_->economy(), from, to, transporter);
     }
+    bool can_reach(int merchant, const MarketRef& market) const override {
+        const TravelMap map{session_->world(), *registry_, session_->episode_id()};
+        const Merchant& m = this->merchant(merchant);
+        const world::PlacedBuilding* place =
+            stopping_place(map, session_->economy(), market, m.transporter);
+        if (!place) return false;
+        const world::Network network = network_of(map, m.transporter);
+        return can_travel(map, network, m.region, m.tile, market.region,
+                          standing_tile(session_->world().region(market.region), network,
+                                        *place)) ||
+               find_depot_route(map, session_->economy(), m, market).has_value();
+    }
+    std::optional<Journey> journey_to(int merchant, const MarketRef& market) const override {
+        const Merchant& m = this->merchant(merchant);
+        return journey(m, market, m.transporter);
+    }
+    std::optional<Journey> journey_between(const MarketRef& from, const MarketRef& to,
+                                           const std::string& transporter,
+                                           int merchant) const override {
+        const TravelMap map = travel_map();
+        const world::PlacedBuilding* start =
+            stopping_place(map, session_->economy(), from, transporter);
+        if (!start) return std::nullopt;
+        Merchant traveller;
+        traveller.transporter = transporter;
+        if (merchant >= 0) traveller.abilities = this->merchant(merchant).abilities;
+        traveller.region = from.region;
+        traveller.tile = standing_tile(session_->world().region(from.region),
+                                       network_of(map, transporter), *start);
+        traveller.x = traveller.tile.x + 0.5;
+        traveller.y = traveller.tile.y + 0.5;
+        traveller.inside = Stay{start->x, start->y, start->width, start->height, {}};
+        return journey(traveller, to, transporter);
+    }
     Member workings(int region, const world::PlacedBuilding& building) const override {
         return session_->workings(region, building);
     }
+    std::vector<DemandRow> demand_rows(int region,
+                                       const world::PlacedBuilding& building) const override {
+        return session_->demand_rows(region, building);
+    }
 
 private:
+    TravelMap travel_map() const {
+        return {session_->world(), *registry_, session_->episode_id()};
+    }
+    /// The way a traveller would go to where it stops at a market.
+    std::optional<Journey> journey(const Merchant& traveller, const MarketRef& to,
+                                   const std::string& transporter) const {
+        const TravelMap map = travel_map();
+        const world::PlacedBuilding* end =
+            stopping_place(map, session_->economy(), to, transporter);
+        if (!end) return std::nullopt;
+        const world::Tile tile = standing_tile(session_->world().region(to.region),
+                                               network_of(map, transporter), *end);
+        return find_journey(map, traveller, to.region, tile);
+    }
+
     const GameSession* session_;
     const data::DataRegistry* registry_;
     int family_;

@@ -1,0 +1,7 @@
+{
+  "difficulty": {
+    "easy": { "reaction_ms": 6000, "actions_per_minute": 15 },
+    "medium": { "reaction_ms": 3000, "actions_per_minute": 40 },
+    "hard": { "reaction_ms": 1000, "actions_per_minute": 90 }
+  }
+}

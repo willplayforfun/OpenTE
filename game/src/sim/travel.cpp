@@ -13,9 +13,6 @@ namespace opente::sim {
 
 namespace {
 
-/// How far one movement step goes at a speed of 100, in tiles.
-constexpr double kFullSpeedStep = 0.375;
-
 world::Network network_of(const TravelMap& map, const Merchant& m) {
     return network_of(map, m.transporter);
 }
@@ -293,6 +290,42 @@ void travel_tick(const TravelMap& map, Merchant& m) {
     }
     if (m.tile == m.destination->tile || !walk_to(map, m, m.destination->tile))
         m.destination.reset();
+}
+
+std::optional<Journey> find_journey(const TravelMap& map, Merchant m, int region,
+                                    world::Tile tile) {
+    // Far longer than any way there is: a guard against one that never ends.
+    constexpr int kMostTicks = 100000;
+    halt(m);
+    m.speed = 0;
+    Journey journey;
+    if (m.region == region && m.tile == tile) return journey;
+    if (!can_travel(map, network_of(map, m), m.region, m.tile, region, tile))
+        return std::nullopt;
+    send_to(m, region, tile);
+
+    const auto arrived = [&] {
+        return !walking(m) && m.crossing.empty() && m.region == region && m.tile == tile;
+    };
+    double walk_ms = 0;
+    for (int ticks = 1; ticks <= kMostTicks; ++ticks) {
+        travel_tick(map, m);
+        if (!m.crossing.empty() &&
+            (journey.signposts.empty() || journey.signposts.back() != m.crossing))
+            journey.signposts.push_back(m.crossing);
+        // The merchant's steps in a tick's time.
+        for (walk_ms += kTickMs; walk_ms >= kStepMs && !arrived(); walk_ms -= kStepMs) {
+            const double x = m.x, y = m.y;
+            travel_step(map, m);
+            journey.tiles += std::hypot(m.x - x, m.y - y);
+        }
+        if (arrived()) {
+            journey.ticks = ticks - walk_ms / kTickMs;
+            return journey;
+        }
+        if (!m.destination && m.crossing.empty()) break;  // it gave up
+    }
+    return std::nullopt;
 }
 
 void travel_step(const TravelMap& map, Merchant& m) {

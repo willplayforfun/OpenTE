@@ -99,7 +99,8 @@ private:
     bool opponents_shown_ = false;
     bool open_opponents_ = false;  // its button has been clicked
     bool close_opponents_ = false;
-    // By index into the episode's players: an `Opponent` and a difficulty.
+    // By index into the episode's players: 0 for none or 1 for Modern, and a
+    // difficulty.
     std::array<int, sim::Advances::kMaxFamilies> opponent_{};
     std::array<int, sim::Advances::kMaxFamilies> difficulty_{};
 

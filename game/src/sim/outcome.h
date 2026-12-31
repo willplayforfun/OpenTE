@@ -1,6 +1,16 @@
 #pragma once
 
+#include <set>
+#include <string>
+
 namespace opente::sim {
+
+/// The same code as a pointer that lasts as long as the program, for one that
+/// has been read back from storage.
+inline const char* refusal_code(const std::string& code) {
+    static std::set<std::string> codes;
+    return codes.insert(code).first->c_str();
+}
 
 /// What came of something a family asked for.
 class Outcome {

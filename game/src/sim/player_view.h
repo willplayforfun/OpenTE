@@ -1,8 +1,9 @@
 #pragma once
 
-// What a family can see of a game: what its screens could show it, and nothing
-// of the other families' routes or plans. Computer families read this and act
-// through `sim/command.h`. No SDL.
+// What a family can see of a game. It has nothing of the other families' routes
+// or plans, but its markets are the whole records, with figures that no screen
+// may show, such as the demand gathered for a good and a building's cash.
+// Computer families read this and act through `sim/command.h`. No SDL.
 
 #include <optional>
 #include <set>
@@ -16,6 +17,7 @@
 #include "sim/market_types.h"
 #include "sim/merchant.h"
 #include "sim/route.h"
+#include "sim/travel.h"
 #include "world/world.h"
 
 namespace opente::sim {
@@ -63,6 +65,8 @@ public:
     virtual const std::vector<Route>& routes() const = 0;
     virtual std::vector<int> hire_candidates() const = 0;
     virtual int hire_price() const = 0;
+    /// What the capture of one of its merchants would cost.
+    virtual int ransom() const = 0;
     virtual std::optional<int> graduating() const = 0;
     virtual std::optional<EncounterView> encounter() const = 0;
 
@@ -76,8 +80,22 @@ public:
                                                        std::size_t stop) const = 0;
     virtual bool markets_linked(const MarketRef& from, const MarketRef& to,
                                 const std::string& transporter) const = 0;
+    /// Whether one of its merchants can set out for a market from where it is.
+    virtual bool can_reach(int merchant, const MarketRef& market) const = 0;
+    /// The way one of its merchants would go from where it is to a market, on
+    /// the transporter it has. Nothing if it cannot without changing it.
+    virtual std::optional<Journey> journey_to(int merchant,
+                                              const MarketRef& market) const = 0;
+    /// The way from one market to another on a transporter, with the abilities
+    /// of one of its merchants, or of none if -1.
+    virtual std::optional<Journey> journey_between(const MarketRef& from, const MarketRef& to,
+                                                   const std::string& transporter,
+                                                   int merchant = -1) const = 0;
     /// A building's lines and money.
     virtual Member workings(int region, const world::PlacedBuilding& building) const = 0;
+    /// The goods a building asks for and how much of each.
+    virtual std::vector<DemandRow> demand_rows(
+        int region, const world::PlacedBuilding& building) const = 0;
 };
 
 }  // namespace opente::sim

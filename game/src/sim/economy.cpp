@@ -759,9 +759,9 @@ int Economy::price_of(const Market& market, const std::string& commodity) const 
 }
 
 int Economy::cost(const Tick& tick, const std::string& commodity) const {
-    int margin = registry_->commodity(commodity).base_price / 2;
+    int margin = making_cost(registry_->commodity(commodity).base_price);
     for (const data::RecipeInput& input : episode_->commodities.at(commodity).inputs)
-        margin -= input.amount * (registry_->commodity(input.commodity).base_price / 2);
+        margin -= input.amount * making_cost(registry_->commodity(input.commodity).base_price);
     const int largest = std::max(tick.largest, 1);
     return static_cast<int>(static_cast<float>(margin * (2 * largest + tick.market.dwellings)) /
                             static_cast<float>(2 * largest));

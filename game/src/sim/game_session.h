@@ -44,14 +44,17 @@ struct NewGameSettings {
     std::uint32_t seed = 0;  // for the starting buildings; 0 picks one at random
     GamePreferences preferences;
     /// By index into the episode's players. A family with no entry is idle; the
-    /// chosen family's own entry counts for nothing.
+    /// chosen family's own entry counts only for a watched game.
     std::vector<Rival> rivals;
+    /// The chosen family is played as its entry says, with nobody at the
+    /// controls. For headless games.
+    bool watched = false;
 };
 
 class GameSession {
 public:
-    static constexpr double kTickMs = 500.0;  // game-clock time
-    static constexpr double kStepMs = 62.0;   // between a merchant's steps
+    static constexpr double kTickMs = sim::kTickMs;  // game-clock time
+    static constexpr double kStepMs = sim::kStepMs;  // between a merchant's steps
     /// Speed codes are 8.8 fixed point, so this is 1x.
     static constexpr int kNormalSpeed = 0x100;
 
@@ -147,6 +150,8 @@ public:
     std::vector<int> hire_candidates(int family) const;
     /// What a family's next hire costs, whoever is picked.
     int hire_price(int family) const;
+    /// What the capture of one of a family's merchants costs it.
+    int ransom(int family) const;
     /// Gives the merchant another transporter, free of charge. For the developer
     /// tools.
     void equip_merchant(int merchant, const std::string& transporter);
@@ -243,7 +248,11 @@ private:
     /// Lets each controller act: once a tick, or with the real time passed.
     void run_controllers(std::optional<double> real_ms);
     /// Whether the clock waits for the local player to answer something.
-    bool clock_stopped() const { return held_ || encounter() || graduating(); }
+    bool clock_stopped() const {
+        return held_ || (played() && (encounter() || graduating()));
+    }
+    /// Whether somebody is at the controls of the local family.
+    bool played() const { return human().kind == FamilyKind::Human; }
     /// Whether a merchant waits for its family, not the local one, to answer.
     bool awaiting_answer(std::size_t merchant) const;
     const data::Episode& episode() const { return registry_->episode(episode_id_); }

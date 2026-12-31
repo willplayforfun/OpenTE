@@ -70,7 +70,7 @@ void match(MarketGood& good, const Buyers& buyers,
 void update_price(MarketGood& good, const data::EconomyConfig& config, int dwellings,
                   int largest, int roll) {
     const float base = static_cast<float>(good.base);
-    const float floor = static_cast<float>(good.base / 2);
+    const float floor = static_cast<float>(least_price(good.base));
     const int offered = static_cast<int>(good.sellers.size());
 
     if (offered > 0) {

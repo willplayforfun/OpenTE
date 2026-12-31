@@ -195,7 +195,7 @@ starts at the host's default opponent setting
 - **Player list panel**: name, civilization/region, ready state, ping. Host
   can kick.
 - **Mid-game disconnect**: a leaving non-host player's region/entities pause
-  or fall under New AI control ([opponent-ai.md](../spec/opponent-ai.md), which
+  or fall under Modern AI control ([opponent-ai.md](../spec/opponent-ai.md), which
   plays through the same commands as the player who left). Host
   leaving: see Host Migration above; until that's built, host leaving ends
   the session (with an autosave).

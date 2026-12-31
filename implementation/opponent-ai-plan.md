@@ -4,11 +4,49 @@ Builds [opponent-ai.md](../spec/opponent-ai.md). This document holds the order o
 work and the code changes. The spec holds the behaviour. The original's
 behaviour is in the RE project's `ai-re.md`.
 
-**Status: not started.**
+**Status:** stages 1 to 3 are built. For stages 4 and 5 only what surrounds the
+Modern AI's decisions is built (see "What the Modern AI has" below); the decisions
+themselves are to be written together with the project owner. Classic is not
+started and not offered.
 
-## Where the code stands
+## What the Modern AI has
 
-Rival families are already in a game, with money, a colour and a headquarters
+In `game/src/ai/`:
+
+- **`strategy.cpp`: `decide`** is where the decisions go. It is empty, so a Modern
+  family does nothing. It is asked about one occasion at a time (the family's
+  affairs, a merchant, bandits, an ability) and answers with one command, or
+  nothing when done. What it remembers goes in `notes`, which is saved.
+- **`AIController_Modern`** (`ai_controller_modern.cpp`; `AIController_Classic`
+  will be its counterpart) throttles what goes in and comes out: it waits out
+  the reaction time after something happens, gives commands no faster than the
+  actions a minute, stops with the game and saves itself. It does not otherwise
+  pace the thinking. A reaction time applies to idle merchants, encounters and
+  abilities; with none waiting the strategy is asked about the family at once.
+- **Utilities:** `survey` (what markets make and ask for, a quick straight-line
+  travel time), the view's `journey` (travel time along the way a merchant would
+  take), `reckon` (margins, demand, the cost of each answer to bandits), `sites` (where
+  to build, how to lay a path). A market's recent prices are in the view.
+- **`data/ai.json`:** reaction time and actions a minute by difficulty.
+- **`tools/ai_run`** plays headless games; `tests/ai_test.cpp` checks the
+  harness with a strategy of its own.
+
+## Set aside, to bring back if wanted
+
+- **Burst actions.** Actions not taken were saved up, to at most
+  `burst_actions` (4) in `data/ai.json`, so a family could act in quick
+  succession after a quiet spell. Now none are saved: commands are at least
+  60 / actions-a-minute seconds apart. To restore it, keep a count of actions
+  that refills at the rate, capped at the setting, and take one per command.
+- **Judgement settings by difficulty:** markets considered, estimate error,
+  whether it counts its own effect on prices and uses backhauls, and the payback
+  horizon. **Personalities** (industry, reach, risk, licences, cash reserve,
+  minimum rate, ability preference) went with them. The spec still describes
+  both; they return as the strategy needs them.
+
+## Where the code stood before stage 1
+
+Rival families were already in a game, with money, a colour and a headquarters
 (none in `no_ai` episodes). They do nothing, and much of the game assumes one
 human family:
 
@@ -19,9 +57,9 @@ human family:
 | Routes | one list | one list per family |
 | Headquarters | one `home_` | one per family |
 | Transporters on offer | the human's advances (`knows_transporter`) | the owner's |
-| Workshop lines | manual only for `Economy::set_player` | manual for human and New families |
+| Workshop lines | manual only for `Economy::set_player` | manual for human and Modern families |
 | Bandits | only the human's merchants; money and ransom are the human's | every family except Classic |
-| Abilities | rivals take the better ranked at once | a New family is offered the choice |
+| Abilities | rivals take the better ranked at once | a Modern family is offered the choice |
 | Questions | stop the clock | only a human's stop it (single player) |
 | Advance offers | asked of the human | unchanged; rivals read what is on sale |
 | Saves | routes for the one human | routes and controller state per family |
@@ -32,10 +70,8 @@ human family:
 ```
 game/src/sim/          GameSession; Command, Result, PlayerView
 game/src/ai/           opente_ai library
-    controller.h       PlayerController: think(const PlayerView&) -> commands
-    market_memory.*    New: observer
-    trader.*           New: trader
-    investor.*         New: investor
+    ai_controller_modern.cpp   Modern: the harness
+    strategy.*         Modern: the decisions
     classic_*.*        Classic: planner, family decisions, building, pathways
 game/tools/ai_run.cpp  headless games
 ```
@@ -45,7 +81,7 @@ game/tools/ai_run.cpp  headless games
   `Result` (done, or refused with a reason). It grows out of `Outcome`.
 - A human's command is applied at once, between ticks, so that orders given
   while paused still take effect. AI commands are also applied between ticks.
-- A New controller is run on **real time that stops while the game is stopped**
+- A Modern controller is run on **real time that stops while the game is stopped**
   and ignores game speed and frame rate (the clock `animation_ms` already keeps).
   Its reaction time and actions per minute are counted on that clock. A Classic
   controller keeps the original's periods, which are in game ticks.
@@ -92,16 +128,16 @@ Test: each command accepted once and refused once with the right reason.
 ### 3. Family setup
 
 - A button in the New Game Options panel, in place of the greyed "Disable
-  opponent merchant families", opens a full opponent panel: New, Classic or None
-  for each other family, and a difficulty for New. Nothing is offered in `no_ai`
+  opponent merchant families", opens a full opponent panel: Modern, Classic or None
+  for each other family, and a difficulty for Modern. Nothing is offered in `no_ai`
   episodes. Single player only.
 - The default opponent is added to the player's settings and to the main menu's
   Options, under Interface.
 - `NewGameSettings` and saves record kind, difficulty, personality and seed.
 - `ai::PlayerController` with a controller that does nothing. Classic is not
-  offered yet, and a Classic default gives New.
+  offered yet, and a Classic default gives Modern.
 
-### 4. New: observer and trader
+### 4. Modern: observer and trader
 
 - `tools/ai_run`: plays an episode with every family computer-controlled and
   writes money over time, idle share, losing trades and refused commands. It
@@ -115,10 +151,10 @@ Test: each command accepted once and refused once with the right reason.
   Test: a run saved and loaded partway matches one that was not.
 - Bounded work per tick, families staggered.
 
-Exit: over several seeds per episode, New families end richer than they started,
+Exit: over several seeds per episode, Modern families end richer than they started,
 with few losing trades and no repeated refusals.
 
-### 5. New: investor, difficulty
+### 5. Modern: investor, difficulty
 
 - In order: hiring and advances; workshops and markets; pathways.
 - Payback ranking, shortage and glut handling, reserve, one project at a time.

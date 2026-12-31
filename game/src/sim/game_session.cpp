@@ -59,7 +59,8 @@ std::unique_ptr<GameSession> GameSession::start(const data::DataRegistry& regist
                                      .colour = colour,
                                      .money = record.money,
                                      .number = i + 1,
-                                     .kind = chosen ? FamilyKind::Human : rival.kind,
+                                     .kind = chosen && !settings.watched ? FamilyKind::Human
+                                                                         : rival.kind,
                                      .difficulty = rival.difficulty});
     }
     session->find_homes();
@@ -161,7 +162,7 @@ const Merchant* GameSession::find_merchant(int merchant) const {
 void GameSession::attach_controllers(const ControllerFactory& factory) {
     controllers_.clear();
     for (const Player& player : players_) {
-        if (player.kind != FamilyKind::New && player.kind != FamilyKind::Classic) continue;
+        if (player.kind != FamilyKind::Modern && player.kind != FamilyKind::Classic) continue;
         const SessionView view(*this, *registry_, player.number);
         // Each has a generator of its own, so that a rival more or less does
         // not change what the game rolls.
@@ -190,7 +191,7 @@ void GameSession::run_controllers(std::optional<double> real_ms) {
 
 bool GameSession::awaiting_answer(std::size_t merchant) const {
     const Merchant& m = merchants_[merchant];
-    return m.owner != local() &&
+    return (m.owner != local() || !played()) &&
            (!m.offer.empty() || encounters_.holds(static_cast<int>(merchant)));
 }
 
@@ -452,7 +453,7 @@ bool GameSession::bandits_about() const {
            });
 }
 
-EncounterContext GameSession::encounter_context(int family) const {
+int GameSession::ransom(int family) const {
     // Capture costs half what the next hire would, or failing one, what the last
     // did.
     int ransom = hire_price(family) / 2;
@@ -460,13 +461,17 @@ EncounterContext GameSession::encounter_context(int family) const {
     const std::size_t hired = hired_count(family);
     if (ransom == 0 && hired > 0 && hired <= roster.size())
         ransom = roster[hired - 1].hire_cost / 2;
+    return ransom;
+}
+
+EncounterContext GameSession::encounter_context(int family) const {
     return {.map = travel_map(),
             .economy = economy_,
             .events = events_,
             .merchants = merchants_,
             .family = family,
             .money = money(family),
-            .ransom = ransom};
+            .ransom = ransom(family)};
 }
 
 std::optional<EncounterView> GameSession::encounter(int family) const {
@@ -540,10 +545,10 @@ void GameSession::teach_if_due(int merchant) {
 
 bool GameSession::teach_merchant(int merchant) {
     Merchant& m = merchants_[static_cast<std::size_t>(merchant)];
-    // Humans and New families choose between the two; the others take the
+    // Humans and Modern families choose between the two; the others take the
     // better one.
     const FamilyKind kind = find_player(m.owner)->kind;
-    const bool picks = kind == FamilyKind::Human || kind == FamilyKind::New;
+    const bool picks = kind == FamilyKind::Human || kind == FamilyKind::Modern;
     const Teaching teaching = teach(m, *registry_, episode(), picks, random_);
     if (m.owner == local() && teaching.result == Teaching::Result::Learned)
         trade_events_.push_back({.kind = TradeEvent::Kind::Graduated,

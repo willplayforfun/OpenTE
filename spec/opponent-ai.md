@@ -2,14 +2,16 @@
 
 Computer families that compete for the same markets as the player.
 
-**Status: designed, not built.**
+**Status: partly built.** Family setup and what surrounds the Modern AI's decisions
+exist; the decisions themselves and the Classic AI do not. The Trader, Investor,
+personality and judgement settings below are a proposal still to be settled.
 
 ## Two kinds of opponent
 
 Each computer family is one of two kinds, chosen per family. A game can mix
 them.
 
-| | New | Classic |
+| | Modern | Classic |
 |---|---|---|
 | Plays | exactly like a human opponent | its own simpler way, with its own rules |
 | Trades by | routes | one-off orders |
@@ -25,16 +27,16 @@ selection screen. Its Options panel has a button that opens a full panel for
 setting each opponent. A multiplayer game is set up on screens of its own, not
 designed yet.
 
-- Every other family of the episode is set to **New**, **Classic** or **None**.
-- A New family also has a **difficulty**: Easy, Medium or Hard.
+- Every other family of the episode is set to **Modern**, **Classic** or **None**.
+- A Modern family also has a **difficulty**: Easy, Medium or Hard.
 - Kind, difficulty and personality are fixed once the game begins, and are
   saved with it.
 - Episodes marked `no_ai` have no opponents, and nothing can be added.
 
 ### Default opponent
 
-The player's settings hold a **default opponent**: None, Classic or New, with a
-difficulty for New. It is Classic until changed, and is set in the main menu's
+The player's settings hold a **default opponent**: None, Classic or Modern, with a
+difficulty for Modern. It is Classic until changed, and is set in the main menu's
 Options. There is no separate option to
 turn opponent families off; choosing None does that.
 
@@ -57,7 +59,7 @@ settings.
 Both kinds are controllers behind the same interface as a human.
 
 ```
-PlayerController            human UI, network client, New AI or Classic AI
+PlayerController            human UI, network client, Modern AI or Classic AI
    ^ PlayerView             read-only state, and events for this family
    v Command                serialisable, carries the family number
 GameSession                 validates and applies at a tick boundary
@@ -87,9 +89,9 @@ upgrades and workshop purchases act on it implicitly, and pending questions
 stop the clock for everyone. All of these have to take a family number, routes
 have to be per family, and questions have to wait per family.
 
-## New opponents
+## Modern opponents
 
-A New family is another player. Everything a human can do, it can do, and
+A Modern family is another player. Everything a human can do, it can do, and
 nothing else.
 
 1. **Same interface.** It reads the `PlayerView` and sends the commands a
@@ -162,7 +164,7 @@ room for them:
 - A personality is a named set of weights kept in data, which the Trader and
   Investor read instead of fixed numbers (trade against industry, how far
   afield, risk, interest in monopolies and licences).
-- Each New family records which personality it has, in the game settings and in
+- Each Modern family records which personality it has, in the game settings and in
   saves.
 - The family screen offers no choice until there is a second one.
 
@@ -323,7 +325,7 @@ The AI needs no screen, so games can be run headless at full speed with every
 family computer-controlled. A headless run counts the real time it stands for at
 a chosen game speed, so that reaction time and actions per minute still apply. Record money over time, idle share of merchants,
 losing trades, refused commands and buildings never used, for several seeds per
-episode. A change to the New AI is judged on these.
+episode. A change to the Modern AI is judged on these.
 
 ## Build order
 
@@ -332,11 +334,11 @@ episode. A change to the New AI is judged on these.
    and questions.
 3. Family setup on the selection screen and the default opponent setting, with
    rivals that exist and do nothing.
-4. New: the trader.
-5. New: the investor (hiring and advances first, then workshops and markets,
+4. Modern: the trader.
+5. Modern: the investor (hiring and advances first, then workshops and markets,
    pathways last), then difficulty and the headless runner.
 6. Classic: trading and family decisions, then building, pathways last. Until
-   it exists it is not offered, and a default of Classic gives New.
+   it exists it is not offered, and a default of Classic gives Modern.
 
 ## In multiplayer
 

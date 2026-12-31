@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 
+#include "ai/config.h"
 #include "audio/audio_system.h"
 #include "core/high_scores.h"
 #include "core/save_store.h"
@@ -76,6 +77,7 @@ private:
     SDL_Renderer* renderer_ = nullptr;
 
     std::optional<data::DataRegistry> registry_;
+    std::shared_ptr<const ai::Config> ai_config_;  // what computer families play by
     audio::AudioSystem audio_;  // the scenes refer to it
     input::KeyBindings keys_;   // and to these
     Settings settings_;

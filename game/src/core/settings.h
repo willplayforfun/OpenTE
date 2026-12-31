@@ -12,7 +12,7 @@
 namespace opente::core {
 
 /// How another family of a new game starts.
-enum class Opponent { None, Classic, New };
+enum class Opponent { None, Classic, Modern };
 
 /// Choices that belong to whoever is playing, and apply to every game. They can
 /// be changed at any time.
@@ -39,7 +39,7 @@ struct UserSettings {
     bool list_all_transporters = true;
 
     /// What the other families of a new game start as, an `Opponent`, and the
-    /// difficulty of a New one, a `sim::Difficulty`.
+    /// difficulty of a Modern one, a `sim::Difficulty`.
     int default_opponent = static_cast<int>(Opponent::Classic);
     int default_difficulty = 1;
 };

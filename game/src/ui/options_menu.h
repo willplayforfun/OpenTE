@@ -80,6 +80,7 @@ private:
     ButtonPress<int, kNone> press_;
     int hovered_ = kNone;
     int ui_scale_choice_ = 0;  // the UI scale's place in `UserSettings::kUiScales`
+    int opponent_choice_ = 0;  // 0 for no default opponent, 1 for Modern
     int capturing_ = kNone;  // the key slot waiting for a key
     std::string hint_;       // why the last key was not taken
 };

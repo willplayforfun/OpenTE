@@ -159,10 +159,10 @@ loses the excess, cheapest first (owner, 2026-12-28).
 
 - **Spec**: [opponent-ai.md](../spec/opponent-ai.md), entire document
 - **What the spec says**: each computer family is Classic (matches the
-  original) or New (plays exactly like a human), chosen per family.
+  original) or Modern (plays exactly like a human), chosen per family.
 - **Original behaviour**: see the RE project's `ai-re.md`. Tie-breaks and the
   detour for a link with no direct route are not settled.
-- **Deliberate deviation** (project owner): the New kind, its difficulty and
+- **Deliberate deviation** (project owner): the Modern kind, its difficulty and
   personality, and the per-family choice. Classic families pay for trails,
   roads and rail; the original's lay them for nothing.
 - **Status**: **Open** (designed, not built).

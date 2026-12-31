@@ -11,6 +11,11 @@
 
 namespace opente::sim {
 
+/// The lowest a price falls to.
+inline int least_price(int base) { return base / 2; }
+/// What making a unit is charged at, before the same for each of its inputs.
+inline int making_cost(int base) { return base / 2; }
+
 /// The buyer that stands for the demand of dwellings and buildings.
 inline constexpr int kLocalConsumer = 0;
 

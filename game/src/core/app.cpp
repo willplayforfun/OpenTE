@@ -8,6 +8,7 @@
 #include <cmath>
 #include <string>
 
+#include "ai/controllers.h"
 #include "core/paths.h"
 #include "gameplay/gameplay_scene.h"
 #include "ui/high_score_scene.h"
@@ -114,6 +115,16 @@ bool App::init(const std::filesystem::path& executable_path) {
     } catch (const std::exception& e) {
         show_startup_error(window_, "The game data in " + game_data_dir->string() +
                                         " could not be loaded.\n\n" + e.what());
+        return false;
+    }
+
+    try {
+        ai_config_ = ai::load_config(std::filesystem::absolute(executable_path).parent_path() /
+                                     "data" / "ai.json");
+    } catch (const std::exception& e) {
+        show_startup_error(window_, std::string("The computer families' settings could not be "
+                                                "loaded.\n\n") +
+                                        e.what());
         return false;
     }
 
@@ -282,6 +293,7 @@ void App::play(std::unique_ptr<sim::GameSession> session) {
     scene_manager_.set_scene(nullptr);
     gameplay_scene_.reset();  // the dev GUI and loading replace a running game
     session_ = std::move(session);
+    session_->attach_controllers(ai::controller_factory(ai_config_));
     main_menu_.reset();
     new_game_.reset();
     save_scene_.reset();

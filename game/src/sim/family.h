@@ -9,7 +9,7 @@ namespace opente::sim {
 /// Who plays a family.
 enum class FamilyKind {
     Human,
-    New,      // a computer family that plays as a human does
+    Modern,   // a computer family that plays as a human does
     Classic,  // a computer family with its own, simpler rules
     Idle,     // in the game, but nothing plays it
 };
@@ -20,7 +20,7 @@ enum class Difficulty { Easy, Medium, Hard };
 struct Rival {
     bool present = true;  // false leaves the family out of the game
     FamilyKind kind = FamilyKind::Idle;
-    Difficulty difficulty = Difficulty::Medium;  // of a New family
+    Difficulty difficulty = Difficulty::Medium;  // of a Modern family
 };
 
 /// A family's headquarters.

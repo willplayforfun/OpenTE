@@ -56,6 +56,35 @@ add_library(opente_sim STATIC
 target_include_directories(opente_sim PUBLIC src)
 target_link_libraries(opente_sim PUBLIC nlohmann_json::nlohmann_json)
 
+# The computer families, in a library of their own, built with OPENTE_AI
+# defined: the headers of the game session and the economy refuse to compile
+# under it. That keeps the AI to sim/player_view.h and commands by guarding
+# against accidents. The view is not limited to what a screen shows.
+add_library(opente_ai STATIC
+    src/ai/ai_controller_modern.cpp
+    src/ai/config.cpp
+    src/ai/controllers.cpp
+    src/ai/reckon.cpp
+    src/ai/sites.cpp
+    src/ai/strategy.cpp
+    src/ai/survey.cpp
+)
+target_compile_definitions(opente_ai PRIVATE OPENTE_AI)
+target_link_libraries(opente_ai PUBLIC opente_sim)
+
+# The numbers they play by, read when the game starts: each build puts the
+# current file beside the executable.
+add_custom_target(ai_config ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/bin/data
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${CMAKE_CURRENT_SOURCE_DIR}/data/ai.json ${CMAKE_BINARY_DIR}/bin/data/ai.json
+)
+
+# Plays games with every family computer-controlled, to judge the AI by.
+add_executable(ai_run EXCLUDE_FROM_ALL tools/ai_run.cpp)
+target_link_libraries(ai_run PRIVATE opente_ai)
+add_dependencies(ai_run ai_config)
+
 # The tests, built by the `tests` target and run by CTest. They need extracted
 # game data.
 enable_testing()
@@ -78,6 +107,10 @@ opente_test(combat_test)
 opente_test(market_test)
 opente_test(score_test)
 opente_test(family_test)
+opente_test(ai_test)
+target_link_libraries(ai_test PRIVATE opente_ai)
+target_compile_definitions(ai_test PRIVATE
+    OPENTE_AI_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/data/ai.json")
 
 add_executable(opente
     src/main.cpp
@@ -150,7 +183,7 @@ add_executable(opente
 )
 
 target_link_libraries(opente PRIVATE
-    opente_sim
+    opente_ai
     $<TARGET_NAME_IF_EXISTS:SDL2::SDL2main>
     $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
     $<IF:$<TARGET_EXISTS:SDL2_image::SDL2_image>,SDL2_image::SDL2_image,SDL2_image::SDL2_image-static>
@@ -181,7 +214,10 @@ if(WIN32)
     )
 endif()
 
+add_dependencies(opente ai_config)
+
 install(TARGETS opente RUNTIME DESTINATION bin)
+install(FILES data/ai.json DESTINATION bin/data)
 if(WIN32)
     install(FILES $<TARGET_RUNTIME_DLLS:opente> DESTINATION bin)
 endif()

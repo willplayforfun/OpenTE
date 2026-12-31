@@ -3,13 +3,23 @@
 // Merchants on the move: where they are told to go, the signposts that take
 // them between regions, the walking itself and the places they step into.
 
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "data/registry.h"
 #include "sim/merchant.h"
 #include "world/world.h"
 
 namespace opente::sim {
+
+/// The game-clock time of a tick, and between a merchant's steps.
+inline constexpr double kTickMs = 500.0;
+inline constexpr double kStepMs = 62.0;
+/// How far one movement step goes at a speed of 100, in tiles.
+inline constexpr double kFullSpeedStep = 0.375;
+/// How far a merchant goes in a tick, in tiles, for each point of its speed.
+inline constexpr double kTilesPerTickPerSpeed = kFullSpeedStep * (kTickMs / kStepMs) / 100.0;
 
 /// What a merchant travels through.
 struct TravelMap {
@@ -45,5 +55,18 @@ void travel_tick(const TravelMap& map, Merchant& merchant);
 
 /// One movement step.
 void travel_step(const TravelMap& map, Merchant& merchant);
+
+/// How long a way is, as a merchant would go it.
+struct Journey {
+    double ticks = 0;  // on the way, the crossings between regions included
+    double tiles = 0;  // walked
+    std::vector<std::string> signposts;  // left a region by, in order
+};
+
+/// The way from where `traveller` stands to a tile of any region, found and
+/// walked as a merchant with its transporter and abilities would. Nothing if it
+/// cannot get there without changing transporter.
+std::optional<Journey> find_journey(const TravelMap& map, Merchant traveller, int region,
+                                    world::Tile tile);
 
 }  // namespace opente::sim
